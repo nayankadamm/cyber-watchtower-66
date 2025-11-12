@@ -15,7 +15,7 @@ import { toast } from "sonner";
 
 const ScanInput = () => {
   const [targetUrl, setTargetUrl] = useState("");
-  const [scanType, setScanType] = useState("full");
+  const [scanType, setScanType] = useState("sqlmap");
 
   const handleStartScan = () => {
     if (!targetUrl) {
@@ -53,9 +53,16 @@ const ScanInput = () => {
               <SelectValue />
             </SelectTrigger>
             <SelectContent className="bg-popover/95 backdrop-blur-md">
-              <SelectItem value="full">Full Scan (Comprehensive)</SelectItem>
-              <SelectItem value="quick">Quick Scan (Fast)</SelectItem>
-              <SelectItem value="custom">Custom Scan</SelectItem>
+              <SelectItem value="sqlmap">SQLMap (SQL Injection)</SelectItem>
+              <SelectItem value="nmap">Nmap (Network Scanner)</SelectItem>
+              <SelectItem value="w3af">W3AF (Web App Scanner)</SelectItem>
+              <SelectItem value="owasp-zap">OWASP ZAP (Web Proxy)</SelectItem>
+              <SelectItem value="metasploit">Metasploit (Exploitation)</SelectItem>
+              <SelectItem value="gobuster">Gobuster (Directory Brute Force)</SelectItem>
+              <SelectItem value="subfinder">Subfinder (Subdomain Discovery)</SelectItem>
+              <SelectItem value="sslyze">SSLyze (SSL/TLS Scanner)</SelectItem>
+              <SelectItem value="nosqlmap">NoSQLMap (NoSQL Injection)</SelectItem>
+              <SelectItem value="hydra">Hydra (Password Cracking)</SelectItem>
             </SelectContent>
           </Select>
         </div>
