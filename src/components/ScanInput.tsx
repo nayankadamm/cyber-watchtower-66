@@ -1,0 +1,72 @@
+import { useState } from "react";
+import { Play, Target } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { toast } from "sonner";
+
+const ScanInput = () => {
+  const [targetUrl, setTargetUrl] = useState("");
+  const [scanType, setScanType] = useState("full");
+
+  const handleStartScan = () => {
+    if (!targetUrl) {
+      toast.error("Please enter a target URL");
+      return;
+    }
+    toast.success(`Starting ${scanType} scan on ${targetUrl}`);
+  };
+
+  return (
+    <Card className="glass-card">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Target className="h-5 w-5 text-primary" />
+          New Scan
+        </CardTitle>
+        <CardDescription>Configure and launch a security scan</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="target">Target URL</Label>
+          <Input
+            id="target"
+            placeholder="https://example.com"
+            value={targetUrl}
+            onChange={(e) => setTargetUrl(e.target.value)}
+            className="bg-input/50"
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="scan-type">Scan Type</Label>
+          <Select value={scanType} onValueChange={setScanType}>
+            <SelectTrigger id="scan-type" className="bg-input/50">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="bg-popover/95 backdrop-blur-md">
+              <SelectItem value="full">Full Scan (Comprehensive)</SelectItem>
+              <SelectItem value="quick">Quick Scan (Fast)</SelectItem>
+              <SelectItem value="custom">Custom Scan</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <Button onClick={handleStartScan} className="w-full glow-primary">
+          <Play className="mr-2 h-4 w-4" />
+          Start Scan
+        </Button>
+      </CardContent>
+    </Card>
+  );
+};
+
+export default ScanInput;
