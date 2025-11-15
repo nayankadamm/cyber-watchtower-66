@@ -1,7 +1,7 @@
 """
 Scan model - Database table for security scans.
 """
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Enum as SQLEnum
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Enum as SQLEnum, JSON, Text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 import enum
@@ -44,6 +44,10 @@ class Scan(Base):
     # Scan status tracking
     status = Column(SQLEnum(ScanStatus), nullable=False, default=ScanStatus.PENDING, index=True)
     progress = Column(Integer, default=0)  # 0-100 percentage
+    container_id = Column(String, nullable=True)  # Docker container ID
+    
+    # Results
+    result = Column(JSON, nullable=True)  # Scan results as JSON
     
     # Timestamps
     created_at = Column(DateTime(timezone=True), server_default=func.now())

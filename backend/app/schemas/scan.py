@@ -3,7 +3,7 @@ Pydantic schemas for Scan model - request/response validation.
 """
 from pydantic import BaseModel, HttpUrl, validator
 from datetime import datetime
-from typing import Optional
+from typing import Optional, Dict, Any
 from enum import Enum
 
 
@@ -63,6 +63,8 @@ class ScanResponse(ScanBase):
     user_id: int
     status: ScanStatusEnum
     progress: int
+    container_id: Optional[str] = None
+    result: Optional[Dict[str, Any]] = None
     created_at: datetime
     started_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None
