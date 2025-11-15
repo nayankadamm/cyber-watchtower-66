@@ -2,7 +2,7 @@ from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from app.database import engine, Base, get_db
-from app.models import User
+from app.models import User, Scan
 from app.api.v1.endpoints import auth, users
 
 # Create all database tables
