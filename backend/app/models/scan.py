@@ -1,4 +1,4 @@
-l"""
+"""
 Scan model - Database table for security scans.
 """
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Enum as SQLEnum

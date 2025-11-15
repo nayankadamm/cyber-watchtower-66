@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from app.database import engine, Base, get_db
 from app.models import User, Scan
-from app.api.v1.endpoints import auth, users
+from app.api.v1.endpoints import auth, users, scans
 
 # Create all database tables
 Base.metadata.create_all(bind=engine)
@@ -27,6 +27,7 @@ app.add_middleware(
 # Include API routers
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
 app.include_router(users.router, prefix="/api/v1/users", tags=["Users"])
+app.include_router(scans.router, prefix="/api/v1/scans", tags=["Scans"])
 
 # Root endpoint
 @app.get("/")
