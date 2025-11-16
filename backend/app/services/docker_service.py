@@ -26,7 +26,7 @@ class DockerScanService:
         # Map scan types to Docker images
         image_map = {
             "sqlmap": "sqlmap:latest",
-            "nmap": "nmap:latest",
+            "nmap": "nmap-scanner:latest",  # Updated to use our custom Nmap scanner
             "zap": "zap:latest",
             "nikto": "nikto:latest",
             "full": "test-scanner:latest",
