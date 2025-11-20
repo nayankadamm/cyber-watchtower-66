@@ -1,3 +1,4 @@
+
 """
 Pydantic schemas for User-related requests and responses.
 """

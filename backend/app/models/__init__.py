@@ -3,5 +3,16 @@ Models package - Exports all database models.
 """
 from app.models.user import User
 from app.models.scan import Scan, ScanStatus, ScanType
+from app.models.vulnerability import Vulnerability
+from app.models.nmap_result import NmapResult
+from app.models.sqlmap_result import SQLMapResult
 
-__all__ = ["User", "Scan", "ScanStatus", "ScanType"]
+__all__ = [
+    "User",
+    "Scan",
+    "ScanStatus",
+    "ScanType",
+    "Vulnerability",
+    "NmapResult",
+    "SQLMapResult",
+]

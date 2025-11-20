@@ -14,3 +14,11 @@ passlib[bcrypt]==1.7.4
 python-multipart==0.0.6
 email-validator==2.3.0
 bcrypt==3.2.2
+
+# Celery & Background Tasks
+celery==5.3.4
+redis==5.0.1
+flower==2.0.1
+
+# Docker
+docker==7.1.0

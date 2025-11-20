@@ -10,6 +10,7 @@ from app.models import User, Scan, ScanStatus
 from app.schemas.scan import ScanCreate, ScanUpdate, ScanResponse, ScanListResponse
 from app.api.deps import get_current_user
 from app.services.docker_service import docker_service
+from app.tasks.scan_tasks import execute_scan_task  # Import Celery task
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -40,7 +41,7 @@ def create_scan(
     - **scan_type**: Type of scan (sqlmap, nmap, zap, nikto, or full)
     
     The scan is automatically assigned to the authenticated user.
-    Initial status is 'pending', then transitions to 'running' when container starts.
+    Initial status is 'pending', then Celery worker picks it up asynchronously.
     """
     # Create new scan assigned to current user
     new_scan = Scan(
@@ -55,37 +56,23 @@ def create_scan(
     db.commit()
     db.refresh(new_scan)
     
-    # Launch Docker container for the scan
+    # Launch scan asynchronously using Celery
     try:
-        logger.info(f"Launching scan {new_scan.id} for {scan_data.target_url}")
+        logger.info(f"Queuing scan {new_scan.id} for {scan_data.target_url}")
         
-        result = docker_service.run_scan(
-            scan_id=str(new_scan.id),
-            target_url=scan_data.target_url,
-            scan_type=scan_data.scan_type
-        )
+        # Queue the task - it will be executed by Celery worker
+        task = execute_scan_task.delay(new_scan.id)
         
-        if result["success"]:
-            # Update scan status to running
-            new_scan.status = ScanStatus.RUNNING
-            new_scan.container_id = result["container_id"]
-            db.commit()
-            db.refresh(new_scan)
-            
-            logger.info(f"Scan {new_scan.id} started successfully in container {result['container_id']}")
-        else:
-            # If Docker launch failed, mark scan as failed
-            new_scan.status = ScanStatus.FAILED
-            new_scan.result = {"error": result.get("error", "Failed to start scan container")}
-            db.commit()
-            db.refresh(new_scan)
-            
-            logger.error(f"Failed to start scan {new_scan.id}: {result.get('error')}")
+        logger.info(f"Scan {new_scan.id} queued successfully. Task ID: {task.id}")
+        
+        # Optionally store task ID for tracking
+        # new_scan.celery_task_id = task.id
+        # db.commit()
             
     except Exception as e:
-        logger.error(f"Exception launching scan {new_scan.id}: {e}")
+        logger.error(f"Exception queuing scan {new_scan.id}: {e}")
         new_scan.status = ScanStatus.FAILED
-        new_scan.result = {"error": f"Exception launching scan: {str(e)}"}
+        new_scan.result = {"error": f"Exception queuing scan: {str(e)}"}
         db.commit()
         db.refresh(new_scan)
     

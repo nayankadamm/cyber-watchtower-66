@@ -46,16 +46,33 @@ class Scan(Base):
     progress = Column(Integer, default=0)  # 0-100 percentage
     container_id = Column(String, nullable=True)  # Docker container ID
     
-    # Results
-    result = Column(JSON, nullable=True)  # Scan results as JSON
-    
     # Timestamps
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     started_at = Column(DateTime(timezone=True), nullable=True)
     completed_at = Column(DateTime(timezone=True), nullable=True)
     
-    # Relationship to user (many-to-one)
+    # Relationships
     owner = relationship("User", back_populates="scans")
+    
+    # New relationships for normalized data (Phase 8.5)
+    vulnerabilities = relationship(
+        "Vulnerability",
+        back_populates="scan",
+        cascade="all, delete-orphan",
+        lazy="dynamic"  # Load on demand for better performance
+    )
+    nmap_result = relationship(
+        "NmapResult",
+        back_populates="scan",
+        uselist=False,  # One-to-one
+        cascade="all, delete-orphan"
+    )
+    sqlmap_result = relationship(
+        "SQLMapResult",
+        back_populates="scan",
+        uselist=False,  # One-to-one
+        cascade="all, delete-orphan"
+    )
     
     def __repr__(self):
         return f"<Scan(id={self.id}, target='{self.target_url}', status='{self.status}')>"
