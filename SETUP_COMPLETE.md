@@ -1,39 +1,30 @@
-# ✅ Backend Setup Complete!
+Branch: pentest  
 
-**Date:** November 20, 2025  
-**Branch:** pentest  
-**Status:** 🟢 All services running successfully
 
----
+ Services Running:
+- PostgreSQL Database - Port 5432 (Container: cyber-watchtower-postgres)
+- Redis - Port 6379 (Container: cyber-watchtower-redis)
+- FastAPI Backend - Port 8000 (http://localhost:8000)
 
-## 🎉 What's Working
+ Database Tables Created:
+- users - User authentication and management
+- scans - Security scan records
+- alembic_version - Database migration tracking
 
-### ✅ Services Running:
-- **PostgreSQL Database** - Port 5432 (Container: `cyber-watchtower-postgres`)
-- **Redis** - Port 6379 (Container: `cyber-watchtower-redis`)
-- **FastAPI Backend** - Port 8000 (http://localhost:8000)
-
-### ✅ Database Tables Created:
-- `users` - User authentication and management
-- `scans` - Security scan records
-- `alembic_version` - Database migration tracking
-
-### ✅ API Endpoints Tested:
+API Endpoints Tested:
 - `GET /` - Welcome message ✅
 - `GET /health` - Health check ✅
 - `GET /api/v1/test-db` - Database connection test ✅
 - `POST /api/v1/auth/register` - User registration ✅
 - `POST /api/v1/auth/login` - User login with JWT ✅
 
-### ✅ Test User Created:
+ Test User Created:
 - **Email:** test@example.com
 - **Password:** Test123!@#
 
 ---
 
-## 🚀 Quick Start Commands
-
-### Start Everything (after reboot):
+ Quick Start Commands
 
 ```bash
 # 1. Start Docker containers
@@ -51,7 +42,7 @@ PYTHONPATH=$PWD:$PYTHONPATH uvicorn app.main:app --reload --host 0.0.0.0 --port 
 
 ### Or use the background process:
 
-```bash
+
 cd /home/osboxes/pentestingtool/cyber-watchtower-66/backend
 source venv/bin/activate
 PYTHONPATH=$PWD:$PYTHONPATH uvicorn app.main:app --reload --host 0.0.0.0 --port 8000 > /tmp/fastapi.log 2>&1 &
@@ -92,79 +83,67 @@ curl -X POST http://localhost:8000/api/v1/auth/login \
 
 ---
 
-## 📦 Installed Postman
 
-Postman is already extracted in the project directory:
-
-```bash
-# Run Postman
-cd /home/osboxes/pentestingtool/cyber-watchtower-66/Postman
-./Postman
-```
-
-**Note:** You don't really need Postman because FastAPI provides excellent built-in documentation at `/docs`, but it's available if you prefer it!
 
 ---
 
-## 🗄️ Database Access
+ Database Access
 
-### Connect to PostgreSQL:
+Connect to PostgreSQL:
 
-```bash
-# Using Docker exec
+
+Using Docker exec
 docker exec -it cyber-watchtower-postgres psql -U postgres -d cyber_watchtower
 
-# List tables
+List tables
 \dt
 
-# View users
+View users
 SELECT * FROM users;
 
-# View scans
+#View scans
 SELECT * FROM scans;
 
-# Exit
+Exit
 \q
-```
 
----
 
 ## 🐳 Docker Management
 
 ### Check running containers:
-```bash
+
 docker ps
-```
+
 
 ### Stop containers:
-```bash
+
 docker stop cyber-watchtower-postgres cyber-watchtower-redis
-```
+
 
 ### Start containers:
-```bash
+
 docker start cyber-watchtower-postgres cyber-watchtower-redis
-```
+
 
 ### View logs:
-```bash
+
 docker logs cyber-watchtower-postgres
 docker logs cyber-watchtower-redis
-```
+
 
 ### Remove containers (data persists in volumes):
-```bash
+
 docker rm cyber-watchtower-postgres cyber-watchtower-redis
-```
+
 
 ### Remove volumes (⚠️ DELETES ALL DATA):
-```bash
+
 docker volume rm postgres_data redis_data
-```
+
 
 ---
 
-## 📁 Important Files
+##  Important Files
 
 - **Environment Variables:** `backend/.env`
 - **Requirements:** `backend/requirements.txt`
