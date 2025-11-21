@@ -1,7 +1,7 @@
 """Create scans table
 
 Revision ID: d2b469276391
-Revises: 
+Revises: 44f653a2fdb0
 Create Date: 2025-11-14 15:13:24.139441
 
 """
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = 'd2b469276391'
-down_revision: Union[str, None] = None
+down_revision: Union[str, None] = '44f653a2fdb0'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
