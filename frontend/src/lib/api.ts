@@ -1,18 +1,82 @@
 // API Configuration and Service Layer
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
+// Helper function to decode JWT and check if expired
+export const isTokenExpired = (token: string): boolean => {
+  try {
+    // JWT structure: header.payload.signature
+    const base64Url = token.split('.')[1];
+    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const jsonPayload = decodeURIComponent(
+      atob(base64)
+        .split('')
+        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+        .join('')
+    );
+    
+    const payload = JSON.parse(jsonPayload);
+    const expiration = payload.exp * 1000; // Convert to milliseconds
+    const now = Date.now();
+    
+    return now >= expiration;
+  } catch (error) {
+    console.error('Error decoding token:', error);
+    return true; // If we can't decode, assume it's expired
+  }
+};
+
+// Helper function to check token validity and clear if expired
+export const checkTokenValidity = (): boolean => {
+  const token = localStorage.getItem("token");
+  if (!token) return false;
+  
+  if (isTokenExpired(token)) {
+    console.warn('Token expired, clearing localStorage');
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    return false;
+  }
+  
+  return true;
+};
+
 // Helper function to get auth headers
 const getAuthHeaders = () => {
   const token = localStorage.getItem("token");
+  
+  // Check if token is expired before making request
+  if (token && isTokenExpired(token)) {
+    console.warn('Token expired, clearing localStorage');
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    if (window.location.pathname !== '/login' && window.location.pathname !== '/register') {
+      window.location.href = '/login';
+    }
+    return { "Content-Type": "application/json" };
+  }
+  
   return {
     "Content-Type": "application/json",
     ...(token && { Authorization: `Bearer ${token}` }),
   };
 };
 
-// Error handler
+// Error handler with automatic logout on 401
 const handleResponse = async (response: Response) => {
   if (!response.ok) {
+    // Handle 401 Unauthorized - token expired or invalid
+    if (response.status === 401) {
+      console.warn('Authentication failed - token expired or invalid');
+      // Clear auth data
+      localStorage.removeItem("token");
+      localStorage.removeItem("user");
+      // Redirect to login page
+      if (window.location.pathname !== '/login' && window.location.pathname !== '/register') {
+        window.location.href = '/login';
+      }
+      throw new Error('Session expired. Please login again.');
+    }
+    
     const error = await response.json().catch(() => ({ detail: "An error occurred" }));
     throw new Error(error.detail || `HTTP ${response.status}: ${response.statusText}`);
   }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -8,8 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { toast } from "sonner";
-import { authAPI } from "@/lib/api";
+import { useLogin } from "@/hooks/useAuth";
 
 // Validation schema
 const loginSchema = z.object({
@@ -20,9 +19,8 @@ const loginSchema = z.object({
 type LoginFormData = z.infer<typeof loginSchema>;
 
 const Login = () => {
-  const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  const loginMutation = useLogin();
 
   const {
     register,
@@ -32,28 +30,11 @@ const Login = () => {
     resolver: zodResolver(loginSchema),
   });
 
-  const onSubmit = async (data: LoginFormData) => {
-    setIsLoading(true);
-    
-    try {
-      const result = await authAPI.login(data.email, data.password);
-      
-      // Store token and user info
-      localStorage.setItem("token", result.access_token);
-      localStorage.setItem("user", JSON.stringify({
-        email: data.email,
-        id: result.user_id,
-      }));
-
-      toast.success("Login successful!");
-      
-      // Reload to update header state
-      window.location.href = "/";
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Login failed");
-    } finally {
-      setIsLoading(false);
-    }
+  const onSubmit = (data: LoginFormData) => {
+    loginMutation.mutate({
+      email: data.email,
+      password: data.password,
+    });
   };
 
   return (
@@ -142,9 +123,9 @@ const Login = () => {
               <Button
                 type="submit"
                 className="w-full glow-primary"
-                disabled={isLoading}
+                disabled={loginMutation.isPending}
               >
-                {isLoading ? "Signing in..." : "Sign In"}
+                {loginMutation.isPending ? "Signing in..." : "Sign In"}
               </Button>
 
               <p className="text-sm text-center text-muted-foreground">

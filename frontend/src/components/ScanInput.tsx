@@ -12,17 +12,29 @@ import {
 } from "@/components/ui/select";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
+import { useCreateScan } from "@/hooks/useScans";
 
 const ScanInput = () => {
   const [targetUrl, setTargetUrl] = useState("");
-  const [scanType, setScanType] = useState("sqlmap");
+  const [scanType, setScanType] = useState("nmap");
+  
+  const createScanMutation = useCreateScan();
 
   const handleStartScan = () => {
     if (!targetUrl) {
       toast.error("Please enter a target URL");
       return;
     }
-    toast.success(`Starting ${scanType} scan on ${targetUrl}`);
+    
+    createScanMutation.mutate({
+      target_url: targetUrl,
+      scan_type: scanType,
+    }, {
+      onSuccess: () => {
+        // Clear form on success
+        setTargetUrl("");
+      },
+    });
   };
 
   return (
@@ -67,9 +79,9 @@ const ScanInput = () => {
           </Select>
         </div>
 
-        <Button onClick={handleStartScan} className="w-full glow-primary">
+        <Button onClick={handleStartScan} className="w-full glow-primary" disabled={createScanMutation.isPending}>
           <Play className="mr-2 h-4 w-4" />
-          Start Scan
+          {createScanMutation.isPending ? "Starting Scan..." : "Start Scan"}
         </Button>
       </CardContent>
     </Card>
