@@ -2,4 +2,4 @@
 
 celery -A app.celery_app worker --loglevel=info -Q scans,celery
 
-docker exec -it cyber-watchtower-postgres psql -U postgres 
+docker exec -it cyber-watchtower-postgres psql -U postgres

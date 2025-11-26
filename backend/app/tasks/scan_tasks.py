@@ -4,12 +4,13 @@ Celery Tasks for Security Scans
 from celery import Task
 from app.celery_app import celery_app
 from app.database import SessionLocal
-from app.models import Scan, ScanStatus, Vulnerability, NmapResult
+from app.models import Scan, ScanStatus, Vulnerability, NmapResult, SQLMapResult
 from app.services.docker_service import docker_service
 import logging
 import json
 import os
 from datetime import datetime
+import time
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +86,65 @@ def parse_and_save_nmap_results(db, scan: Scan, scan_results: dict):
         logger.error(f"Error parsing Nmap results for scan {scan.id}: {e}", exc_info=True)
         db.rollback()
         raise
+
+
+def parse_and_save_sqlmap_results(db, scan: Scan, scan_results: dict):
+    """
+    Parse SQLMap scan results and save to normalized tables
+    
+    Args:
+        db: Database session
+        scan: Scan object
+        scan_results: Raw SQLMap results JSON
+    """
+    try:
+        # Extract summary data
+        summary = scan_results.get("summary", {})
+        metadata = scan_results.get("metadata", {})
+        
+        # Create SQLMapResult entry
+        sqlmap_result = SQLMapResult(
+            scan_id=scan.id,
+            target_url=scan_results.get("target_url", scan.target_url),
+            vulnerable=scan_results.get("vulnerable", False),
+            database_type=scan_results.get("database_type"),
+            database_version=scan_results.get("database_version"),
+            total_injection_points=summary.get("total_injection_points", 0),
+            injection_points=scan_results.get("injection_points", []),
+            duration_seconds=summary.get("duration_seconds"),
+            scanner_version=metadata.get("scanner_version"),
+            raw_output=scan_results.get("raw_output", "")[:5000]  # Truncate to 5000 chars
+        )
+        db.add(sqlmap_result)
+        
+        # Parse vulnerabilities from SQLMap results
+        vulnerabilities = scan_results.get("vulnerabilities", [])
+        
+        for vuln_data in vulnerabilities:
+            # Get severity
+            severity = vuln_data.get("severity", "high")  # Default to high for SQLi
+            
+            # Create Vulnerability entry
+            vulnerability = Vulnerability(
+                scan_id=scan.id,
+                user_id=scan.user_id,
+                severity=severity,
+                title=vuln_data.get("title", "SQL Injection Detected"),
+                description=vuln_data.get("description", "SQL injection vulnerability detected"),
+                recommendation=vuln_data.get("remediation", "Use parameterized queries or prepared statements"),
+                # SQLMap-specific fields (store in description if needed)
+                cve_id=vuln_data.get("cwe_id", "CWE-89"),  # SQL Injection CWE
+            )
+            db.add(vulnerability)
+        
+        db.commit()
+        logger.info(f"Saved {len(vulnerabilities)} vulnerabilities and SQLMap metrics for scan {scan.id}")
+        
+    except Exception as e:
+        logger.error(f"Error parsing SQLMap results for scan {scan.id}: {e}", exc_info=True)
+        db.rollback()
+        raise
+
 
 
 @celery_app.task(base=DatabaseTask, bind=True, name="app.tasks.scan_tasks.execute_scan")
@@ -224,9 +284,14 @@ def execute_scan_task(self, scan_id: int):
                 # Parse and save to normalized tables
                 try:
                     # Use Enum value for comparison; scan.scan_type is a ScanType enum
-                    if getattr(scan.scan_type, "value", scan.scan_type) == "nmap":
+                    scan_type_value = getattr(scan.scan_type, "value", scan.scan_type)
+                    
+                    if scan_type_value == "nmap":
                         parse_and_save_nmap_results(db, scan, scan_results)
-                        logger.info(f"Successfully saved normalized data for scan {scan_id}")
+                        logger.info(f"Successfully saved normalized Nmap data for scan {scan_id}")
+                    elif scan_type_value == "sqlmap":
+                        parse_and_save_sqlmap_results(db, scan, scan_results)
+                        logger.info(f"Successfully saved normalized SQLMap data for scan {scan_id}")
                 except Exception as parse_error:
                     logger.error(f"Error saving normalized data for scan {scan_id}: {parse_error}")
                     # Don't fail the scan if normalization fails - we still have JSON backup

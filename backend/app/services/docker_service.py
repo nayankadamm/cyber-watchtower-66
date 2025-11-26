@@ -25,8 +25,8 @@ class DockerScanService:
         """Get the Docker image name for a scan type"""
         # Map scan types to Docker images
         image_map = {
-            "sqlmap": "sqlmap:latest",
-            "nmap": "nmap-scanner:latest",  # Updated to use our custom Nmap scanner
+            "sqlmap": "sqlmap-scanner:latest",  # SQLMap SQL injection scanner
+            "nmap": "nmap-scanner:latest",  # Nmap port scanner
             "zap": "zap:latest",
             "nikto": "nikto:latest",
             "full": "test-scanner:latest",

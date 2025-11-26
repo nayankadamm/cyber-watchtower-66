@@ -34,3 +34,6 @@ Thumbs.db
 # Coverage
 .coverage
 htmlcov/
+
+# SQLMap scanner tool (copied from local installation for Docker build)
+sqlmap_scanner/sqlmap/
