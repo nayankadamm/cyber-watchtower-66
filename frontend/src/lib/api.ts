@@ -86,11 +86,11 @@ const handleResponse = async (response: Response) => {
 // Authentication API
 export const authAPI = {
   // Register new user
-  register: async (email: string, password: string, full_name: string) => {
+  register: async (email: string, password: string) => {
     const response = await fetch(`${API_BASE_URL}/api/v1/auth/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password, full_name }),
+      body: JSON.stringify({ email, password }),
     });
     return handleResponse(response);
   },

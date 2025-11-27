@@ -164,20 +164,13 @@ def run_sqlmap_scan(target_url: str, scan_id: str):
         # Phase 3: SQL injection testing
         write_progress(scan_id, 30, "running", "Testing for SQL injection vulnerabilities...")
         
-        # Build SQLMap command - AGGRESSIVE MODE for comprehensive testing
+        # Build SQLMap command - Simple automated command
         sqlmap_cmd = [
             "python3", "/opt/sqlmap/sqlmap.py",
             "-u", target_url,
-            "--batch",  # Never ask for user input
-            "--level=5",  # Level of tests to perform (1-5) - MAXIMUM
-            "--risk=3",  # Risk of tests to perform (1-3) - MAXIMUM
-            "--random-agent",  # Use random HTTP User-Agent header
-            "--technique=BEUSTQ",  # SQL injection techniques to use (all)
-            "--threads=4",  # Max number of concurrent HTTP(s) requests
-            "--timeout=30",  # Seconds to wait before timeout connection
-            "--retries=3",  # Retries when the connection timeouts
-            "--tamper=space2comment",  # Basic tamper script for bypassing filters
-            "-v", "2"  # Verbosity level: 0-6 (increased for more details)
+            "--batch",  # Auto-accept all prompts (equivalent to -y for all inputs)
+            "--level=5",  # Maximum test depth
+            "--risk=3",  # Maximum risk level
         ]
         
         print(f"Executing: {' '.join(sqlmap_cmd)}")
