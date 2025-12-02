@@ -1,149 +1,151 @@
-# Cyber Watchtower# Welcome to your Lovable project
+# Cyber Watchtower
 
+Automated penetration testing and vulnerability management platform.
 
+## Overview
 
-Automated penetration testing and vulnerability management platform.## Project info
+Cyber Watchtower is a comprehensive security scanning platform that automates vulnerability detection and management. The system integrates multiple security tools including Nmap and SQLMap to perform thorough security assessments.
 
-
-
-## Project Structure**URL**: https://lovable.dev/projects/b553ae57-6282-47c3-abb5-fb5e28cdba24
-
-
-
-This project is organized as a monorepo with separate frontend and backend:## How can I edit this code?
-
-
-
-```There are several ways of editing your application.
-
-cyber-watchtower-66/
-
-├── frontend/          # React + TypeScript frontend**Use Lovable**
-
-└── backend/           # Backend API service
-
-```Simply visit the [Lovable Project](https://lovable.dev/projects/b553ae57-6282-47c3-abb5-fb5e28cdba24) and start prompting.
-
-
-
-## FrontendChanges made via Lovable will be committed automatically to this repo.
-
-
-
-The frontend is built with React, TypeScript, Vite, and shadcn/ui.**Use your preferred IDE**
-
-
-
-See [frontend/README.md](./frontend/README.md) for more details.If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-
-
-### Quick Start (Frontend)The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-
-
-```bashFollow these steps:
-
-cd frontend
-
-npm install```sh
-
-npm run dev# Step 1: Clone the repository using the project's Git URL.
-
-```git clone <YOUR_GIT_URL>
-
-
-
-## Backend# Step 2: Navigate to the project directory.
-
-cd <YOUR_PROJECT_NAME>
-
-The backend service handles vulnerability scanning and data management.
-
-# Step 3: Install the necessary dependencies.
-
-See [backend/README.md](./backend/README.md) for more details.npm i
-
-
-
-### Quick Start (Backend)# Step 4: Start the development server with auto-reloading and an instant preview.
-
-npm run dev
-
-```bash```
-
-cd backend
-
-# Setup instructions coming soon**Edit a file directly in GitHub**
+## Project Structure
 
 ```
+cyber-watchtower-66/
+├── frontend/          # React + TypeScript UI
+└── backend/           # FastAPI + Celery + PostgreSQL
+```
 
-- Navigate to the desired file(s).
+## Prerequisites
 
-## Features- Click the "Edit" button (pencil icon) at the top right of the file view.
+**Backend:**
+- Python 3.11+
+- Docker Desktop
+- PostgreSQL (via Docker)
+- Redis (via Docker)
 
-- Make your changes and commit the changes.
+**Frontend:**
+- Node.js 18+
+- npm or bun
 
-- **Automated Scanning**: Integration with multiple security tools
+## Quick Start
 
-- **Real-time Monitoring**: Track active scans with live progress updates**Use GitHub Codespaces**
+### Backend Setup
 
-- **Vulnerability Management**: Categorize and track security issues by severity
+1. **Start Docker Services**
+   ```bash
+   # PostgreSQL
+   docker run -d --name cyber-watchtower-postgres \
+     -e POSTGRES_USER=postgres \
+     -e POSTGRES_PASSWORD=postgres \
+     -e POSTGRES_DB=cyber_watchtower \
+     -p 5432:5432 \
+     postgres:16-alpine
 
-- **Reporting**: Generate comprehensive security reports- Navigate to the main page of your repository.
+   # Redis
+   docker run -d --name cyber-watchtower-redis \
+     -p 6379:6379 \
+     redis:7-alpine
+   ```
 
-- **Modern UI**: Clean, responsive interface with dark mode support- Click on the "Code" button (green button) near the top right.
+2. **Setup Python Environment**
+   ```bash
+   cd backend
+   python3 -m venv venv
+   source venv/bin/activate
+   pip install -r requirements.txt
+   ```
 
-- Select the "Codespaces" tab.
+3. **Configure Environment**
+   ```bash
+   cp .env.example .env
+   # Edit .env with your settings
+   ```
 
-## Technologies- Click on "New codespace" to launch a new Codespace environment.
+4. **Initialize Database**
+   ```bash
+   alembic upgrade head
+   ```
 
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+5. **Start Services** (3 terminals)
+   ```bash
+   # Terminal 1: API Server
+   uvicorn app.main:app --reload --port 8000
 
-### Frontend
+   # Terminal 2: Celery Worker
+   celery -A app.celery_app worker --loglevel=info -Q scans
 
-- React 18 + TypeScript## What technologies are used for this project?
+   # Terminal 3: Flower (optional)
+   celery -A app.celery_app flower --port=5555
+   ```
 
+### Frontend Setup
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Access the application at http://localhost:5173
+
+## Features
+
+- **Automated Scanning**: Nmap and SQLMap integration
+- **Real-time Monitoring**: Live scan progress tracking
+- **Vulnerability Management**: Severity-based categorization
+- **Docker Integration**: Isolated scan execution
+- **Modern UI**: React + TypeScript + shadcn/ui
+
+## API Documentation
+
+Once the backend is running, visit:
+- Swagger UI: http://localhost:8000/docs
+- ReDoc: http://localhost:8000/redoc
+
+## Technologies
+
+**Frontend:**
+- React 18 + TypeScript
 - Vite
+- TailwindCSS + shadcn/ui
+- TanStack Query
+- React Router
 
-- shadcn/ui + Radix UIThis project is built with:
+**Backend:**
+- FastAPI
+- SQLAlchemy + PostgreSQL
+- Celery + Redis
+- Docker SDK
+- Alembic (migrations)
 
-- TailwindCSS
+## Documentation
 
-- React Router- Vite
+- [Backend Setup Guide](./backend/SETUP.md) - Detailed backend installation
+- [Architecture](./ARCHITECTURE.md) - System design and architecture
+- [Project Progress](./PROJECT_PROGRESS.md) - Development status
 
-- TanStack Query- TypeScript
+## Troubleshooting
 
-- React
+**Port conflicts:**
+```bash
+# Check what's using a port
+sudo lsof -i :8000
+sudo lsof -i :5432
+```
 
-### Backend- shadcn-ui
+**Docker issues:**
+```bash
+# Restart containers
+docker restart cyber-watchtower-postgres cyber-watchtower-redis
 
-- (To be implemented)- Tailwind CSS
+# View logs
+docker logs cyber-watchtower-postgres
+```
 
+**Database issues:**
+```bash
+# Reset database
+alembic downgrade base
+alembic upgrade head
+```
 
-
-## Development## How can I deploy this project?
-
-
-
-1. Clone the repositorySimply open [Lovable](https://lovable.dev/projects/b553ae57-6282-47c3-abb5-fb5e28cdba24) and click on Share -> Publish.
-
-2. Install dependencies for both frontend and backend
-
-3. Set up environment variables## Can I connect a custom domain to my Lovable project?
-
-4. Run development servers
-
-Yes, you can!
-
-## Contributing
-
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
-
-Contributions are welcome! Please read the contributing guidelines before submitting PRs.
-
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
-
-## License
-
-[Add license information]
+For detailed troubleshooting, see [backend/SETUP.md](./backend/SETUP.md).

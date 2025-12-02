@@ -3,3 +3,6 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000 //backend fastapi
 celery -A app.celery_app worker --loglevel=info -Q scans,celery //redis celery
 
 docker exec -it cyber-watchtower-postgres psql -U postgres 
+
+npm install 
+npm run dev 
