@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Download, Filter, Loader2, Eye, Trash2 } from "lucide-react";
+import { Download, Filter, Loader2, Eye, Trash2, Shield, Calendar, User, Server, Globe, Package } from "lucide-react";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +18,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useScans, useDeleteScan } from "@/hooks/useScans";
 import { toast } from "sonner";
@@ -48,9 +55,37 @@ const getScanTypeColor = (scanType: string) => {
   }
 };
 
+interface Vulnerability {
+  severity: string;
+  title: string;
+  description: string;
+  recommendation: string;
+  port?: number;
+  service?: string;
+  product?: string;
+  version?: string;
+}
+
+const getSeverityColor = (severity: string) => {
+  const colors: Record<string, string> = {
+    critical: "bg-critical text-white",
+    high: "bg-high text-white",
+    medium: "bg-medium text-white",
+    low: "bg-low text-white",
+    info: "bg-info text-white",
+  };
+  return colors[severity.toLowerCase()] || "bg-gray-500 text-white";
+};
+
+const getSeverityIcon = (severity: string) => {
+  return <Shield className="h-4 w-4" />;
+};
+
 const Scans = () => {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [currentPage, setCurrentPage] = useState(1);
+  const [selectedScan, setSelectedScan] = useState<any | null>(null);
+  const [showVulnerabilities, setShowVulnerabilities] = useState(false);
   const pageSize = 20;
 
   // Fetch scans with pagination
@@ -93,6 +128,29 @@ const Scans = () => {
     const end = new Date(completedAt).getTime();
     const durationSec = Math.round((end - start) / 1000);
     return `${durationSec}s`;
+  };
+
+  const handleViewDetails = (scan: any) => {
+    setSelectedScan(scan);
+    setShowVulnerabilities(true);
+  };
+
+  const getVulnerabilitiesFromScan = (scan: any): Vulnerability[] => {
+    if (!scan.result) {
+      console.log("No result field in scan:", scan);
+      return [];
+    }
+    
+    try {
+      console.log("Raw scan result:", scan.result);
+      const result = typeof scan.result === 'string' ? JSON.parse(scan.result) : scan.result;
+      console.log("Parsed result:", result);
+      console.log("Vulnerabilities found:", result.vulnerabilities);
+      return result.vulnerabilities || [];
+    } catch (error) {
+      console.error("Error parsing scan result:", error);
+      return [];
+    }
   };
 
   return (
@@ -199,8 +257,9 @@ const Scans = () => {
                             <Button 
                               size="sm" 
                               variant="ghost" 
-                              title="View Details"
-                              disabled
+                              title="View Vulnerability Details"
+                              onClick={() => handleViewDetails(scan)}
+                              disabled={scan.status !== 'completed'}
                             >
                               <Eye className="h-4 w-4" />
                             </Button>
@@ -250,6 +309,167 @@ const Scans = () => {
             )}
           </CardContent>
         </Card>
+
+        {/* Vulnerability Details Dialog */}
+        <Dialog open={showVulnerabilities} onOpenChange={setShowVulnerabilities}>
+          <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Shield className="h-5 w-5" />
+                Vulnerability Details
+              </DialogTitle>
+              <DialogDescription>
+                Scan #{selectedScan?.id} - {selectedScan?.target_url}
+              </DialogDescription>
+            </DialogHeader>
+
+            {selectedScan && (
+              <div className="space-y-4">
+                {/* Scan Info */}
+                <Card>
+                  <CardContent className="pt-4">
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                      <div>
+                        <p className="text-muted-foreground">Scan ID</p>
+                        <p className="font-mono font-medium">#{selectedScan.id}</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Target URL</p>
+                        <p className="font-medium truncate">{selectedScan.target_url}</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Scan Type</p>
+                        <Badge className={getScanTypeColor(selectedScan.scan_type)}>
+                          {selectedScan.scan_type.toUpperCase()}
+                        </Badge>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Status</p>
+                        <Badge className={getStatusColor(selectedScan.status)}>
+                          {selectedScan.status}
+                        </Badge>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Created</p>
+                        <p className="font-medium">{formatDate(selectedScan.created_at)}</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Duration</p>
+                        <p className="font-medium">{getDuration(selectedScan.started_at, selectedScan.completed_at)}</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">User ID</p>
+                        <p className="font-mono font-medium">#{selectedScan.user_id}</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Vulnerabilities</p>
+                        <p className="font-medium">{getVulnerabilitiesFromScan(selectedScan).length} found</p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Vulnerabilities List */}
+                <div className="space-y-3">
+                  <h3 className="font-semibold text-lg">Detected Vulnerabilities</h3>
+                  
+                  {getVulnerabilitiesFromScan(selectedScan).length === 0 ? (
+                    <Card>
+                      <CardContent className="pt-6">
+                        <div className="text-center py-8 text-muted-foreground">
+                          <Shield className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                          <p>No vulnerabilities detected</p>
+                          <p className="text-sm mt-2">This scan completed successfully with no security issues found.</p>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ) : (
+                    getVulnerabilitiesFromScan(selectedScan).map((vuln: Vulnerability, index: number) => (
+                      <div key={index} className="border rounded-lg p-4 space-y-3 hover:bg-accent/50 transition-colors">
+                        {/* Header with severity and title */}
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="flex items-start gap-3 flex-1">
+                            <div className="mt-1">
+                              {getSeverityIcon(vuln.severity)}
+                            </div>
+                            <div className="flex-1 space-y-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <Badge className={getSeverityColor(vuln.severity)}>
+                                  {vuln.severity.toUpperCase()}
+                                </Badge>
+                                <h3 className="font-semibold text-lg">{vuln.title}</h3>
+                              </div>
+                              <p className="text-sm text-muted-foreground">{vuln.description}</p>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Details grid */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
+                          <div className="flex items-center gap-2">
+                            <Globe className="h-4 w-4 text-muted-foreground" />
+                            <span className="text-muted-foreground">Target:</span>
+                            <span className="font-mono font-medium">{selectedScan.target_url}</span>
+                          </div>
+                          
+                          <div className="flex items-center gap-2">
+                            <User className="h-4 w-4 text-muted-foreground" />
+                            <span className="text-muted-foreground">Scan ID:</span>
+                            <span className="font-mono font-medium">#{selectedScan.id}</span>
+                          </div>
+
+                          {vuln.port && (
+                            <div className="flex items-center gap-2">
+                              <Server className="h-4 w-4 text-muted-foreground" />
+                              <span className="text-muted-foreground">Port:</span>
+                              <span className="font-mono font-medium">{vuln.port}</span>
+                            </div>
+                          )}
+
+                          {vuln.service && (
+                            <div className="flex items-center gap-2">
+                              <Package className="h-4 w-4 text-muted-foreground" />
+                              <span className="text-muted-foreground">Service:</span>
+                              <span className="font-mono font-medium">{vuln.service}</span>
+                            </div>
+                          )}
+
+                          {vuln.product && (
+                            <div className="flex items-center gap-2">
+                              <Package className="h-4 w-4 text-muted-foreground" />
+                              <span className="text-muted-foreground">Product:</span>
+                              <span className="font-mono font-medium">{vuln.product}</span>
+                            </div>
+                          )}
+
+                          {vuln.version && (
+                            <div className="flex items-center gap-2">
+                              <Package className="h-4 w-4 text-muted-foreground" />
+                              <span className="text-muted-foreground">Version:</span>
+                              <span className="font-mono font-medium">{vuln.version}</span>
+                            </div>
+                          )}
+
+                          <div className="flex items-center gap-2 md:col-span-2 lg:col-span-3">
+                            <Calendar className="h-4 w-4 text-muted-foreground" />
+                            <span className="text-muted-foreground">Detected:</span>
+                            <span className="font-medium">{formatDate(selectedScan.created_at)}</span>
+                          </div>
+                        </div>
+
+                        {/* Recommendation */}
+                        <div className="bg-muted/50 rounded p-3 space-y-1">
+                          <p className="text-sm font-semibold text-foreground">💡 Recommendation:</p>
+                          <p className="text-sm text-muted-foreground">{vuln.recommendation}</p>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
       </main>
     </div>
   );

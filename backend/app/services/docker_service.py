@@ -29,6 +29,7 @@ class DockerScanService:
             "nmap": "nmap-scanner:latest",  # Nmap port scanner
             "zap": "zap:latest",
             "nikto": "nikto:latest",
+            "nessus": "nessus-scanner:latest",  # Nessus vulnerability scanner
             "full": "test-scanner:latest",
             "test": "test-scanner:latest"
         }
