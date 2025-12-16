@@ -120,8 +120,11 @@ def list_scans(
     # Apply pagination and ordering
     scans = query.order_by(Scan.created_at.desc()).offset((page - 1) * page_size).limit(page_size).all()
     
+    # Convert scans to response format with vulnerabilities
+    scans_with_vulns = [ScanResponse.from_orm_with_vulnerabilities(scan) for scan in scans]
+    
     return {
-        "scans": scans,
+        "scans": scans_with_vulns,
         "total": total,
         "page": page,
         "page_size": page_size
@@ -147,7 +150,8 @@ def get_scan(
             detail="Scan not found"
         )
     
-    return scan
+    # Return scan with vulnerabilities included in result
+    return ScanResponse.from_orm_with_vulnerabilities(scan)
 
 
 @router.put("/{scan_id}", response_model=ScanResponse)

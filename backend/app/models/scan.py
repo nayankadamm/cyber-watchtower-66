@@ -22,6 +22,7 @@ class ScanType(str, enum.Enum):
     NMAP = "nmap"
     ZAP = "zap"
     NIKTO = "nikto"
+    NESSUS = "nessus"
     FULL = "full"  # All tools
 
 

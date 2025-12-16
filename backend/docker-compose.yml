@@ -1,38 +1,35 @@
 version: '3.8'
 
 services:
-  # PostgreSQL Database
-  postgres:
-    image: postgres:16-alpine
-    container_name: cyber-watchtower-postgres
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: cyber_watchtower
-    ports:
-      - "5432:5432"
+  # FastAPI Backend
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cyber-watchtower-backend
+    env_file:
+      - .env
+    network_mode: "host"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      - .:/app
+      - /var/run/docker.sock:/var/run/docker.sock
     restart: unless-stopped
 
-  # Redis for Celery and Caching
-  redis:
-    image: redis:7-alpine
-    container_name: cyber-watchtower-redis
-    ports:
-      - "6379:6379"
+  # Celery Worker for Background Tasks
+  celery_worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cyber-watchtower-celery
+    command: celery -A app.celery_app worker --loglevel=info
+    env_file:
+      - .env
+    network_mode: "host"
+    depends_on:
+      - backend
     volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
+      - .:/app
+      - /var/run/docker.sock:/var/run/docker.sock
     restart: unless-stopped
 
   # Ollama AI Service
@@ -58,5 +55,6 @@ volumes:
     driver: local
   redis_data:
     driver: local
-  ollama_data:
+  ollama_data:  
     driver: local
+

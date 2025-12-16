@@ -14,6 +14,7 @@ export interface Scan {
   started_at?: string;
   completed_at?: string;
   container_id?: string;
+  result?: any; // JSON result containing vulnerabilities and scan data
 }
 
 export interface PaginatedScansResponse {

@@ -7,6 +7,7 @@ from alembic import context
 
 # Import our database Base and models for autogenerate support
 import sys
+import os
 from pathlib import Path
 
 # Add parent directory to path so we can import app
@@ -15,9 +16,20 @@ sys.path.append(str(Path(__file__).resolve().parents[1]))
 from app.database import Base
 from app.models import User, Scan  # Import all models so Alembic can detect them
 
+# Load environment variables
+from dotenv import load_dotenv
+load_dotenv()
+
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
+
+# Override the sqlalchemy.url with the one from environment variable
+db_url = os.getenv('DATABASE_URL')
+if db_url:
+    # Replace % with %% to escape it for ConfigParser
+    db_url = db_url.replace('%', '%%')
+    config.set_main_option('sqlalchemy.url', db_url)
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
