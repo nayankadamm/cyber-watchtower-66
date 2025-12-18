@@ -1,7 +1,38 @@
 version: '3.8'
 
 services:
-  # FastAPI Backend
+  postgres:
+    image: postgres:16-alpine
+    container_name: cyber-watchtower-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: cyber_watchtower
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: cyber-watchtower-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
   backend:
     build:
       context: .
@@ -9,13 +40,16 @@ services:
     container_name: cyber-watchtower-backend
     env_file:
       - .env
-    network_mode: "host"
+    ports:
+      - "8000:8000"
     volumes:
       - .:/app
-      - /var/run/docker.sock:/var/run/docker.sock
+      - /run/podman/podman.sock:/var/run/docker.sock
+    depends_on:
+      - postgres
+      - redis
     restart: unless-stopped
 
-  # Celery Worker for Background Tasks
   celery_worker:
     build:
       context: .
@@ -24,10 +58,15 @@ services:
     command: celery -A app.celery_app worker --loglevel=info
     env_file:
       - .env
-    network_mode: "host"
-    depends_on:
-      - backend
     volumes:
       - .:/app
-      - /var/run/docker.sock:/var/run/docker.sock
+      - /run/podman/podman.sock:/var/run/docker.sock
+    depends_on:
+      - backend
+      - postgres
+      - redis
     restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
