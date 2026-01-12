@@ -1,0 +1,32 @@
+version: '3.8'
+
+services:
+  # FastAPI Backend
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cyber-watchtower-backend
+    env_file:
+      - .env
+    network_mode: "host"
+    volumes:
+      - .:/app
+      - /run/podman/podman.sock:/run/podman/podman.sock
+    restart: unless-stopped
+  # Celery Worker for Background Tasks
+  celery_worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cyber-watchtower-celery
+    command: celery -A app.celery_app worker --loglevel=info
+    env_file:
+      - .env
+    network_mode: "host"
+    depends_on:
+      - backend
+    volumes:
+      - .:/app
+      - /run/podman/podman.sock:/run/podman/podman.sock
+    restart: unless-stopped
