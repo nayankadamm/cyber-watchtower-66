@@ -22,3 +22,16 @@ flower==2.0.1
 
 # Docker
 docker==7.1.0
+
+# AI Services (Ollama & LMStudio Integration)
+requests>=2.31.0
+
+# Document Processing
+python-pptx>=0.6.21
+python-docx>=0.8.11
+reportlab>=4.0.0
+markdown>=3.5.0
+
+# Diagram Parsing
+vsdx>=0.5.10
+pillow>=10.0.0

@@ -80,6 +80,27 @@ const Header = () => {
                 Reports
               </NavLink>
               <NavLink
+                to="/threat-model"
+                className="px-4 py-2 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                activeClassName="text-primary bg-primary/10"
+              >
+                🛡️ Threat Modeler
+              </NavLink>
+              <NavLink
+                to="/log-analyzer"
+                className="px-4 py-2 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                activeClassName="text-primary bg-primary/10"
+              >
+                📊 Log Analyzer
+              </NavLink>
+              <NavLink
+                to="/test-cases"
+                className="px-4 py-2 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                activeClassName="text-primary bg-primary/10"
+              >
+                🧪 Test Cases
+              </NavLink>
+              <NavLink
                 to="/settings"
                 className="px-4 py-2 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
                 activeClassName="text-primary bg-primary/10"

@@ -22,7 +22,6 @@ const registerSchema = z.object({
     .regex(/[0-9]/, "Password must contain at least one number")
     .regex(/[^A-Za-z0-9]/, "Password must contain at least one special character"),
   confirmPassword: z.string(),
-  full_name: z.string().min(2, "Full name must be at least 2 characters"),
 }).refine((data) => data.password === data.confirmPassword, {
   message: "Passwords don't match",
   path: ["confirmPassword"],
@@ -60,7 +59,7 @@ const Register = () => {
     setIsLoading(true);
     
     try {
-      await authAPI.register(data.email, data.password, data.full_name);
+      await authAPI.register(data.email, data.password);
       
       toast.success("Account created successfully! Please login.");
       
@@ -99,24 +98,6 @@ const Register = () => {
           </CardHeader>
           <form onSubmit={handleSubmit(onSubmit)}>
             <CardContent className="space-y-4">
-              {/* Full Name */}
-              <div className="space-y-2">
-                <Label htmlFor="full_name">Full Name</Label>
-                <div className="relative">
-                  <User className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    id="full_name"
-                    type="text"
-                    placeholder="John Doe"
-                    className="pl-10 bg-input/50"
-                    {...register("full_name")}
-                  />
-                </div>
-                {errors.full_name && (
-                  <p className="text-sm text-destructive">{errors.full_name.message}</p>
-                )}
-              </div>
-
               {/* Email */}
               <div className="space-y-2">
                 <Label htmlFor="email">Email</Label>
