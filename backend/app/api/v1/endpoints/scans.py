@@ -58,10 +58,13 @@ def create_scan(
     
     # Launch scan asynchronously using Celery
     try:
+        print(f"[DEBUG] About to queue scan {new_scan.id}", flush=True)
         logger.info(f"Queuing scan {new_scan.id} for {scan_data.target_url}")
         
         # Queue the task - it will be executed by Celery worker
+        print(f"[DEBUG] Calling execute_scan_task.delay({new_scan.id})", flush=True)
         task = execute_scan_task.delay(new_scan.id)
+        print(f"[DEBUG] Task queued! Task ID: {task.id}", flush=True)
         
         logger.info(f"Scan {new_scan.id} queued successfully. Task ID: {task.id}")
         

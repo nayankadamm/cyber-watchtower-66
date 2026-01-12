@@ -45,6 +45,7 @@ services:
     volumes:
       - .:/app
       - /run/podman/podman.sock:/var/run/docker.sock
+      - /tmp/scan_output:/tmp/scan_output
     depends_on:
       - postgres
       - redis
@@ -55,12 +56,13 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: cyber-watchtower-celery
-    command: celery -A app.celery_app worker --loglevel=info
+    command: celery -A app.celery_app worker --loglevel=info -Q scans
     env_file:
       - .env
     volumes:
       - .:/app
       - /run/podman/podman.sock:/var/run/docker.sock
+      - /tmp/scan_output:/tmp/scan_output
     depends_on:
       - backend
       - postgres

@@ -1,20 +1,17 @@
-# Nmap Scanner Container
-# Runs real port scanning and vulnerability detection using Nmap
-FROM alpine:3.19
+FROM python:3.11-slim
 
-# Install Nmap and Python for wrapper script
-RUN apk add --no-cache \
-    nmap \
-    nmap-scripts \
-    python3 \
-    py3-pip \
-    && pip3 install --no-cache-dir --break-system-packages python-nmap
+# Install nmap
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends nmap && \
+    rm -rf /var/lib/apt/lists/*
+
+# Configure pip to bypass SSL
+RUN pip config set global.trusted-host "pypi.org files.pythonhosted.org pypi.python.org"
+
+# Install python-nmap
+RUN pip install --no-cache-dir python-nmap
 
 WORKDIR /app
-
-# Copy the wrapper script
 COPY nmap_wrapper.py .
 
-# The scanner will write output to /output directory (mounted volume)
-# Usage: docker run -v /path/on/host:/output nmap-scanner:latest <target_url> <scan_id>
 ENTRYPOINT ["python3", "nmap_wrapper.py"]

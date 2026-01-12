@@ -25,15 +25,15 @@ class DockerScanService:
         """Get the Docker image name for a scan type"""
         # Map scan types to Docker images
         image_map = {
-            "sqlmap": "sqlmap-scanner:latest",  # SQLMap SQL injection scanner
-            "nmap": "nmap-scanner:latest",  # Nmap port scanner
-            "zap": "zap:latest",
-            "nikto": "nikto:latest",
-            "nessus": "nessus-scanner:latest",  # Nessus vulnerability scanner
-            "full": "test-scanner:latest",
-            "test": "test-scanner:latest"
+            "sqlmap": "localhost/sqlmap-scanner:latest",  # SQLMap SQL injection scanner
+            "nmap": "localhost/nmap-scanner:latest",  # Nmap port scanner
+            "zap": "localhost/zap:latest",
+            "nikto": "localhost/nikto:latest",
+            "nessus": "localhost/nessus-scanner:latest",  # Nessus vulnerability scanner
+            "full": "localhost/test-scanner:latest",
+            "test": "localhost/test-scanner:latest"
         }
-        return image_map.get(scan_type, "test-scanner:latest")
+        return image_map.get(scan_type, "localhost/test-scanner:latest")
     
     def create_output_directory(self, scan_id: str) -> str:
         """Create output directory for scan results"""
@@ -81,7 +81,10 @@ class DockerScanService:
                     "TARGET_URL": target_url,
                     "SCAN_TYPE": scan_type
                 }
-            }
+            }            # Add special capabilities for nmap (needs raw socket access)
+            if scan_type == "nmap":
+                container_config["cap_add"] = ["NET_ADMIN", "NET_RAW"]
+                container_config["privileged"] = True  # Required for rootless Podman
             
             logger.info(f"Starting scan container: {image_name} for {target_url}")
             
@@ -96,6 +99,10 @@ class DockerScanService:
                 "status": "running",
                 "started_at": datetime.utcnow().isoformat()
             }
+
+            # Add special capabilities for nmap (needs raw socket access)
+            if scan_type == "nmap":
+                container_config["cap_add"] = ["NET_ADMIN", "NET_RAW"]
             
         except docker.errors.ImageNotFound:
             logger.error(f"Docker image not found: {image_name}")
@@ -104,6 +111,10 @@ class DockerScanService:
                 "error": f"Scanner image '{image_name}' not found",
                 "scan_id": scan_id
             }
+
+            # Add special capabilities for nmap (needs raw socket access)
+            if scan_type == "nmap":
+                container_config["cap_add"] = ["NET_ADMIN", "NET_RAW"]
         except docker.errors.APIError as e:
             logger.error(f"Docker API error: {e}")
             return {
@@ -111,6 +122,10 @@ class DockerScanService:
                 "error": f"Docker API error: {str(e)}",
                 "scan_id": scan_id
             }
+
+            # Add special capabilities for nmap (needs raw socket access)
+            if scan_type == "nmap":
+                container_config["cap_add"] = ["NET_ADMIN", "NET_RAW"]
         except Exception as e:
             logger.error(f"Unexpected error running scan: {e}")
             return {
@@ -118,6 +133,10 @@ class DockerScanService:
                 "error": str(e),
                 "scan_id": scan_id
             }
+
+            # Add special capabilities for nmap (needs raw socket access)
+            if scan_type == "nmap":
+                container_config["cap_add"] = ["NET_ADMIN", "NET_RAW"]
     
     def get_container_status(self, container_id: str) -> Optional[str]:
         """Get the status of a container"""
