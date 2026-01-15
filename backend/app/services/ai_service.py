@@ -19,7 +19,7 @@ class AIServiceManager:
     ):
         self.ollama_url = ollama_url
         self.lmstudio_url = lmstudio_url
-        self.timeout = 300  # 5 minutes for AI generation
+        self.timeout = 600  # 5 minutes for AI generation
     
     def check_service_health(self, service_type: str) -> Dict[str, Any]:
         """
@@ -101,7 +101,7 @@ class AIServiceManager:
                         models.append({
                             "id": model.get("name"),
                             "name": model.get("name"),
-                            "size": model.get("size", "Unknown"),
+                            "size": str(model.get("size", "Unknown")),
                             "modified_at": model.get("modified_at"),
                         })
                     return {

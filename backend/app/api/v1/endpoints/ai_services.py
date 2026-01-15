@@ -129,7 +129,7 @@ async def validate_architecture(file: UploadFile = File(...)):
 async def generate_threat_model(
     file: UploadFile = File(...),
     service_type: str = "ollama",
-    model: str = "llama3.2:1b",
+    model: str = "llama3.2:latest",
     analysis_mode: str = "basic",
     domain: str = "general",
     compliance: str = "",  # Comma-separated list
@@ -246,7 +246,7 @@ async def generate_threat_model(
 async def analyze_logs(
     file: UploadFile = File(...),
     service_type: str = "ollama",
-    model: str = "llama3.2:1b"
+    model: str = "llama3.2:latest"
 ):
     """
     Analyze log files using AI for pattern recognition and threat detection
