@@ -129,7 +129,7 @@ async def validate_architecture(file: UploadFile = File(...)):
 async def generate_threat_model(
     file: UploadFile = File(...),
     service_type: str = "ollama",
-    model: str = "llama3.2:latest",
+    model: str = None,
     analysis_mode: str = "basic",
     domain: str = "general",
     compliance: str = "",  # Comma-separated list
@@ -157,6 +157,16 @@ async def generate_threat_model(
                 status_code=503, 
                 detail=f"{service_type.capitalize()} service is not available: {health.get('message')}"
             )
+        
+        # If model not specified, get first available model
+        if not model:
+            models_response = ai_service.get_available_models(service_type)
+            if not models_response.get("success") or not models_response.get("models"):
+                raise HTTPException(
+                    status_code=503,
+                    detail=f"No models available for {service_type}"
+                )
+            model = models_response["models"][0]["id"]
         
         # Validate model availability
         model_check = ai_service.validate_model_availability(service_type, model)
@@ -212,7 +222,8 @@ async def generate_threat_model(
             )
             
             if not result.get("success"):
-                raise HTTPException(status_code=500, detail=result.get("error"))
+                error_msg = result.get("error", "Unknown error in threat modeling")
+                raise HTTPException(status_code=500, detail=f"Threat modeling failed: {error_msg}")
             
             threat_analysis = result.get("threat_model")
         
@@ -239,7 +250,10 @@ async def generate_threat_model(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Threat modeling failed: {str(e)}")
+        import traceback
+        error_traceback = traceback.format_exc()
+        print(f"DEBUG: Threat modeling error: {error_traceback}")
+        raise HTTPException(status_code=500, detail=f"Threat modeling failed: {str(e)} - {type(e).__name__}")
 
 
 @router.post("/analyze-logs")

@@ -1,6 +1,55 @@
 version: '3.8'
 
 services:
+  # FastAPI Backend
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cyber-watchtower-backend
+    env_file:
+      - .env
+    network_mode: "host"
+    volumes:
+      - .:/app
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+
+  # Celery Worker for Background Tasks
+  celery_worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cyber-watchtower-celery
+    command: celery -A app.celery_app worker --loglevel=info
+    env_file:
+      - .env
+    network_mode: "host"
+    depends_on:
+      - backend
+    volumes:
+      - .:/app
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+
+  # Ollama AI Service
+  ollama:
+    image: ollama/ollama:latest
+    container_name: cyber-watchtower-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+    # Note: Remove GPU config if no NVIDIA GPU available
+
   postgres:
     image: postgres:16-alpine
     container_name: cyber-watchtower-postgres
@@ -19,6 +68,7 @@ services:
       retries: 5
     restart: unless-stopped
 
+  # Redis for Celery and Caching
   redis:
     image: redis:7-alpine
     container_name: cyber-watchtower-redis
@@ -33,42 +83,12 @@ services:
       retries: 5
     restart: unless-stopped
 
-  backend:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: cyber-watchtower-backend
-    env_file:
-      - .env
-    ports:
-      - "8000:8000"
-    volumes:
-      - .:/app
-      - /run/podman/podman.sock:/var/run/docker.sock
-      - /tmp/scan_output:/tmp/scan_output
-    depends_on:
-      - postgres
-      - redis
-    restart: unless-stopped
-
-  celery_worker:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: cyber-watchtower-celery
-    command: celery -A app.celery_app worker --loglevel=info -Q scans
-    env_file:
-      - .env
-    volumes:
-      - .:/app
-      - /run/podman/podman.sock:/var/run/docker.sock
-      - /tmp/scan_output:/tmp/scan_output
-    depends_on:
-      - backend
-      - postgres
-      - redis
-    restart: unless-stopped
 
 volumes:
   postgres_data:
+    driver: local
   redis_data:
+    driver: local
+  ollama_data:  
+    driver: local
+
