@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Header from "@/components/Header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,8 +10,38 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { TestTube, Loader2, Download, AlertCircle, CheckCircle, Info, RefreshCw, Brain, Clipboard } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TestTube, Loader2, Download, AlertCircle, CheckCircle, Info, RefreshCw, Brain, Clipboard, FileUp, History, FileText, X } from "lucide-react";
 import { toast } from "sonner";
+import { getThreatReports, saveTestCaseReport, type ThreatReport } from "@/lib/threat-reports";
+
+interface TestCaseTool {
+  name: string;
+  docker_image?: string;
+  command?: string[];
+}
+
+interface TestCaseExecution {
+  mode: "automated" | "manual";
+  tool?: TestCaseTool;
+  instructions?: string[];
+  checklist?: string[];
+}
+
+interface TestCasePrecondition {
+  type: string;
+  url?: string;
+  expected_status?: number;
+}
+
+interface TestCaseAssertion {
+  type: string;
+  operator?: string;
+  expected?: unknown;
+  value?: string;
+  path?: string;
+  fail_if_found?: boolean;
+}
 
 interface TestCase {
   id: string;
@@ -20,11 +50,14 @@ interface TestCase {
   category: string;
   risk_level: string;
   objective: string;
-  preconditions?: string[];
-  steps: string[];
-  expected_result: string;
-  tools?: string[];
+  execution?: TestCaseExecution;
+  preconditions?: (TestCasePrecondition | string)[];
+  assertions?: TestCaseAssertion[];
   references?: string[];
+  /** v1 legacy */
+  steps?: string[];
+  expected_result?: string;
+  tools?: string[];
 }
 
 interface TestCaseSummary {
@@ -41,6 +74,11 @@ interface Model {
 
 const TestCases = () => {
   const [threatModel, setThreatModel] = useState("");
+  const [inputTab, setInputTab] = useState("reports");
+  const [savedReports, setSavedReports] = useState<ThreatReport[]>([]);
+  const [selectedReport, setSelectedReport] = useState<ThreatReport | null>(null);
+  const [inputFile, setInputFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [serverType, setServerType] = useState<"ollama" | "lmstudio" | "huggingface" | "copilot">("ollama");
   const [serverUrl, setServerUrl] = useState("http://localhost:11434");
   const [selectedModel, setSelectedModel] = useState("");
@@ -70,6 +108,12 @@ const TestCases = () => {
     }
     setSelectedModel("");
     setModels([]);
+  }, [serverType]);
+
+  // Auto-fetch models whenever server type changes (mirrors ThreatModeler behaviour)
+  useEffect(() => {
+    fetchModels();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverType]);
 
   // Copilot SDK models
@@ -117,14 +161,36 @@ const TestCases = () => {
     }
   };
 
-  // Load saved threat model from localStorage (if available)
+  // Load saved threat model reports on mount
   useEffect(() => {
-    const savedThreatModel = localStorage.getItem("lastThreatModel");
-    if (savedThreatModel) {
-      setThreatModel(savedThreatModel);
-      toast.info("Loaded threat model from previous analysis");
-    }
+    setSavedReports(getThreatReports());
   }, []);
+
+  const handleSelectReport = (report: ThreatReport) => {
+    setSelectedReport(report);
+    setThreatModel(report.content);
+    toast.success(`Loaded: ${report.filename} (${report.frameworkLabel})`);
+  };
+
+  const handleFileLoad = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      setInputFile(file);
+      setThreatModel(text);
+      toast.success(`Loaded file: ${file.name}`);
+    } catch {
+      toast.error("Failed to read file");
+    }
+  };
+
+  const clearInput = () => {
+    setThreatModel("");
+    setSelectedReport(null);
+    setInputFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
 
   const handleGenerate = async () => {
     if (!threatModel.trim()) {
@@ -156,15 +222,145 @@ const TestCases = () => {
 
       if (response.ok) {
         const data = await response.json();
-        setTestCases(data.test_cases || []);
-        setSummary(data.summary || null);
-        toast.success(`Generated ${data.test_cases?.length || 0} test cases!`);
+        const cases = data.test_cases || [];
+        // Use server-provided summary, or derive one from the test cases so the
+        // stats panel never disappears just because the model omitted the field.
+        const sum: TestCaseSummary | null = data.summary ?? (
+          cases.length
+            ? {
+                total_tests: cases.length,
+                by_risk: cases.reduce((acc: Record<string, number>, tc: any) => {
+                  const r = tc.risk_level || "Unknown";
+                  acc[r] = (acc[r] || 0) + 1;
+                  return acc;
+                }, {}),
+                coverage: [],
+              }
+            : null
+        );
+        setTestCases(cases);
+        setSummary(sum);
+
+        // Build markdown content (same as handleDownloadMarkdown)
+        let md = "# Security & Penetration Test Cases\n\n";
+        md += `**Generated on:** ${new Date().toISOString()}\n\n`;
+        if (sum) {
+          md += "## Summary\n";
+          md += `- Total Test Cases: ${sum.total_tests}\n`;
+          if (sum.by_risk) {
+            md += "- By Risk Level:\n";
+            Object.entries(sum.by_risk).forEach(([level, count]) => {
+              md += `  - ${level}: ${count}\n`;
+            });
+          }
+          if (sum.coverage?.length) {
+            md += `- Coverage: ${sum.coverage.join(", ")}\n`;
+          }
+          md += "\n";
+        }
+        if (cases.length === 0) {
+          toast.warning("The model returned 0 test cases. The output may have been malformed JSON — check backend logs for details.");
+          setIsGenerating(false);
+          return;
+        }
+
+        md += "## Test Cases\n\n";
+        cases.forEach((tc: any) => {
+          md += `### ${tc.id}: ${tc.title}\n`;
+          md += `- **Risk Level**: ${tc.risk_level}\n`;
+          if (tc.category) md += `- **Category**: ${tc.category}\n`;
+          if (tc.threat_id && tc.threat_id !== "N/A") md += `- **Threat ID**: ${tc.threat_id}\n`;
+          if (tc.objective) md += `- **Objective**: ${tc.objective}\n\n`;
+
+          // preconditions (v2 structured objects or legacy plain strings)
+          if (tc.preconditions?.length) {
+            md += "**Preconditions**:\n";
+            tc.preconditions.forEach((p: any) => {
+              md += typeof p === "string"
+                ? `- ${p}\n`
+                : `- [${p.type}] ${p.url ?? ""} → ${p.expected_status ?? ""}\n`;
+            });
+            md += "\n";
+          }
+
+          // v2 execution block
+          if (tc.execution) {
+            md += `**Execution Mode**: ${tc.execution.mode}\n`;
+            if (tc.execution.tool) {
+              md += `**Tool**: ${tc.execution.tool.name}`;
+              if (tc.execution.tool.docker_image) md += ` (${tc.execution.tool.docker_image})`;
+              md += "\n";
+              if (tc.execution.tool.command?.length)
+                md += `\`\`\`\n${tc.execution.tool.command.join(" ")}\n\`\`\`\n`;
+            }
+            if (tc.execution.instructions?.length) {
+              md += "**Instructions**:\n";
+              tc.execution.instructions.forEach((s: string, i: number) => (md += `${i + 1}. ${s}\n`));
+            }
+            if (tc.execution.checklist?.length) {
+              md += "**Checklist**:\n";
+              tc.execution.checklist.forEach((s: string) => (md += `- [ ] ${s}\n`));
+            }
+            md += "\n";
+          }
+
+          // v2 assertions
+          if (tc.assertions?.length) {
+            md += "**Assertions**:\n";
+            tc.assertions.forEach((a: any) => {
+              let line = `- [${a.type}]`;
+              if (a.operator) line += ` ${a.operator}`;
+              if (a.expected !== undefined) line += ` ${JSON.stringify(a.expected)}`;
+              if (a.value !== undefined) line += ` contains "${a.value}"`;
+              md += line + "\n";
+            });
+            md += "\n";
+          }
+
+          // v1 legacy fallback
+          if (!tc.execution && tc.steps?.length) {
+            md += "**Test Steps**:\n";
+            tc.steps.forEach((step: string) => (md += `${step}\n`));
+            md += `\n**Expected Result**: ${tc.expected_result ?? ""}\n`;
+            if (tc.tools?.length) md += `\n**Tools**: ${tc.tools.join(", ")}\n`;
+          }
+
+          if (tc.references?.length) md += `\n**References**: ${tc.references.join(", ")}\n`;
+          md += "\n---\n\n";
+        });
+
+        // Derive a human-readable source label
+        const srcLabel = selectedReport
+          ? `${selectedReport.filename} (${selectedReport.frameworkLabel})`
+          : inputFile
+          ? inputFile.name
+          : "Free Text";
+
+        saveTestCaseReport({
+          sourceLabel: srcLabel,
+          model: selectedModel,
+          service: serverType,
+          timestamp: new Date().toISOString(),
+          totalTests: sum?.total_tests ?? cases.length,
+          byRisk: sum?.by_risk ?? {},
+          coverage: sum?.coverage ?? [],
+          testCases: cases,
+          summary: sum,
+          meta: data.meta,
+          content: md,
+        });
+
+        toast.success(`Generated ${cases.length} test cases and saved to Reports!`);
       } else {
-        const error = await response.json();
-        toast.error(`Generation failed: ${error.detail}`);
+        let detail = `HTTP ${response.status}`;
+        try {
+          const err = await response.json();
+          detail = err.detail ?? detail;
+        } catch { /* non-JSON body */ }
+        toast.error(`Generation failed: ${detail}`);
       }
     } catch (error) {
-      toast.error(`Error: ${error}`);
+      toast.error(`Network error: ${error}`);
     } finally {
       setIsGenerating(false);
     }
@@ -202,23 +398,60 @@ const TestCases = () => {
     testCases.forEach((tc) => {
       md += `### ${tc.id}: ${tc.title}\n`;
       md += `- **Risk Level**: ${tc.risk_level}\n`;
-      md += `- **Category**: ${tc.category}\n`;
-      if (tc.threat_id) md += `- **Threat ID**: ${tc.threat_id}\n`;
-      md += `- **Objective**: ${tc.objective}\n\n`;
+      if (tc.category) md += `- **Category**: ${tc.category}\n`;
+      if (tc.threat_id && tc.threat_id !== "N/A") md += `- **Threat ID**: ${tc.threat_id}\n`;
+      if (tc.objective) md += `- **Objective**: ${tc.objective}\n\n`;
 
       if (tc.preconditions?.length) {
         md += "**Preconditions**:\n";
-        tc.preconditions.forEach((p) => (md += `- ${p}\n`));
+        tc.preconditions.forEach((p) =>
+          md += typeof p === "string"
+            ? `- ${p}\n`
+            : `- [${(p as any).type}] ${(p as any).url ?? ""} → ${(p as any).expected_status ?? ""}\n`
+        );
         md += "\n";
       }
 
-      md += "**Test Steps**:\n";
-      tc.steps.forEach((step) => (md += `${step}\n`));
-      md += `\n**Expected Result**: ${tc.expected_result}\n`;
-
-      if (tc.tools?.length) {
-        md += `\n**Tools**: ${tc.tools.join(", ")}\n`;
+      if (tc.execution) {
+        md += `**Execution Mode**: ${tc.execution.mode}\n`;
+        if (tc.execution.tool) {
+          md += `**Tool**: ${tc.execution.tool.name}`;
+          if (tc.execution.tool.docker_image) md += ` (${tc.execution.tool.docker_image})`;
+          md += "\n";
+          if (tc.execution.tool.command?.length)
+            md += `\`\`\`\n${tc.execution.tool.command.join(" ")}\n\`\`\`\n`;
+        }
+        if (tc.execution.instructions?.length) {
+          md += "**Instructions**:\n";
+          tc.execution.instructions.forEach((s, i) => (md += `${i + 1}. ${s}\n`));
+        }
+        if (tc.execution.checklist?.length) {
+          md += "**Checklist**:\n";
+          tc.execution.checklist.forEach((s) => (md += `- [ ] ${s}\n`));
+        }
+        md += "\n";
       }
+
+      if (tc.assertions?.length) {
+        md += "**Assertions**:\n";
+        tc.assertions.forEach((a) => {
+          let line = `- [${a.type}]`;
+          if (a.operator) line += ` ${a.operator}`;
+          if (a.expected !== undefined) line += ` ${JSON.stringify(a.expected)}`;
+          if (a.value !== undefined) line += ` contains "${a.value}"`;
+          md += line + "\n";
+        });
+        md += "\n";
+      }
+
+      // v1 legacy fallback
+      if (!tc.execution && tc.steps?.length) {
+        md += "**Test Steps**:\n";
+        tc.steps.forEach((step) => (md += `${step}\n`));
+        md += `\n**Expected Result**: ${tc.expected_result ?? ""}\n`;
+        if (tc.tools?.length) md += `\n**Tools**: ${tc.tools.join(", ")}\n`;
+      }
+
       if (tc.references?.length) {
         md += `\n**References**: ${tc.references.join(", ")}\n`;
       }
@@ -278,8 +511,7 @@ const TestCases = () => {
         <Alert>
           <Info className="h-4 w-4" />
           <AlertDescription>
-            <strong>Input:</strong> Paste the threat model output from the Threat Modeler page below. 
-            The AI will analyze it and generate comprehensive security test cases with steps, tools, and references.
+            <strong>Input modes:</strong> Choose a saved threat model from <strong>Reports</strong>, pick a <strong>local file</strong> (MD/TXT/YAML), or paste directly as <strong>free text</strong>. The AI will generate comprehensive security test cases with steps, tools, and references.
           </AlertDescription>
         </Alert>
 
@@ -359,28 +591,133 @@ const TestCases = () => {
                 )}
               </div>
 
-              {/* Threat Model Input */}
+              {/* Threat Model Input — 3 modes */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label>📝 Threat Model Input</Label>
-                  <Button variant="ghost" size="sm" onClick={pasteFromClipboard}>
-                    <Clipboard className="h-4 w-4 mr-1" />
-                    Paste
-                  </Button>
-                </div>
-                <Textarea
-                  placeholder="Paste your threat model markdown here...
+                <Label>📝 Threat Model Input</Label>
 
-This should be the output from the Threat Modeler page.
+                <Tabs value={inputTab} onValueChange={(v) => { setInputTab(v); clearInput(); }} className="w-full">
+                  <TabsList className="grid w-full grid-cols-3">
+                    <TabsTrigger value="reports" className="text-xs">
+                      <History className="h-3.5 w-3.5 mr-1" />
+                      Reports
+                    </TabsTrigger>
+                    <TabsTrigger value="file" className="text-xs">
+                      <FileUp className="h-3.5 w-3.5 mr-1" />
+                      File
+                    </TabsTrigger>
+                    <TabsTrigger value="text" className="text-xs">
+                      <FileText className="h-3.5 w-3.5 mr-1" />
+                      Free Text
+                    </TabsTrigger>
+                  </TabsList>
 
-You can also paste threat models from other sources."
-                  value={threatModel}
-                  onChange={(e) => setThreatModel(e.target.value)}
-                  className="min-h-[300px] font-mono text-sm"
-                />
-                <p className="text-xs text-muted-foreground">
-                  {threatModel.length} characters
-                </p>
+                  {/* Tab 1 — from saved Reports */}
+                  <TabsContent value="reports" className="mt-2 space-y-2">
+                    {savedReports.length === 0 ? (
+                      <Alert>
+                        <AlertCircle className="h-4 w-4" />
+                        <AlertDescription className="text-xs">
+                          No saved reports yet. Run a threat model analysis first — completed analyses are automatically saved to Reports.
+                        </AlertDescription>
+                      </Alert>
+                    ) : (
+                      <div className="space-y-2 max-h-[280px] overflow-y-auto pr-1">
+                        {savedReports.map((report) => (
+                          <button
+                            key={report.id}
+                            type="button"
+                            onClick={() => handleSelectReport(report)}
+                            className={`w-full text-left rounded-lg border p-3 text-sm transition-colors hover:bg-muted/60 ${
+                              selectedReport?.id === report.id
+                                ? "border-primary bg-primary/10"
+                                : "border-border bg-card"
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="font-medium truncate flex-1">{report.filename}</p>
+                              {selectedReport?.id === report.id && (
+                                <CheckCircle className="h-4 w-4 text-primary shrink-0" />
+                              )}
+                            </div>
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              <Badge variant="outline" className="text-[10px] px-1.5 py-0">{report.frameworkLabel}</Badge>
+                              <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{report.analysisMode}</Badge>
+                              <span className="text-[10px] text-muted-foreground ml-auto">
+                                {new Date(report.timestamp).toLocaleDateString()}
+                              </span>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </TabsContent>
+
+                  {/* Tab 2 — local file upload */}
+                  <TabsContent value="file" className="mt-2 space-y-2">
+                    <div
+                      className="flex flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed border-border p-6 cursor-pointer hover:border-primary/50 hover:bg-muted/30 transition-colors"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      <FileUp className="h-8 w-8 text-muted-foreground" />
+                      <div className="text-center">
+                        <p className="text-sm font-medium">Click to pick a file</p>
+                        <p className="text-xs text-muted-foreground">MD, TXT, YAML, or any text file</p>
+                      </div>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept=".md,.txt,.yaml,.yml,.json"
+                        className="hidden"
+                        onChange={handleFileLoad}
+                      />
+                    </div>
+                    {inputFile && (
+                      <div className="flex items-center justify-between rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-sm">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FileText className="h-4 w-4 text-primary shrink-0" />
+                          <span className="truncate font-medium">{inputFile.name}</span>
+                          <span className="text-xs text-muted-foreground shrink-0">
+                            {(inputFile.size / 1024).toFixed(1)} KB
+                          </span>
+                        </div>
+                        <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" onClick={clearInput}>
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    )}
+                  </TabsContent>
+
+                  {/* Tab 3 — free text */}
+                  <TabsContent value="text" className="mt-2 space-y-1">
+                    <div className="flex justify-end">
+                      <Button variant="ghost" size="sm" onClick={pasteFromClipboard}>
+                        <Clipboard className="h-4 w-4 mr-1" />
+                        Paste
+                      </Button>
+                    </div>
+                    <Textarea
+                      placeholder="Paste your threat model markdown here..."
+                      value={threatModel}
+                      onChange={(e) => setThreatModel(e.target.value)}
+                      className="min-h-[240px] font-mono text-sm"
+                    />
+                    <p className="text-xs text-muted-foreground text-right">
+                      {threatModel.length} characters
+                    </p>
+                  </TabsContent>
+                </Tabs>
+
+                {/* Loaded content indicator (for reports / file tabs) */}
+                {threatModel && inputTab !== "text" && (
+                  <div className="flex items-center justify-between rounded-lg border border-green-500/30 bg-green-500/10 px-3 py-2 text-xs">
+                    <span className="text-green-600 dark:text-green-400 font-medium">
+                      ✓ {threatModel.length.toLocaleString()} characters loaded
+                    </span>
+                    <Button variant="ghost" size="sm" className="h-5 text-xs px-2" onClick={clearInput}>
+                      Clear
+                    </Button>
+                  </div>
+                )}
               </div>
 
               {/* Generate Button */}
@@ -480,44 +817,117 @@ You can also paste threat models from other sources."
                       </AccordionTrigger>
                       <AccordionContent className="pt-4 pb-6">
                         <div className="space-y-4">
-                          {tc.threat_id && (
+                          {tc.threat_id && tc.threat_id !== "N/A" && (
                             <div>
                               <p className="text-sm font-medium text-muted-foreground">Threat ID</p>
                               <p>{tc.threat_id}</p>
                             </div>
                           )}
-                          
+
                           <div>
                             <p className="text-sm font-medium text-muted-foreground">Objective</p>
                             <p>{tc.objective}</p>
                           </div>
 
+                          {/* Execution block */}
+                          {tc.execution && (
+                            <div className="space-y-2">
+                              <p className="text-sm font-medium text-muted-foreground">
+                                Execution
+                                <Badge variant={tc.execution.mode === "automated" ? "default" : "secondary"} className="ml-2 text-xs">
+                                  {tc.execution.mode}
+                                </Badge>
+                              </p>
+                              {tc.execution.mode === "automated" && tc.execution.tool && (
+                                <div className="rounded-md border bg-muted/40 p-3 space-y-1.5">
+                                  <div className="flex items-center gap-2">
+                                    <Badge variant="outline" className="text-xs font-mono">{tc.execution.tool.name}</Badge>
+                                    {tc.execution.tool.docker_image && (
+                                      <span className="text-xs text-muted-foreground font-mono">{tc.execution.tool.docker_image}</span>
+                                    )}
+                                  </div>
+                                  {tc.execution.tool.command && tc.execution.tool.command.length > 0 && (
+                                    <pre className="text-xs bg-background rounded p-2 overflow-x-auto font-mono border">{tc.execution.tool.command.join(" ")}</pre>
+                                  )}
+                                </div>
+                              )}
+                              {tc.execution.mode === "manual" && tc.execution.instructions && (
+                                <ol className="list-decimal list-inside space-y-1">
+                                  {tc.execution.instructions.map((s, i) => (
+                                    <li key={i} className="text-sm">{s}</li>
+                                  ))}
+                                </ol>
+                              )}
+                              {tc.execution.mode === "manual" && tc.execution.checklist && tc.execution.checklist.length > 0 && (
+                                <div>
+                                  <p className="text-xs font-medium text-muted-foreground mb-1">Checklist</p>
+                                  <ul className="space-y-1">
+                                    {tc.execution.checklist.map((item, i) => (
+                                      <li key={i} className="text-sm flex items-start gap-2">
+                                        <span className="mt-0.5 text-muted-foreground">☐</span>{item}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Preconditions */}
                           {tc.preconditions && tc.preconditions.length > 0 && (
                             <div>
                               <p className="text-sm font-medium text-muted-foreground">Preconditions</p>
-                              <ul className="list-disc list-inside">
+                              <ul className="list-disc list-inside space-y-0.5">
                                 {tc.preconditions.map((p, i) => (
-                                  <li key={i}>{p}</li>
+                                  <li key={i} className="text-sm">
+                                    {typeof p === "string" ? p : `[${p.type}] ${p.url ?? ""} → ${p.expected_status ?? ""}`}
+                                  </li>
                                 ))}
                               </ul>
                             </div>
                           )}
 
-                          <div>
-                            <p className="text-sm font-medium text-muted-foreground">Test Steps</p>
-                            <ol className="list-decimal list-inside space-y-1">
-                              {tc.steps.map((step, i) => (
-                                <li key={i} className="text-sm">{step.replace(/^\d+\.\s*/, '')}</li>
-                              ))}
-                            </ol>
-                          </div>
+                          {/* Assertions */}
+                          {tc.assertions && tc.assertions.length > 0 && (
+                            <div>
+                              <p className="text-sm font-medium text-muted-foreground">Assertions</p>
+                              <div className="space-y-1">
+                                {tc.assertions.map((a, i) => (
+                                  <div key={i} className="flex flex-wrap items-center gap-1.5 text-xs font-mono bg-muted/40 rounded px-2 py-1">
+                                    <Badge variant="outline" className="text-[10px]">{a.type}</Badge>
+                                    {a.operator && <span className="text-muted-foreground">{a.operator}</span>}
+                                    {a.expected !== undefined && <span className="font-semibold">{JSON.stringify(a.expected)}</span>}
+                                    {a.value !== undefined && <span>contains: <span className="font-semibold">{a.value}</span></span>}
+                                    {a.path !== undefined && <span>path: <span className="font-semibold">{a.path}</span></span>}
+                                    {a.fail_if_found !== undefined && <span className="text-muted-foreground">fail_if_found={String(a.fail_if_found)}</span>}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
 
-                          <div>
-                            <p className="text-sm font-medium text-muted-foreground">Expected Result</p>
-                            <p className="text-sm">{tc.expected_result}</p>
-                          </div>
+                          {/* Legacy v1: steps */}
+                          {!tc.execution && tc.steps && tc.steps.length > 0 && (
+                            <div>
+                              <p className="text-sm font-medium text-muted-foreground">Test Steps</p>
+                              <ol className="list-decimal list-inside space-y-1">
+                                {tc.steps.map((step, i) => (
+                                  <li key={i} className="text-sm">{step.replace(/^\d+\.\s*/, "")}</li>
+                                ))}
+                              </ol>
+                            </div>
+                          )}
 
-                          {tc.tools && tc.tools.length > 0 && (
+                          {/* Legacy v1: expected_result */}
+                          {!tc.execution && tc.expected_result && (
+                            <div>
+                              <p className="text-sm font-medium text-muted-foreground">Expected Result</p>
+                              <p className="text-sm">{tc.expected_result}</p>
+                            </div>
+                          )}
+
+                          {/* Legacy v1: tools */}
+                          {!tc.execution && tc.tools && tc.tools.length > 0 && (
                             <div>
                               <p className="text-sm font-medium text-muted-foreground">Tools</p>
                               <div className="flex flex-wrap gap-2 mt-1">

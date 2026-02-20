@@ -656,9 +656,688 @@ Please be thorough and specific based on the actual architecture provided.
 """
         return prompt
 
+    # ─────────────────────────────────────────────────────────────
+    # PASTA  (Process for Attack Simulation & Threat Analysis)
+    # ─────────────────────────────────────────────────────────────
+
+    def create_pasta_prompt(self, architecture_content: str,
+                            domain: Optional[str] = None,
+                            compliance: Optional[List[str]] = None) -> str:
+        """Create PASTA 7-stage threat modeling prompt."""
+        domain_context = ""
+        if domain and domain in self.domains:
+            domain_context = f"\n**Domain:** {self.domains[domain]}\n"
+
+        compliance_context = ""
+        if compliance and compliance != ["none"]:
+            frameworks = [self.compliance_frameworks.get(c, c) for c in compliance if c != "none"]
+            if frameworks:
+                compliance_context = f"\n**Compliance Requirements:** {', '.join(frameworks)}\n"
+
+        return f"""
+You are an expert cybersecurity architect. Analyze the following system architecture using the PASTA (Process for Attack Simulation and Threat Analysis) methodology — a risk-centric, attacker-focused 7-stage framework.
+{domain_context}{compliance_context}
+
+Produce a structured PASTA threat model covering all 7 stages:
+
+## Stage I — Define Objectives
+- Business objectives and security objectives
+- Risk appetite and tolerance
+- Key assets requiring protection
+
+## Stage II — Define Technical Scope
+- Application components, services, and dependencies
+- Data flows, trust boundaries, and network topology
+- Technologies and platforms involved
+
+## Stage III — Application Decomposition
+- Enumerate all components, interfaces, and endpoints
+- Identify data assets and their sensitivity levels
+- Map data flows and entry/exit points
+
+## Stage IV — Threat Analysis
+- Enumerate threat agents (external attackers, insiders, nation-state, etc.)
+- Identify relevant attack vectors per component
+- Map threats to assets and business objectives
+
+## Stage V — Vulnerability Analysis
+- Known CVEs, misconfigurations, and design weaknesses per component
+- Authentication, authorization, and cryptographic gaps
+- Third-party and supply chain vulnerabilities
+
+## Stage VI — Attack Modeling
+- Construct attack trees and attack scenarios
+- Walk through realistic attack paths end-to-end
+- Identify exploit chains using identified vulnerabilities
+
+## Stage VII — Risk & Impact Analysis
+- Calculate risk = Likelihood × Impact for each attack scenario
+- Map business impact (financial, reputational, operational, regulatory)
+- Prioritize risks by severity
+
+## 🎯 Top Attack Scenarios
+The 5 most dangerous attack scenarios with likelihood and impact ratings
+
+## 🛠️ Countermeasures & Residual Risk
+Specific technical and procedural controls mapped to each attack scenario
+
+Architecture to analyze:
+{architecture_content}
+
+Be specific to the actual architecture. Avoid generic advice.
+"""
+
+    # ─────────────────────────────────────────────────────────────
+    # DREAD  (Damage, Reproducibility, Exploitability, Affected, Discoverability)
+    # ─────────────────────────────────────────────────────────────
+
+    def create_dread_prompt(self, architecture_content: str,
+                            domain: Optional[str] = None,
+                            compliance: Optional[List[str]] = None) -> str:
+        """Create DREAD quantitative threat scoring prompt."""
+        domain_context = ""
+        if domain and domain in self.domains:
+            domain_context = f"\n**Domain:** {self.domains[domain]}\n"
+
+        compliance_context = ""
+        if compliance and compliance != ["none"]:
+            frameworks = [self.compliance_frameworks.get(c, c) for c in compliance if c != "none"]
+            if frameworks:
+                compliance_context = f"\n**Compliance:** {', '.join(frameworks)}\n"
+
+        return f"""
+You are an expert cybersecurity architect. Analyze the following system architecture using the DREAD threat scoring model to quantify and rank threats.
+{domain_context}{compliance_context}
+
+DREAD scoring: Each dimension is scored 1–10.
+- **D**amage: How severe is the damage if exploited?
+- **R**eproducibility: How easily can the attack be reproduced?
+- **E**xploitability: How easy is it to exploit the vulnerability?
+- **A**ffected Users: How many users are impacted?
+- **D**iscoverability: How easy is it to discover the vulnerability?
+
+**DREAD Score** = (D + R + E + A + D) / 5 → 0–10
+
+## 🏗️ Architecture Overview
+Brief summary of the system and key components.
+
+## 📋 Threat Inventory
+For each threat, enumerate:
+- **Threat:** Concise title
+- **Component:** Affected component(s)
+- **Attack Vector:** How the attack works
+- **D / R / E / A / D scores:** (one per line)
+- **DREAD Score:** Calculated average
+- **Risk Level:** Critical (8–10) / High (6–8) / Medium (4–6) / Low (0–4)
+- **Mitigation:** Specific control for this component
+
+## 📊 DREAD Scoring Matrix
+Present a markdown table:
+
+| Threat | D | R | E | A | D | Score | Risk |
+|--------|---|---|---|---|---|-------|------|
+| ...    | 8 | 7 | 6 | 9 | 5 |  7.0  | High |
+
+## 🎯 Top 5 Critical Threats
+Ranked by DREAD score descending.
+
+## 🛠️ Remediation Roadmap
+Priority-ordered list of mitigations mapped to threat scores.
+
+Architecture to analyze:
+{architecture_content}
+
+Be specific and quantitative. Use actual component names from the architecture.
+"""
+
+    # ─────────────────────────────────────────────────────────────
+    # LINDDUN  (Privacy threat modeling)
+    # ─────────────────────────────────────────────────────────────
+
+    def create_linddun_prompt(self, architecture_content: str,
+                               domain: Optional[str] = None,
+                               compliance: Optional[List[str]] = None) -> str:
+        """Create LINDDUN privacy threat modeling prompt."""
+        domain_context = ""
+        if domain and domain in self.domains:
+            domain_context = f"\n**Domain:** {self.domains[domain]}\n"
+
+        compliance_context = ""
+        if compliance and compliance != ["none"]:
+            frameworks = [self.compliance_frameworks.get(c, c) for c in compliance if c != "none"]
+            if frameworks:
+                compliance_context = f"\n**Compliance:** {', '.join(frameworks)}\n"
+
+        return f"""
+You are an expert privacy and security architect. Analyze the following system architecture using the LINDDUN privacy threat modeling methodology.
+{domain_context}{compliance_context}
+
+LINDDUN categories:
+- **L**inkability — connecting data items or actions to a person
+- **I**dentifiability — identifying a person from data
+- **N**on-repudiation — inability to deny an action
+- **D**etectability — inferring the existence of personal data
+- **D**isclosure of information — exposing private data to unauthorized parties
+- **U**nawareness — data subjects lack awareness or control over their data
+- **N**on-compliance — violating regulations, policies, or user expectations
+
+## 🏗️ System Overview
+Summary of the system and personal data flows.
+
+## 🔍 Data Flow Diagram (DFD) Analysis
+Identify all personal data elements (PII, sensitive data) flowing through the system components.
+
+## 🛡️ LINDDUN Threat Analysis
+
+### 🔗 Linkability Threats
+- Which data items or actions can be linked to individuals?
+- Affected components, data flows, and risk level
+
+### 🪪 Identifiability Threats
+- How can users be identified from stored or transmitted data?
+- Re-identification risks and data minimization gaps
+
+### 🚫 Non-Repudiation Threats
+- Where are user actions logged in ways that harm their privacy?
+- Excessive audit trails and their risks
+
+### 👁️ Detectability Threats
+- Can an observer infer the existence or content of personal data?
+- Metadata leakage and inference attacks
+
+### 📢 Disclosure Threats
+- Where could personal data be exposed to unauthorized parties?
+- API oversharing, insecure storage, logging of sensitive fields
+
+### 😶 Unawareness Threats
+- Are users informed and in control of their data?
+- Missing consent mechanisms, unclear data usage, dark patterns
+
+### ⚖️ Non-Compliance Threats
+- Where does the system deviate from privacy regulations?
+- Specific legal obligations and gaps in the architecture
+
+## 🎯 Top 5 Privacy Risks
+Prioritized by severity and regulatory exposure.
+
+## 🛠️ Privacy Mitigations
+Privacy-by-design controls mapped to each threat category.
+
+## 📋 Compliance Gap Summary
+Specific gaps and requirements for: {', '.join([self.compliance_frameworks.get(c, c) for c in (compliance or []) if c != 'none']) or 'applicable regulations'}
+
+Architecture to analyze:
+{architecture_content}
+
+Focus on data flows, personal information handling, and privacy controls specific to the architecture.
+"""
+
+    # ─────────────────────────────────────────────────────────────
+    # OCTAVE  (Operationally Critical Threat, Asset, and Vulnerability Evaluation)
+    # ─────────────────────────────────────────────────────────────
+
+    def create_octave_prompt(self, architecture_content: str,
+                              domain: Optional[str] = None,
+                              compliance: Optional[List[str]] = None) -> str:
+        """Create OCTAVE risk-based threat modeling prompt."""
+        domain_context = ""
+        if domain and domain in self.domains:
+            domain_context = f"\n**Domain:** {self.domains[domain]}\n"
+
+        compliance_context = ""
+        if compliance and compliance != ["none"]:
+            frameworks = [self.compliance_frameworks.get(c, c) for c in compliance if c != "none"]
+            if frameworks:
+                compliance_context = f"\n**Compliance:** {', '.join(frameworks)}\n"
+
+        return f"""
+You are an expert cybersecurity architect. Analyze the following system architecture using the OCTAVE (Operationally Critical Threat, Asset, and Vulnerability Evaluation) methodology — a risk-driven, asset-centric framework.
+{domain_context}{compliance_context}
+
+OCTAVE focuses on: (1) organizational risk perspective, (2) technology perspective, (3) risk analysis and mitigation strategy.
+
+## Phase 1 — Build Asset-Based Threat Profiles
+
+### 🏆 Critical Assets
+- Enumerate the most critical assets (data, systems, services, processes)
+- Identify asset owners, security requirements (confidentiality, integrity, availability)
+- Rate asset criticality: Critical / High / Medium / Low
+
+### 🎭 Threat Profiles per Asset
+For each critical asset:
+- **Threat source:** Human (intentional/accidental), system/infrastructure
+- **Threat actor:** External attacker, insider, competitor, nation-state
+- **Attack scenario:** How could the asset be compromised?
+- **Access vector:** Network, physical, supply chain, social engineering
+
+## Phase 2 — Identify Infrastructure Vulnerabilities
+
+### 🔍 Component Vulnerability Analysis
+For each system component in the architecture:
+- Technical vulnerabilities (configuration, patching, design)
+- Operational vulnerabilities (process, policy, awareness gaps)
+- Exposure level: Internet-facing / Internal / Air-gapped
+
+## Phase 3 — Develop Security Strategy and Plans
+
+### ⚠️ Risk Assessment
+For each threat scenario:
+- Probability: High / Medium / Low
+- Impact on each security property (C/I/A)
+- Overall risk rating
+
+### 🛡️ Protection Strategy
+- Priority security improvements for highest-risk assets
+- Organizational and technical controls mapped to asset threats
+- Residual risk acceptance decisions
+
+## 🎯 Top 5 Critical Risk Scenarios
+Asset + threat scenario + probability + impact + recommended control
+
+Architecture to analyze:
+{architecture_content}
+
+Be specific to the actual architecture. Map threats and controls to named assets and components.
+"""
+
+    # ─────────────────────────────────────────────────────────────
+    # MITRE ATT&CK
+    # ─────────────────────────────────────────────────────────────
+
+    def create_mitre_attack_prompt(self, architecture_content: str,
+                                    domain: Optional[str] = None,
+                                    compliance: Optional[List[str]] = None) -> str:
+        """Create MITRE ATT&CK threat modeling prompt."""
+        domain_context = ""
+        if domain and domain in self.domains:
+            domain_context = f"\n**Domain:** {self.domains[domain]}\n"
+
+        compliance_context = ""
+        if compliance and compliance != ["none"]:
+            frameworks = [self.compliance_frameworks.get(c, c) for c in compliance if c != "none"]
+            if frameworks:
+                compliance_context = f"\n**Compliance:** {', '.join(frameworks)}\n"
+
+        return f"""
+You are an expert threat intelligence and red team analyst. Analyze the following system architecture and map it to the MITRE ATT&CK Enterprise framework, identifying applicable tactics, techniques, and sub-techniques.
+{domain_context}{compliance_context}
+
+## 🏗️ Architecture Overview
+Brief summary of the system, entry points, and key components.
+
+## 🎯 Threat Actor Profiles
+- Relevant threat actor groups and their typical TTPs for this type of system
+- Motivation: Financial, espionage, disruption, hacktivism
+
+## 🗺️ ATT&CK Tactic Coverage
+For each applicable tactic, identify the specific techniques attackers could use against this architecture:
+
+### TA0001 — Initial Access
+- Techniques (e.g., T1190 Exploit Public-Facing Application, T1078 Valid Accounts)
+- Specific entry points in the architecture
+
+### TA0002 — Execution
+- Techniques applicable given the technology stack
+- Code execution paths and risks
+
+### TA0003 — Persistence
+- How attackers could maintain access
+- Persistence vectors per component
+
+### TA0004 — Privilege Escalation
+- Escalation paths from initial access to higher privileges
+- Misconfiguration and vulnerability exploitation
+
+### TA0005 — Defense Evasion
+- Logging/monitoring gaps that enable evasion
+- Anti-forensics risks
+
+### TA0006 — Credential Access
+- Credential theft attack surfaces
+- Authentication weaknesses
+
+### TA0007 — Discovery
+- Internal reconnaissance opportunities
+- Over-permissioned service accounts and APIs
+
+### TA0008 — Lateral Movement
+- Lateral movement paths between components
+- Segmentation and trust boundary weaknesses
+
+### TA0009 — Collection
+- Sensitive data that could be targeted
+- Exfiltration staging opportunities
+
+### TA0010 — Exfiltration
+- Data egress paths and their security controls
+- C2 channel risks
+
+### TA0011 — Command and Control
+- C2 communication vectors applicable to the architecture
+
+### TA0040 — Impact
+- Destructive attack scenarios (ransomware, data destruction, service disruption)
+
+## 📊 ATT&CK Coverage Matrix
+| Tactic | Technique ID | Technique Name | Affected Component | Severity | Mitigation |
+|--------|-------------|----------------|-------------------|----------|------------|
+
+## 🛡️ Defensive Mitigations (MITRE D3FEND / Mitigations)
+Map specific ATT&CK mitigations (Mx codes) to the techniques identified.
+
+## 🎯 Top 5 Attack Chains
+End-to-end attack scenarios chaining multiple tactics/techniques specific to this architecture.
+
+Architecture to analyze:
+{architecture_content}
+
+Reference actual ATT&CK technique IDs and map to specific components in the architecture.
+"""
+
+    # ─────────────────────────────────────────────────────────────
+    # Cyber Kill Chain  (Lockheed Martin)
+    # ─────────────────────────────────────────────────────────────
+
+    def create_kill_chain_prompt(self, architecture_content: str,
+                                  domain: Optional[str] = None,
+                                  compliance: Optional[List[str]] = None) -> str:
+        """Create Cyber Kill Chain threat modeling prompt."""
+        domain_context = ""
+        if domain and domain in self.domains:
+            domain_context = f"\n**Domain:** {self.domains[domain]}\n"
+
+        compliance_context = ""
+        if compliance and compliance != ["none"]:
+            frameworks = [self.compliance_frameworks.get(c, c) for c in compliance if c != "none"]
+            if frameworks:
+                compliance_context = f"\n**Compliance:** {', '.join(frameworks)}\n"
+
+        return f"""
+You are an expert cybersecurity architect and threat analyst. Analyze the following system architecture using the Lockheed Martin Cyber Kill Chain® framework to model adversary intrusion campaigns.
+{domain_context}{compliance_context}
+
+The 7 Cyber Kill Chain phases:
+1. **Reconnaissance** — Attacker gathers target information
+2. **Weaponization** — Attacker creates malware/exploit payload
+3. **Delivery** — Payload delivered to the target
+4. **Exploitation** — Vulnerability is triggered
+5. **Installation** — Attacker installs persistent access
+6. **Command & Control (C2)** — Attacker establishes remote control
+7. **Actions on Objectives** — Attacker achieves their goal
+
+## 🏗️ Architecture Overview
+System summary, external exposure points, and key trust boundaries.
+
+## ☠️ Kill Chain Threat Analysis
+
+### Phase 1 — Reconnaissance
+- OSINT attack surface: domains, APIs, exposed services, job postings
+- Technical fingerprinting opportunities against this architecture
+- Social engineering and spear-phishing targets
+
+### Phase 2 — Weaponization
+- Exploit types applicable to identified vulnerabilities
+- Custom malware targeting specific technology stack components
+- Watering hole and supply chain attack opportunities
+
+### Phase 3 — Delivery
+- Delivery vectors: email phishing, web exploitation, physical media, API abuse
+- Which components are the most viable delivery targets?
+
+### Phase 4 — Exploitation
+- Specific CVEs and design weaknesses enabling initial exploitation
+- Zero-day risk surface (unpatched services, custom code)
+
+### Phase 5 — Installation
+- Persistence mechanisms possible in the architecture
+- Backdoor installation paths, scheduled tasks, container escapes
+
+### Phase 6 — Command & Control
+- C2 channel opportunities (HTTPS, DNS, covert channels)
+- Firewall and proxy bypass techniques applicable to the network topology
+
+### Phase 7 — Actions on Objectives
+- Data exfiltration targets and methods
+- Ransomware/destructive attack scenarios
+- Business impact of successful compromise
+
+## 📊 Kill Chain Coverage Matrix
+| Phase | Attack Vector | Affected Component | Detection Opportunity | Mitigation |
+|-------|--------------|-------------------|----------------------|------------|
+
+## 🛡️ Course of Action Matrix
+For each phase, provide:
+- **Detect:** How to detect adversary activity at this phase
+- **Deny:** Technical controls that block the phase
+- **Disrupt:** Active countermeasures
+- **Degrade / Deceive / Destroy:** Advanced defensive options
+
+## 🎯 End-to-End Attack Scenario
+Walk through a complete realistic intrusion campaign against this architecture through all 7 phases.
+
+Architecture to analyze:
+{architecture_content}
+
+Map all threats to specific components, services, and data flows in the architecture.
+"""
+
+    # ─────────────────────────────────────────────────────────────
+    # TRIKE  (Risk-acceptance threat modeling)
+    # ─────────────────────────────────────────────────────────────
+
+    def create_trike_prompt(self, architecture_content: str,
+                             domain: Optional[str] = None,
+                             compliance: Optional[List[str]] = None) -> str:
+        """Create TRIKE risk-acceptance threat modeling prompt."""
+        domain_context = ""
+        if domain and domain in self.domains:
+            domain_context = f"\n**Domain:** {self.domains[domain]}\n"
+
+        compliance_context = ""
+        if compliance and compliance != ["none"]:
+            frameworks = [self.compliance_frameworks.get(c, c) for c in compliance if c != "none"]
+            if frameworks:
+                compliance_context = f"\n**Compliance:** {', '.join(frameworks)}\n"
+
+        return f"""
+You are an expert cybersecurity architect. Analyze the following system architecture using the TRIKE threat modeling methodology, which focuses on acceptable risk from a stakeholder perspective and uses use-case driven threat enumeration.
+{domain_context}{compliance_context}
+
+TRIKE models threats from the perspective of an intentional harm-seeking attacker, and categorizes threats into:
+- **Denial of action** — preventing a legitimate action
+- **Elevation of privilege** — performing unauthorized actions
+- **Larceny** — unauthorized resource access
+- **Destruction** — asset or data destruction
+- **Corruption** — unauthorized modification
+
+## 🏗️ System Requirements Model
+
+### Actors & Roles
+- Enumerate all actors (users, admins, systems, external services)
+- Define permitted actions per actor on each asset
+- Identify trust levels: Trusted / Semi-trusted / Untrusted
+
+### Assets
+- Data assets, functional assets, and infrastructure assets
+- Security requirements per asset: (Read / Create / Update / Delete) — who can perform each?
+- Asset value classification
+
+## 🔍 Threat Enumeration Model
+
+For each (actor, asset, action) triple that violates the intended requirements model:
+
+### TRIKE Threat Categories per Component
+For each major component and its assets:
+
+#### Denial Threats
+- Which legitimate actions could be prevented?
+- DoS vectors, rate limiting gaps, resource exhaustion
+
+#### Elevation of Privilege Threats
+- Which actors could perform actions beyond their permitted level?
+- Broken access control, path traversal, IDOR
+
+#### Larceny Threats
+- Which assets could be accessed without authorization?
+- Data exfiltration, unauthorized reads, credential theft
+
+#### Destruction Threats
+- Which assets could be destroyed by an attacker?
+- Data deletion, service destruction, backup attacks
+
+#### Corruption Threats
+- Which assets could be modified without authorization?
+- Data tampering, configuration modification, log wiping
+
+## ⚖️ Risk Assignment
+For each enumerated threat:
+- **Probability:** How likely is this to be attempted? (1–5)
+- **Impact:** What is the asset value loss? (1–5)
+- **Risk Score:** Probability × Impact
+- **Acceptable?:** Yes / No (based on organizational risk tolerance)
+- **Mitigation:** If not acceptable, what control reduces risk?
+
+## 📊 Risk Matrix Summary
+| Threat | Asset | Actor | Category | Probability | Impact | Score | Acceptable |
+|--------|-------|-------|----------|------------|--------|-------|------------|
+
+## 🎯 Top Unacceptable Risks
+Priority list of risks requiring immediate mitigation.
+
+Architecture to analyze:
+{architecture_content}
+
+Be specific to the architecture. Use actual actor names, component names, and data asset types.
+"""
+
+    # ─────────────────────────────────────────────────────────────
+    # VAST  (Visual, Agile, and Simple Threat modeling)
+    # ─────────────────────────────────────────────────────────────
+
+    def create_vast_prompt(self, architecture_content: str,
+                            domain: Optional[str] = None,
+                            compliance: Optional[List[str]] = None) -> str:
+        """Create VAST application/operational threat modeling prompt."""
+        domain_context = ""
+        if domain and domain in self.domains:
+            domain_context = f"\n**Domain:** {self.domains[domain]}\n"
+
+        compliance_context = ""
+        if compliance and compliance != ["none"]:
+            frameworks = [self.compliance_frameworks.get(c, c) for c in compliance if c != "none"]
+            if frameworks:
+                compliance_context = f"\n**Compliance:** {', '.join(frameworks)}\n"
+
+        return f"""
+You are an expert cybersecurity architect. Analyze the following system architecture using the VAST (Visual, Agile, and Simple Threat modeling) methodology, which is optimized for DevSecOps environments and produces both Application Threat Models (ATM) and Operational Threat Models (OTM).
+{domain_context}{compliance_context}
+
+VAST produces two model types:
+- **Application Threat Model (ATM):** Process Flow Diagrams from a developer/architect perspective — focuses on code, design, and application logic threats
+- **Operational Threat Model (OTM):** Attack-centric perspective from an infrastructure/operations perspective — focuses on network, deployment, and operational threats
+
+## 🏗️ Application Threat Model (ATM)
+
+### System Context
+- System boundaries, users, external systems, and data stores
+- Technology stack and application framework details
+
+### Process Flow Diagram Analysis
+For each major process/workflow:
+- Data inputs and validation risks
+- Business logic abuse scenarios
+- Authentication and session management threats
+- API security threats (injection, broken auth, BOLA/IDOR)
+- Secrets and configuration management risks
+
+### Application Threats (Code/Design Level)
+| Process | Threat | Attack | Impact | Control |
+|---------|--------|--------|--------|---------|
+
+### Developer Action Items
+- Security requirements as user stories: "As an attacker, I can... so developers must..."
+- Specific code-level fixes and security libraries/patterns
+
+## 🏭 Operational Threat Model (OTM)
+
+### Infrastructure Context
+- Deployment topology (cloud, on-prem, hybrid, container orchestration)
+- Network segments, firewall rules, and ingress/egress points
+- CI/CD pipeline and supply chain components
+
+### Operational Threats (Infrastructure Level)
+- Container and orchestration security (if applicable)
+- Secrets management and key rotation
+- Network segmentation bypass risks
+- Logging, monitoring, and incident detection gaps
+- Patch management and vulnerability lifecycle
+
+### Operational Threats Table
+| Component | Attack Vector | Severity | Detection | Mitigation |
+|-----------|--------------|----------|-----------|------------|
+
+## 🎯 Top Threats by Impact
+Combined top 5 from both ATM and OTM perspectives.
+
+## 🔄 DevSecOps Integration Points
+- Security gates to add to CI/CD pipeline
+- SAST/DAST/SCA scan recommendations
+- Runtime security monitoring recommendations
+
+## 🛠️ Prioritized Remediation Backlog
+Threat-modeled items as development backlog tickets with priority and effort estimate.
+
+Architecture to analyze:
+{architecture_content}
+
+Provide actionable, developer-friendly output. Map threats to specific code paths, APIs, and deployment components.
+"""
+
+    # ─────────────────────────────────────────────────────────────
+    # Dispatcher — create prompt for any framework
+    # ─────────────────────────────────────────────────────────────
+
+    SUPPORTED_FRAMEWORKS = {
+        "stride": "STRIDE",
+        "pasta": "PASTA",
+        "dread": "DREAD",
+        "linddun": "LINDDUN",
+        "octave": "OCTAVE",
+        "mitre-attack": "MITRE ATT&CK",
+        "kill-chain": "Cyber Kill Chain",
+        "trike": "TRIKE",
+        "vast": "VAST",
+    }
+
+    def create_framework_prompt(self, framework: str, architecture_content: str,
+                                 focus_areas: Optional[List[str]] = None,
+                                 domain: Optional[str] = None,
+                                 compliance: Optional[List[str]] = None) -> str:
+        """Dispatch to the appropriate framework prompt method."""
+        fw = framework.lower() if framework else "stride"
+        if fw == "pasta":
+            return self.create_pasta_prompt(architecture_content, domain, compliance)
+        elif fw == "dread":
+            return self.create_dread_prompt(architecture_content, domain, compliance)
+        elif fw == "linddun":
+            return self.create_linddun_prompt(architecture_content, domain, compliance)
+        elif fw == "octave":
+            return self.create_octave_prompt(architecture_content, domain, compliance)
+        elif fw == "mitre-attack":
+            return self.create_mitre_attack_prompt(architecture_content, domain, compliance)
+        elif fw == "kill-chain":
+            return self.create_kill_chain_prompt(architecture_content, domain, compliance)
+        elif fw == "trike":
+            return self.create_trike_prompt(architecture_content, domain, compliance)
+        elif fw == "vast":
+            return self.create_vast_prompt(architecture_content, domain, compliance)
+        else:  # default: stride
+            return self.create_stride_prompt(architecture_content, focus_areas, domain, compliance)
+
     def analyze_threats(self, architecture_content: str, focus_areas: Optional[List[str]] = None,
-                       domain: Optional[str] = None, compliance: Optional[List[str]] = None) -> Dict:
-        """Analyze architecture for threats"""
+                       domain: Optional[str] = None, compliance: Optional[List[str]] = None,
+                       framework: str = "stride") -> Dict:
+        """Analyze architecture for threats using the specified framework."""
         if not self.check_connection():
             backend_name = {
                 "ollama": "Ollama",
@@ -674,7 +1353,7 @@ Please be thorough and specific based on the actual architecture provided.
             if available_models and self.model not in available_models:
                 return {"error": f"Model {self.model} not available. Available models: {', '.join(available_models[:5])}"}
 
-        prompt = self.create_stride_prompt(architecture_content, focus_areas, domain, compliance)
+        prompt = self.create_framework_prompt(framework, architecture_content, focus_areas, domain, compliance)
         result = self.generate_analysis(prompt)
         
         if result["success"]:
@@ -684,7 +1363,7 @@ Please be thorough and specific based on the actual architecture provided.
                 "huggingface": "Hugging Face Transformers (Local)",
                 "copilot": "GitHub Copilot"
             }.get(self.backend, self.backend)
-            
+            fw_label = self.SUPPORTED_FRAMEWORKS.get(framework.lower() if framework else "stride", "STRIDE")
             return {
                 "success": True,
                 "threat_model": result["response"],
@@ -692,6 +1371,7 @@ Please be thorough and specific based on the actual architecture provided.
                 "model_used": self.model,
                 "service_used": backend_name,
                 "stride_focus": focus_areas or "All categories",
+                "framework": fw_label,
                 "domain": self.domains.get(domain, "General") if domain else "General",
                 "compliance": [self.compliance_frameworks.get(c, c) for c in compliance] if compliance else []
             }

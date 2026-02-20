@@ -4,7 +4,7 @@ Handles threat modeling, log analysis, and test case generation
 """
 from fastapi import APIRouter, File, UploadFile, HTTPException, Depends, BackgroundTasks, Form
 from fastapi.responses import JSONResponse, StreamingResponse
-from typing import Optional, List, Dict
+from typing import Optional, List, Dict, Any
 from pydantic import BaseModel
 import tempfile
 import os
@@ -205,6 +205,7 @@ async def generate_threat_model(
     service_type: str = Form("ollama"),
     model: str = Form(None),
     analysis_mode: str = Form("basic"),
+    framework: str = Form("stride"),  # Threat modeling framework
     domain: str = Form("general"),
     compliance: str = Form(""),  # Comma-separated list
     background_tasks: BackgroundTasks = None
@@ -354,11 +355,12 @@ async def generate_threat_model(
             # Generate full analysis + matrix + diagram
             print("📊 Generating comprehensive threat analysis...", file=sys.stderr)
             
-            # 1. Generate full threat analysis
+            # 1. Generate full threat analysis using selected framework
             result = threat_modeler.analyze_threats(
                 architecture_content=architecture_content,
                 domain=domain if domain != "general" else None,
-                compliance=compliance_list if compliance_list else None
+                compliance=compliance_list if compliance_list else None,
+                framework=framework
             )
             
             if not result.get("success"):
@@ -411,11 +413,12 @@ async def generate_threat_model(
             threat_analysis = "\n".join(comprehensive_sections)
         
         else:
-            # Basic analysis (default)
+            # Basic analysis (default) — use selected framework
             result = threat_modeler.analyze_threats(
                 architecture_content=architecture_content,
                 domain=domain if domain != "general" else None,
-                compliance=compliance_list if compliance_list else None
+                compliance=compliance_list if compliance_list else None,
+                framework=framework
             )
             
             if not result.get("success"):
@@ -459,6 +462,7 @@ async def generate_threat_model_stream(
     service_type: str = Form("ollama"),
     model: str = Form(None),
     analysis_mode: str = Form("basic"),
+    framework: str = Form("stride"),  # Threat modeling framework
     domain: str = Form("general"),
     compliance: str = Form(""),
 ):
@@ -566,9 +570,11 @@ async def generate_threat_model_stream(
                         return
 
                 elif analysis_mode == "comprehensive":
-                    # Phase 1: Stream the main STRIDE analysis
-                    yield sse_event({"type": "phase", "phase": "Generating STRIDE threat analysis..."})
-                    prompt = threat_modeler.create_stride_prompt(
+                    # Phase 1: Stream the main framework analysis
+                    fw_label = threat_modeler.SUPPORTED_FRAMEWORKS.get(framework.lower(), "STRIDE")
+                    yield sse_event({"type": "phase", "phase": f"Generating {fw_label} threat analysis..."})
+                    prompt = threat_modeler.create_framework_prompt(
+                        framework,
                         architecture_content,
                         domain=domain if domain != "general" else None,
                         compliance=compliance_list if compliance_list else None
@@ -595,9 +601,11 @@ async def generate_threat_model_stream(
                         yield sse_event({"type": "chunk", "content": diagram_text})
 
                 else:
-                    # Basic: stream the analysis
-                    yield sse_event({"type": "phase", "phase": "Generating STRIDE threat analysis..."})
-                    prompt = threat_modeler.create_stride_prompt(
+                    # Basic: stream the analysis using selected framework
+                    fw_label = threat_modeler.SUPPORTED_FRAMEWORKS.get(framework.lower(), "STRIDE")
+                    yield sse_event({"type": "phase", "phase": f"Generating {fw_label} threat analysis..."})
+                    prompt = threat_modeler.create_framework_prompt(
+                        framework,
                         architecture_content,
                         domain=domain if domain != "general" else None,
                         compliance=compliance_list if compliance_list else None
@@ -708,18 +716,50 @@ Format your response in markdown."""
 
 
 # Test Case Generation Models
+class TestCaseTool(BaseModel):
+    name: str
+    docker_image: Optional[str] = None
+    command: Optional[List[str]] = None
+
+
+class TestCaseExecution(BaseModel):
+    mode: str  # "automated" | "manual"
+    tool: Optional[TestCaseTool] = None
+    instructions: Optional[List[str]] = None
+    checklist: Optional[List[str]] = None
+
+
+class TestCaseAssertion(BaseModel):
+    type: str
+    operator: Optional[str] = None
+    expected: Optional[Any] = None
+    value: Optional[str] = None
+    path: Optional[str] = None
+    fail_if_found: Optional[bool] = None
+
+
+class TestCasePrecondition(BaseModel):
+    type: Optional[str] = None
+    url: Optional[str] = None
+    expected_status: Optional[int] = None
+
+
 class TestCaseItem(BaseModel):
+    model_config = {"extra": "allow"}   # pass-through any extra fields from the LLM
     id: str
     title: str
     threat_id: Optional[str] = None
-    category: str
+    category: Optional[str] = None
     risk_level: str
-    objective: str
-    preconditions: Optional[List[str]] = []
-    steps: List[str]
-    expected_result: str
-    tools: Optional[List[str]] = []
+    objective: Optional[str] = None
+    execution: Optional[TestCaseExecution] = None
+    preconditions: Optional[List[Any]] = []
+    assertions: Optional[List[TestCaseAssertion]] = []
     references: Optional[List[str]] = []
+    # v1 legacy fields
+    steps: Optional[List[str]] = None
+    expected_result: Optional[str] = None
+    tools: Optional[List[str]] = None
 
 
 class TestCaseSummary(BaseModel):
@@ -728,10 +768,17 @@ class TestCaseSummary(BaseModel):
     coverage: Optional[List[str]] = []
 
 
+class TestCaseMeta(BaseModel):
+    model_config = {"extra": "allow"}
+    schema_version: Optional[str] = None
+    execution: Optional[Dict[str, Any]] = None
+
+
 class TestCaseResponse(BaseModel):
     success: bool
     test_cases: Optional[List[TestCaseItem]] = []
     summary: Optional[TestCaseSummary] = None
+    meta: Optional[TestCaseMeta] = None
     error: Optional[str] = None
     service_used: Optional[str] = None
     model_used: Optional[str] = None
@@ -741,6 +788,180 @@ class TestCaseRequest(BaseModel):
     threat_model: str
     service_type: str = "ollama"
     model: str = "llama3.2:latest"
+
+
+@router.post("/generate-test-cases/stream")
+async def generate_test_cases_stream(request: TestCaseRequest):
+    """
+    Stream test case generation via SSE.
+    Events:
+      {"type": "chunk",   "content": "..."}   — raw LLM text as it arrives
+      {"type": "phase",   "phase":   "..."}   — status message
+      {"type": "done",    "test_cases": [...], "summary": {...}, ...}
+      {"type": "error",   "message": "..."}
+    """
+    import json as _json
+
+    def sse(data: dict) -> str:
+        return f"data: {_json.dumps(data)}\n\n"
+
+    def event_stream():
+        try:
+            from app.ai_modules.test_case_generator.gen_tc_from_threatmodel import (
+                SYSTEM_PROMPT,
+                check_ollama_running,
+                check_lmstudio_running,
+                _parse_model_output,
+            )
+            import textwrap, requests as _req
+
+            # --- service check ---
+            if request.service_type == "ollama":
+                if not check_ollama_running():
+                    yield sse({"type": "error", "message": "Ollama is not running"})
+                    return
+            elif request.service_type == "lmstudio":
+                if not check_lmstudio_running("http://localhost:1234"):
+                    yield sse({"type": "error", "message": "LMStudio is not running"})
+                    return
+            elif request.service_type == "copilot":
+                if not HAS_COPILOT:
+                    yield sse({"type": "error", "message": "GitHub Models not available. Set GITHUB_TOKEN."})
+                    return
+
+            user_prompt = textwrap.dedent(f"""\
+Here is the complete threat model and security analysis in Markdown format:
+
+--- THREAT MODEL START ---
+{request.threat_model.strip()[:12000]}
+--- THREAT MODEL END ---
+
+Based on the above threat model, generate a comprehensive set of penetration testing and security test cases.
+Focus on exploitable vulnerabilities, attack paths, and abuse cases.
+Be thorough, creative, and practical.
+
+Return ONLY valid JSON in the exact format specified in your system prompt. No explanations outside the JSON.
+""")
+
+            yield sse({"type": "phase", "phase": "Generating security test cases…"})
+            accumulated = ""
+
+            # --- Ollama streaming ---
+            if request.service_type == "ollama":
+                resp = _req.post(
+                    "http://localhost:11434/api/generate",
+                    json={
+                        "model": request.model,
+                        "prompt": f"{SYSTEM_PROMPT}\n\n{user_prompt}",
+                        "stream": True,
+                        "options": {"temperature": 0.3, "num_predict": 6000, "repeat_penalty": 1.1},
+                    },
+                    timeout=600,
+                    stream=True,
+                )
+                if resp.status_code != 200:
+                    yield sse({"type": "error", "message": f"Ollama API error {resp.status_code}"})
+                    return
+                for line in resp.iter_lines():
+                    if line:
+                        try:
+                            chunk = _json.loads(line)
+                            text = chunk.get("response", "")
+                            if text:
+                                accumulated += text
+                                yield sse({"type": "chunk", "content": text})
+                            if chunk.get("done", False):
+                                break
+                        except _json.JSONDecodeError:
+                            continue
+
+            # --- LMStudio streaming ---
+            elif request.service_type == "lmstudio":
+                resp = _req.post(
+                    "http://localhost:1234/v1/chat/completions",
+                    headers={"Content-Type": "application/json"},
+                    json={
+                        "model": request.model,
+                        "messages": [
+                            {"role": "system", "content": SYSTEM_PROMPT},
+                            {"role": "user", "content": user_prompt},
+                        ],
+                        "temperature": 0.3,
+                        "max_tokens": 6000,
+                        "stream": True,
+                    },
+                    timeout=600,
+                    stream=True,
+                )
+                if resp.status_code != 200:
+                    yield sse({"type": "error", "message": f"LMStudio API error {resp.status_code}"})
+                    return
+                for line in resp.iter_lines():
+                    if line:
+                        ls = line.decode("utf-8") if isinstance(line, bytes) else line
+                        if ls.startswith("data: "):
+                            ds = ls[6:]
+                            if ds.strip() == "[DONE]":
+                                break
+                            try:
+                                chunk = _json.loads(ds)
+                                text = chunk["choices"][0]["delta"].get("content", "")
+                                if text:
+                                    accumulated += text
+                                    yield sse({"type": "chunk", "content": text})
+                            except (_json.JSONDecodeError, KeyError, IndexError):
+                                continue
+
+            # --- Copilot streaming ---
+            elif request.service_type == "copilot":
+                import openai as _oa
+                client = _oa.OpenAI(api_key=COPILOT_TOKEN, base_url="https://models.github.ai/inference")
+                stream = client.chat.completions.create(
+                    model=request.model,
+                    messages=[
+                        {"role": "system", "content": SYSTEM_PROMPT},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    temperature=0.3,
+                    max_tokens=6000,
+                    stream=True,
+                )
+                for chunk in stream:
+                    if chunk.choices and chunk.choices[0].delta.content:
+                        text = chunk.choices[0].delta.content
+                        accumulated += text
+                        yield sse({"type": "chunk", "content": text})
+
+            else:
+                yield sse({"type": "error", "message": f"Unsupported service: {request.service_type}"})
+                return
+
+            # --- Parse accumulated JSON ---
+            yield sse({"type": "phase", "phase": "Parsing test cases…"})
+            try:
+                parsed = _parse_model_output(accumulated)
+            except Exception as parse_err:
+                yield sse({"type": "error", "message": f"JSON parse failed: {parse_err}. Raw preview: {accumulated[:300]}"})
+                return
+
+            yield sse({
+                "type": "done",
+                "test_cases": parsed.get("test_cases", []),
+                "summary": parsed.get("summary"),
+                "service_used": request.service_type,
+                "model_used": request.model,
+            })
+
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            yield sse({"type": "error", "message": str(e)})
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.post("/generate-test-cases", response_model=TestCaseResponse)
@@ -862,6 +1083,7 @@ Return ONLY valid JSON, no markdown formatting."""
             "success": True,
             "test_cases": result.get("test_cases", []),
             "summary": result.get("summary"),
+            "meta": result.get("meta"),
             "service_used": request.service_type,
             "model_used": request.model
         }

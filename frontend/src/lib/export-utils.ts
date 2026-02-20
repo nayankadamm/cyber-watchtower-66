@@ -23,9 +23,9 @@ function timestamp(): string {
 
 // ─── Markdown Export ────────────────────────────────────────────
 
-export function downloadMarkdown(content: string) {
+export function downloadMarkdown(content: string, filename?: string) {
   const blob = new Blob([content], { type: "text/markdown" });
-  downloadBlob(blob, `threat-analysis-${timestamp()}.md`);
+  downloadBlob(blob, `${filename ?? `threat-analysis-${timestamp()}`}.md`);
 }
 
 // ─── PDF Export ─────────────────────────────────────────────────

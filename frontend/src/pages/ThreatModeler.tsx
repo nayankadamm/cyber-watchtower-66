@@ -31,6 +31,7 @@ import {
   downloadThreatDragonJSON,
   extractMermaidFromMarkdown,
 } from "@/lib/export-utils";
+import { saveThreatReport } from "@/lib/threat-reports";
 
 const ThreatModeler = () => {
   const [serverType, setServerType] = useState<"ollama" | "lmstudio" | "huggingface" | "copilot">("ollama");
@@ -43,6 +44,7 @@ const ThreatModeler = () => {
   const [analysisResult, setAnalysisResult] = useState<any>(null);
   const [validation, setValidation] = useState<any>(null);
   const [analysisMode, setAnalysisMode] = useState("comprehensive");
+  const [framework, setFramework] = useState("stride");
   const [domain, setDomain] = useState("general");
   const [compliance, setCompliance] = useState<string[]>([]);
   const [streamingText, setStreamingText] = useState("");
@@ -92,10 +94,22 @@ const ThreatModeler = () => {
     { value: "iso22301", label: "ISO 22301 (Business Continuity)" },
   ];
 
+  const threatFrameworks = [
+    { value: "stride", label: "STRIDE", desc: "Spoofing, Tampering, Repudiation, Info Disclosure, DoS, Elevation of Privilege" },
+    { value: "pasta", label: "PASTA", desc: "Process for Attack Simulation & Threat Analysis (7-stage)" },
+    { value: "dread", label: "DREAD", desc: "Quantitative scoring: Damage, Reproducibility, Exploitability, Affected, Discoverability" },
+    { value: "linddun", label: "LINDDUN", desc: "Privacy-focused: Linkability, Identifiability, Non-repudiation, Detectability, Disclosure, Unawareness, Non-compliance" },
+    { value: "octave", label: "OCTAVE", desc: "Operationally Critical Threat, Asset, and Vulnerability Evaluation" },
+    { value: "mitre-attack", label: "MITRE ATT&CK", desc: "Tactics, Techniques & Procedures mapped to ATT&CK Enterprise" },
+    { value: "kill-chain", label: "Cyber Kill Chain", desc: "Lockheed Martin 7-phase intrusion campaign analysis" },
+    { value: "trike", label: "TRIKE", desc: "Risk-acceptance model: actor/asset permission matrix with threat enumeration" },
+    { value: "vast", label: "VAST", desc: "Visual, Agile & Simple: Application + Operational threat models for DevSecOps" },
+  ];
+
   const analysisModes = [
-    { value: "basic", label: "Basic Analysis", desc: "STRIDE threat analysis with mitigations" },
-    { value: "comprehensive", label: "Comprehensive", desc: "Full STRIDE + matrix + diagram" },
-    { value: "matrix", label: "Matrix Only", desc: "Threat matrix table (STRIDE vs Components)" },
+    { value: "basic", label: "Basic Analysis", desc: "Threat analysis with mitigations (uses selected framework)" },
+    { value: "comprehensive", label: "Comprehensive", desc: "Full analysis + threat matrix + architecture diagram" },
+    { value: "matrix", label: "Matrix Only", desc: "Threat matrix table (framework categories vs components)" },
     { value: "diagram", label: "Diagram Only", desc: "SDL architecture diagram" },
   ];
 
@@ -212,6 +226,7 @@ const ThreatModeler = () => {
     formData.append("service_type", serverType);
     formData.append("model", selectedModel);
     formData.append("analysis_mode", analysisMode);
+    formData.append("framework", framework);
     formData.append("domain", domain);
     formData.append("compliance", compliance.join(","));
 
@@ -269,16 +284,32 @@ const ThreatModeler = () => {
               case "validation":
                 setValidation(event);
                 break;
-              case "done":
-                setAnalysisResult({
+              case "done": {
+                const result = {
                   threat_model: accumulated,
                   service_used: event.service_used,
                   model_used: event.model_used,
                   timestamp: event.timestamp,
-                });
+                };
+                setAnalysisResult(result);
                 setIsStreaming(false);
-                toast.success("Threat analysis completed!");
+                // Persist to Reports history
+                const fw = threatFrameworks.find((f) => f.value === framework);
+                saveThreatReport({
+                  filename: selectedFile?.name ?? "unknown",
+                  framework,
+                  frameworkLabel: fw?.label ?? framework.toUpperCase(),
+                  analysisMode,
+                  domain,
+                  compliance,
+                  model: event.model_used ?? selectedModel,
+                  service: event.service_used ?? serverType,
+                  timestamp: event.timestamp ?? new Date().toISOString(),
+                  content: accumulated,
+                });
+                toast.success("Threat analysis completed and saved to Reports!");
                 break;
+              }
               case "error":
                 toast.error(`Analysis error: ${event.message}`);
                 setIsStreaming(false);
@@ -558,6 +589,26 @@ const ThreatModeler = () => {
                 </TabsContent>
 
                 <TabsContent value="config" className="space-y-4">
+                  {/* Threat Modeling Framework */}
+                  <div className="space-y-2">
+                    <Label>🧠 Threat Modeling Framework</Label>
+                    <Select value={framework} onValueChange={setFramework}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select framework" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {threatFrameworks.map((fw) => (
+                          <SelectItem key={fw.value} value={fw.value}>
+                            <div className="flex flex-col">
+                              <span>{fw.label}</span>
+                              <span className="text-xs text-muted-foreground">{fw.desc}</span>
+                            </div>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
                   {/* Analysis Mode */}
                   <div className="space-y-2">
                     <Label>📊 Analysis Mode</Label>

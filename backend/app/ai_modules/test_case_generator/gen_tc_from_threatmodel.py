@@ -18,81 +18,107 @@ from urllib.parse import urljoin
 # Default configuration - easy to change
 DEFAULT_MODEL = "llama3.1:8b"  # Change to: llama3.1:70b, phi3, mistral, gemma2, etc.
 DEFAULT_TEMPERATURE = 0.3
-DEFAULT_MAX_TOKENS = 4000
+DEFAULT_MAX_TOKENS = 8000
 DEFAULT_PROVIDER = "ollama"  # "ollama" or "lmstudio"
 DEFAULT_LMSTUDIO_URL = "http://localhost:1234"  # Default LM Studio server URL
 
-# Powerful system prompt for high-quality, structured output
+# Powerful system prompt for high-quality, machine-executable structured output
 SYSTEM_PROMPT = textwrap.dedent("""\
 You are a senior penetration tester and application security expert with 15+ years of experience.
-Your task is to generate a comprehensive, realistic, and actionable list of security and penetration test cases based on the provided threat model and analysis.
+Your task is to generate a comprehensive, realistic, and machine-executable list of security and penetration test cases based on the provided threat model.
 
 Rules:
 - Cover ALL identified threats and attack vectors
-- Include both positive and negative test cases
-- Prioritize high-risk areas
-- Use STRIDE, OWASP Top 10, MITRE ATT&CK where relevant
-- Make test cases specific, repeatable, and verifiable
-- Include expected results and success criteria
+- Assign execution.mode: "automated" for tests that can run via a tool command, "manual" for others
+- For automated tests include the tool name, docker_image, and command array (use {{base_url}} as placeholder for target URL)
+- For manual tests include step-by-step instructions and a checklist
+- preconditions must be structured objects, not plain strings
+- assertions must specify type, operator, and expected value — no free-text
+- Use STRIDE, OWASP Top 10, MITRE ATT\&CK where relevant
 - Cover edge cases, boundary conditions, and abuse scenarios
 
-Output Format (strict JSON):
+Output ONLY valid JSON matching this exact schema (no markdown, no explanations):
 {
+  "meta": {
+    "schema_version": "2.0",
+    "execution": {
+      "parallel": false,
+      "timeout_per_test_seconds": 120,
+      "network": "isolated"
+    }
+  },
   "test_cases": [
     {
       "id": "TC-001",
       "title": "Short descriptive title",
-      "threat_id": "T1" or "N/A",
+      "threat_id": "T1",
       "category": "Authentication | Authorization | Input Validation | etc.",
       "risk_level": "Critical | High | Medium | Low",
-      "objective": "What are we testing?",
-      "preconditions": ["User is logged in", "API key valid", ...],
-      "steps": [
-        "1. Navigate to /login",
-        "2. Submit username: admin",
-        "3. Submit password: [blank or weak]"
+      "objective": "What are we testing and why it matters",
+      "execution": {
+        "mode": "automated",
+        "tool": {
+          "name": "sqlmap | curl | nmap | nikto | burpsuite | etc.",
+          "docker_image": "tool/image:tag",
+          "command": ["tool", "--flag", "{{base_url}}/path", "--output-dir", "/results"]
+        }
+      },
+      "preconditions": [
+        {"type": "http_check", "url": "{{base_url}}/health", "expected_status": 200}
       ],
-      "expected_result": "Login should fail with proper message",
-      "tools": ["Burp Suite", "curl", "Manual"],
-      "references": ["OWASP ASVS 2.1.1", "CWE-287"]
+      "assertions": [
+        {"type": "exit_code", "operator": "eq", "expected": 0},
+        {"type": "output_contains", "value": "not injectable", "fail_if_found": false},
+        {"type": "http_response_code", "operator": "not_in", "expected": [500]}
+      ],
+      "references": ["OWASP ASVS 2.1.1", "CWE-89"]
+    },
+    {
+      "id": "TC-M01",
+      "title": "Manual Verification - example",
+      "threat_id": "T2",
+      "category": "Configuration",
+      "risk_level": "Medium",
+      "objective": "Verify a control that requires human judgment",
+      "execution": {
+        "mode": "manual",
+        "instructions": ["Step 1...", "Step 2..."],
+        "checklist": ["Item to verify 1", "Item to verify 2"]
+      },
+      "preconditions": [],
+      "assertions": [],
+      "references": ["CWE-16"]
     }
   ],
   "summary": {
-    "total_tests": 42,
-    "by_risk": {"Critical": 5, "High": 12, "Medium": 20, "Low": 5},
-    "coverage": ["Authentication", "Authorization", "Session Management", ...]
+    "total_tests": 10,
+    "by_risk": {"Critical": 2, "High": 4, "Medium": 3, "Low": 1},
+    "coverage": ["Authentication", "Authorization", "Input Validation"]
   }
 }
 """).strip()
 
 
 def check_ollama_running() -> bool:
-    """Check if Ollama is running and accessible"""
+    """Check if Ollama is running and accessible via HTTP (works in Docker / without CLI)"""
     try:
-        result = subprocess.run(
-            ["ollama", "list"],
-            capture_output=True,
-            text=True,
-            timeout=10
-        )
-        return result.returncode == 0
-    except (FileNotFoundError, subprocess.TimeoutExpired):
+        response = requests.get("http://localhost:11434/api/tags", timeout=5)
+        return response.status_code == 200
+    except Exception:
         return False
 
 
 def pull_model_if_needed(model: str):
-    """Pull the model if not already available"""
-    print(f"Checking if model '{model}' is available...")
-    result = subprocess.run(
-        ["ollama", "list"],
-        capture_output=True,
-        text=True
-    )
-    
-    if model.split(":")[0] not in result.stdout:
-        print(f"Model '{model}' not found locally. Pulling now... (this may take a while)")
-        subprocess.run(["ollama", "pull", model.split(":")[0]], check=True)
-        print("Model pulled successfully!")
+    """Check if model is available via Ollama HTTP API (no CLI required)"""
+    try:
+        response = requests.get("http://localhost:11434/api/tags", timeout=5)
+        if response.status_code == 200:
+            models = [m["name"] for m in response.json().get("models", [])]
+            base = model.split(":")[0]
+            if not any(base in m for m in models):
+                print(f"Warning: model '{model}' not found in Ollama. Available: {models}")
+    except Exception as e:
+        print(f"Could not check Ollama models: {e}")
 
 
 def check_lmstudio_running(base_url: str) -> bool:
@@ -125,7 +151,8 @@ def generate_test_cases_ollama(
     max_tokens: int
 ) -> Dict[Any, Any]:
     """
-    Send threat model to Ollama and get structured test cases
+    Send threat model to Ollama HTTP API and get structured test cases.
+    Uses the REST API — no CLI binary required (works in Docker).
     """
     user_prompt = textwrap.dedent(f"""\
     Here is the complete threat model and security analysis in Markdown format:
@@ -141,39 +168,34 @@ def generate_test_cases_ollama(
     Return ONLY valid JSON in the exact format specified. No explanations outside the JSON.
     """)
 
-    print(f"Generating test cases using Ollama with {model}... (this may take 1-3 minutes)")
+    print(f"Generating test cases using Ollama HTTP API with {model}...")
 
-    cmd = [
-        "ollama", "run", model,
-        "--verbose" if "--verbose" in sys.argv else ""
-    ]
-
-    # Build the full prompt
-    full_prompt = f"""<|begin_of_text|><|start_header_id|>system<|end_header_id|>
-
-{SYSTEM_PROMPT}<|eot_id|><|start_header_id|>user<|end_header_id|>
-
-{user_prompt}<|eot_id|><|start_header_id|>assistant<|end_header_id|>
-"""
+    payload = {
+        "model": model,
+        "prompt": f"{SYSTEM_PROMPT}\n\n{user_prompt}",
+        "stream": False,
+        "format": "json",   # Ollama JSON-mode: forces valid JSON output (works with most models)
+        "options": {
+            "temperature": temperature,
+            "num_predict": max_tokens,
+            "repeat_penalty": 1.1,
+        }
+    }
 
     try:
-        result = subprocess.run(
-            cmd,
-            input=full_prompt,
-            text=True,
-            capture_output=True,
-            timeout=600  # 10 minutes max
+        response = requests.post(
+            "http://localhost:11434/api/generate",
+            json=payload,
+            timeout=600
         )
+        if response.status_code != 200:
+            raise RuntimeError(f"Ollama API returned {response.status_code}: {response.text[:500]}")
 
-        if result.returncode != 0:
-            print(f"Error running Ollama: {result.stderr}")
-            sys.exit(1)
+        raw_output = response.json().get("response", "")
+        return _parse_model_output(raw_output)
 
-        return _parse_model_output(result.stdout.strip())
-
-    except subprocess.TimeoutExpired:
-        print("Ollama timed out. Try with a smaller model or increase --max-tokens")
-        sys.exit(1)
+    except requests.RequestException as e:
+        raise RuntimeError(f"Ollama HTTP request failed: {e}") from e
 
 
 def generate_test_cases_lmstudio(
@@ -225,49 +247,96 @@ def generate_test_cases_lmstudio(
             api_url,
             headers=headers,
             json=payload,
-            timeout=600  # 10 minutes max
+            timeout=600
         )
 
         if response.status_code != 200:
-            print(f"Error from LM Studio API: {response.status_code}")
-            print(f"Response: {response.text}")
-            sys.exit(1)
+            raise RuntimeError(f"LM Studio API returned {response.status_code}: {response.text[:500]}")
 
         response_data = response.json()
         raw_output = response_data["choices"][0]["message"]["content"]
-        
+
         return _parse_model_output(raw_output)
 
     except requests.RequestException as e:
-        print(f"Error connecting to LM Studio: {e}")
-        sys.exit(1)
+        raise RuntimeError(f"Error connecting to LM Studio: {e}") from e
 
 
 def _parse_model_output(raw_output: str) -> Dict[Any, Any]:
     """
-    Parse the raw model output and extract JSON
+    Parse the raw model output and extract JSON.
+    Handles markdown code fences, <think> blocks, and stray text around the JSON.
     """
-    # Try to extract JSON from output (LLMs sometimes add extra text)
-    json_start = raw_output.find("{")
-    json_end = raw_output.rfind("}") + 1
-    
-    if json_start == -1 or json_end == 0:
-        print("No JSON found in model output")
-        print("Raw output:")
-        print(raw_output[:2000])
-        sys.exit(1)
+    import re
 
-    json_str = raw_output[json_start:json_end]
+    text = raw_output
 
+    # 1. Strip <think>...</think> blocks (Qwen-style reasoning)
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
+
+    # 2. Extract content from ```json ... ``` or ``` ... ``` fences
+    fence_match = re.search(r"```(?:json)?\s*([\s\S]*?)```", text)
+    if fence_match:
+        text = fence_match.group(1).strip()
+
+    # 3. Find the outermost JSON object (handles text before/after)
+    #    Walk forward to find first '{', then track depth to find matching '}'
+    start = text.find("{")
+    if start == -1:
+        print(f"[parse] No JSON object found. Raw preview:\n{raw_output[:600]}")
+        raise ValueError(f"No JSON object found in model output. Preview: {raw_output[:300]}")
+
+    depth = 0
+    end = -1
+    in_string = False
+    escape_next = False
+    for i, ch in enumerate(text[start:], start=start):
+        if escape_next:
+            escape_next = False
+            continue
+        if ch == "\\" and in_string:
+            escape_next = True
+            continue
+        if ch == '"':
+            in_string = not in_string
+            continue
+        if in_string:
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                end = i + 1
+                break
+
+    if end == -1:
+        print(f"[parse] Unbalanced JSON braces. Raw preview:\n{raw_output[:600]}")
+        raise ValueError(f"Unbalanced JSON braces in model output. Preview: {raw_output[:300]}")
+
+    json_str = text[start:end]
+
+    # 4. Attempt direct parse
     try:
         parsed = json.loads(json_str)
         print(f"Successfully generated {len(parsed.get('test_cases', []))} test cases!")
         return parsed
+    except json.JSONDecodeError:
+        pass
+
+    # 5. Fallback: strip control characters and retry
+    clean = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", json_str)
+    try:
+        parsed = json.loads(clean)
+        print(f"Successfully generated {len(parsed.get('test_cases', []))} test cases (after cleanup)!")
+        return parsed
     except json.JSONDecodeError as e:
-        print(f"Failed to parse JSON: {e}")
-        print("Attempted JSON:")
-        print(json_str[:1000])
-        sys.exit(1)
+        print(f"[parse] JSON decode failed: {e}")
+        print(f"[parse] Attempted JSON snippet (first 800 chars):\n{json_str[:800]}")
+        raise ValueError(
+            f"Failed to parse JSON from model output: {e}. "
+            f"Snippet: {json_str[:400]}"
+        ) from e
 
 
 def generate_test_cases(
