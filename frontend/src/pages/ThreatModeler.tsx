@@ -9,12 +9,28 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Upload, Shield, Brain, FileText, Loader2, CheckCircle2, AlertCircle, Download, Info } from "lucide-react";
+import { Upload, Shield, Brain, FileText, Loader2, CheckCircle2, AlertCircle, Download, Info, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import MermaidDiagram from "@/components/MermaidDiagram";
+import {
+  downloadMarkdown,
+  downloadPDF,
+  downloadSVG,
+  downloadDrawIO,
+  downloadThreatDragonJSON,
+  extractMermaidFromMarkdown,
+} from "@/lib/export-utils";
 
 const ThreatModeler = () => {
   const [serverType, setServerType] = useState<"ollama" | "lmstudio" | "huggingface" | "copilot">("ollama");
@@ -37,23 +53,43 @@ const ThreatModeler = () => {
   const domains = [
     { value: "general", label: "General Purpose" },
     { value: "finance", label: "Financial Services" },
-    { value: "healthcare", label: "Healthcare" },
-    { value: "ecommerce", label: "E-Commerce" },
-    { value: "iot", label: "IoT Systems" },
-    { value: "cloud", label: "Cloud Infrastructure" },
-    { value: "mobile", label: "Mobile Apps" },
-    { value: "api", label: "API Services" },
-    { value: "blockchain", label: "Blockchain/Crypto" },
-    { value: "gaming", label: "Gaming" },
-    { value: "automotive", label: "Automotive" },
-    { value: "industrial", label: "Industrial/ICS" },
-    { value: "government", label: "Government/Defense" },
+    { value: "healthcare", label: "Healthcare & Medical" },
+    { value: "ecommerce", label: "E-Commerce & Retail" },
+    { value: "government", label: "Government & Public Sector" },
     { value: "education", label: "Education" },
+    { value: "manufacturing", label: "Manufacturing & Industrial" },
+    { value: "technology", label: "Technology & SaaS" },
+    { value: "energy", label: "Energy & Utilities" },
+    { value: "cloud", label: "Cloud Infrastructure" },
+    { value: "mobile", label: "Mobile Applications" },
+    { value: "api", label: "API Services" },
+    { value: "blockchain", label: "Blockchain & Crypto" },
+    { value: "gaming", label: "Gaming" },
+    { value: "automotive", label: "Automotive & Mobility" },
+    { value: "industrial", label: "Industrial Control Systems" },
+    { value: "embedded", label: "Embedded Systems" },
+    { value: "iot", label: "IoT & Edge" },
+    { value: "robotics", label: "Robotics & Automation" },
+    { value: "aerospace", label: "Aerospace & Avionics" },
   ];
 
   const complianceFrameworks = [
-    "PCI-DSS", "HIPAA", "GDPR", "SOC2", "ISO27001", "NIST",
-    "OWASP", "FedRAMP", "CCPA", "SOX", "FISMA"
+    { value: "pci-dss", label: "PCI-DSS" },
+    { value: "hipaa", label: "HIPAA" },
+    { value: "gdpr", label: "GDPR" },
+    { value: "soc2", label: "SOC 2" },
+    { value: "iso27001", label: "ISO 27001" },
+    { value: "nist", label: "NIST" },
+    { value: "owasp", label: "OWASP" },
+    { value: "fedramp", label: "FedRAMP" },
+    { value: "ccpa", label: "CCPA" },
+    { value: "sox", label: "SOX" },
+    { value: "fisma", label: "FISMA" },
+    { value: "iso21434", label: "ISO 21434 (Automotive)" },
+    { value: "iso26262", label: "ISO 26262 (Functional Safety)" },
+    { value: "unr155", label: "UN R155 (Vehicle Cyber)" },
+    { value: "iec62443", label: "IEC 62443 (Industrial)" },
+    { value: "iso22301", label: "ISO 22301 (Business Continuity)" },
   ];
 
   const analysisModes = [
@@ -569,30 +605,30 @@ const ThreatModeler = () => {
                     <Label>🔒 Compliance Frameworks</Label>
                     <div className="grid grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 border rounded-lg">
                       {complianceFrameworks.map((framework) => (
-                        <div key={framework} className="flex items-center space-x-2">
+                        <div key={framework.value} className="flex items-center space-x-2">
                           <Checkbox
-                            id={framework}
-                            checked={compliance.includes(framework)}
+                            id={framework.value}
+                            checked={compliance.includes(framework.value)}
                             onCheckedChange={(checked) => {
                               if (checked) {
-                                setCompliance([...compliance, framework]);
+                                setCompliance([...compliance, framework.value]);
                               } else {
-                                setCompliance(compliance.filter(f => f !== framework));
+                                setCompliance(compliance.filter(f => f !== framework.value));
                               }
                             }}
                           />
                           <label
-                            htmlFor={framework}
+                            htmlFor={framework.value}
                             className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
                           >
-                            {framework}
+                            {framework.label}
                           </label>
                         </div>
                       ))}
                     </div>
                     {compliance.length > 0 && (
                       <p className="text-xs text-muted-foreground">
-                        Selected: {compliance.join(", ")}
+                        Selected: {compliance.map(c => complianceFrameworks.find(f => f.value === c)?.label ?? c).join(", ")}
                       </p>
                     )}
                   </div>
@@ -643,23 +679,101 @@ const ThreatModeler = () => {
                           <Badge variant="secondary">
                             {analysisResult.model_used}
                           </Badge>
-                          <Button 
-                            variant="outline" 
-                            size="sm"
-                            onClick={() => {
-                              const blob = new Blob([analysisResult.threat_model], { type: 'text/markdown' });
-                              const url = URL.createObjectURL(blob);
-                              const a = document.createElement('a');
-                              a.href = url;
-                              a.download = `threat-analysis-${Date.now()}.md`;
-                              a.click();
-                              URL.revokeObjectURL(url);
-                              toast.success("Report downloaded!");
-                            }}
-                          >
-                            <Download className="h-4 w-4 mr-1" />
-                            Download
-                          </Button>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="outline" size="sm">
+                                <Download className="h-4 w-4 mr-1" />
+                                Download
+                                <ChevronDown className="h-3 w-3 ml-1" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-56">
+                              <DropdownMenuLabel>Report Formats</DropdownMenuLabel>
+                              <DropdownMenuItem
+                                onClick={() => {
+                                  downloadMarkdown(analysisResult.threat_model);
+                                  toast.success("Markdown report downloaded!");
+                                }}
+                              >
+                                📝 Markdown (.md)
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={async () => {
+                                  try {
+                                    toast.info("Generating PDF...");
+                                    await downloadPDF(resultRef.current, "Threat Analysis Report");
+                                    toast.success("PDF report downloaded!");
+                                  } catch (err) {
+                                    toast.error("PDF export failed: " + (err as Error).message);
+                                  }
+                                }}
+                              >
+                                📄 PDF Report (.pdf)
+                              </DropdownMenuItem>
+
+                              {/* Diagram-specific formats — shown when diagram content exists */}
+                              {(analysisMode === "diagram" ||
+                                analysisMode === "comprehensive" ||
+                                extractMermaidFromMarkdown(analysisResult.threat_model)) && (
+                                <>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuLabel>Diagram Formats</DropdownMenuLabel>
+                                  <DropdownMenuItem
+                                    onClick={() => {
+                                      try {
+                                        downloadSVG(resultRef.current);
+                                        toast.success("SVG diagram downloaded!");
+                                      } catch (err) {
+                                        toast.error("SVG export failed: " + (err as Error).message);
+                                      }
+                                    }}
+                                  >
+                                    🖼️ SVG Image (.svg)
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    onClick={() => {
+                                      try {
+                                        const mermaidCode = extractMermaidFromMarkdown(
+                                          analysisResult.threat_model
+                                        );
+                                        if (!mermaidCode) {
+                                          toast.error("No diagram found in the analysis");
+                                          return;
+                                        }
+                                        downloadDrawIO(mermaidCode);
+                                        toast.success("DrawIO file downloaded!");
+                                      } catch (err) {
+                                        toast.error("DrawIO export failed: " + (err as Error).message);
+                                      }
+                                    }}
+                                  >
+                                    📐 Draw.io (.drawio)
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+
+                              <DropdownMenuSeparator />
+                              <DropdownMenuLabel>Threat Model Exchange</DropdownMenuLabel>
+                              <DropdownMenuItem
+                                onClick={() => {
+                                  try {
+                                    const mermaidCode = extractMermaidFromMarkdown(
+                                      analysisResult.threat_model
+                                    );
+                                    downloadThreatDragonJSON(
+                                      analysisResult.threat_model,
+                                      mermaidCode ?? undefined
+                                    );
+                                    toast.success("OWASP Threat Dragon JSON downloaded!");
+                                  } catch (err) {
+                                    toast.error("Threat Dragon export failed: " + (err as Error).message);
+                                  }
+                                }}
+                              >
+                                🐉 OWASP Threat Dragon (.json)
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </>
                       )}
                     </div>

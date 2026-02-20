@@ -35,7 +35,7 @@ try:
     if COPILOT_TOKEN:
         HAS_COPILOT = True
     else:
-        print("⚠️  Copilot SDK: GITHUB_TOKEN env var not set")
+        print("⚠️  GitHub Models: GITHUB_TOKEN env var not set (PAT needs 'models:read' permission)")
 except ImportError:
     print("⚠️  Copilot SDK not available (install: openai)")
 
@@ -112,7 +112,7 @@ async def check_ai_service_health(service_type: str):
         # Copilot SDK uses GitHub token, cloud-based
         return {
             "available": HAS_COPILOT,
-            "message": "Copilot SDK available via GitHub token" if HAS_COPILOT else "Copilot SDK not available (set GITHUB_TOKEN env var and install openai package)",
+            "message": "GitHub Models API available via GitHub token" if HAS_COPILOT else "GitHub Models not available. Set GITHUB_TOKEN env var (PAT with 'models:read' permission) and install openai package.",
             "url": None
         }
     
@@ -148,12 +148,13 @@ async def get_available_models(service_type: str):
         }
     
     if service_type == "copilot":
-        # Return list of Copilot SDK models (GitHub Copilot-supported models)
+        # Return list of GitHub Models API models
         copilot_models = [
-            {"id": "gpt-4o", "name": "GPT-4o", "size": "Cloud"},
-            {"id": "gpt-4o-mini", "name": "GPT-4o Mini", "size": "Cloud"},
-            {"id": "claude-3.5-sonnet", "name": "Claude 3.5 Sonnet", "size": "Cloud"},
-            {"id": "o3-mini", "name": "o3-mini", "size": "Cloud"},
+            {"id": "openai/gpt-4o", "name": "GPT-4o", "size": "Cloud"},
+            {"id": "openai/gpt-4o-mini", "name": "GPT-4o Mini", "size": "Cloud"},
+            {"id": "meta/Meta-Llama-3.1-405B-Instruct", "name": "Llama 3.1 405B Instruct", "size": "Cloud"},
+            {"id": "mistral-ai/Mistral-Large-2", "name": "Mistral Large 2", "size": "Cloud"},
+            {"id": "deepseek/DeepSeek-R1", "name": "DeepSeek R1", "size": "Cloud"},
         ]
         return {
             "success": True,
@@ -237,11 +238,11 @@ async def generate_threat_model(
             if not HAS_COPILOT:
                 raise HTTPException(
                     status_code=503,
-                    detail="Copilot SDK not available. Set GITHUB_TOKEN env var and install openai package"
+                    detail="GitHub Models not available. Set GITHUB_TOKEN env var (PAT with 'models:read' permission) and install openai package."
                 )
             # Default model for Copilot if not specified
             if not model:
-                model = "gpt-4o"
+                model = "openai/gpt-4o"
         else:
             health = ai_service.check_service_health(service_type)
             if not health.get("available"):
@@ -323,7 +324,7 @@ async def generate_threat_model(
             if not threat_modeler.load_model():
                 raise HTTPException(
                     status_code=500,
-                    detail="Failed to initialize Copilot client"
+                    detail="Failed to initialize GitHub Models client. Check GITHUB_TOKEN has 'models:read' permission."
                 )
         else:
             # Ollama or LMStudio
@@ -479,14 +480,14 @@ async def generate_threat_model_stream(
         # Check service health
         if service_type == "huggingface":
             if not HAS_HUGGINGFACE:
-                raise HTTPException(status_code=503, detail="Hugging Face not installed")
+                raise HTTPException(status_code=503, detail="Hugging Face not installed. Run: pip install transformers torch accelerate")
             if not model:
                 model = "meta-llama/Llama-3.2-1B-Instruct"
         elif service_type == "copilot":
             if not HAS_COPILOT:
-                raise HTTPException(status_code=503, detail="Copilot SDK not available")
+                raise HTTPException(status_code=503, detail="GitHub Models not available. Set GITHUB_TOKEN env var (PAT with 'models:read' permission) and install openai package.")
             if not model:
-                model = "gpt-4o"
+                model = "openai/gpt-4o"
         else:
             health = ai_service.check_service_health(service_type)
             if not health.get("available"):
@@ -526,7 +527,7 @@ async def generate_threat_model_stream(
         elif service_type == "copilot":
             threat_modeler = UniversalThreatModeler(model=model, backend="copilot", copilot_token=COPILOT_TOKEN)
             if not threat_modeler.load_model():
-                raise HTTPException(status_code=500, detail="Failed to init Copilot")
+                raise HTTPException(status_code=500, detail="Failed to init GitHub Models client. Check GITHUB_TOKEN has 'models:read' permission.")
         else:
             threat_modeler = UniversalThreatModeler(model=model, backend=service_type)
 

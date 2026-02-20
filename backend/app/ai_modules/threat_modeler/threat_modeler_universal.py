@@ -124,6 +124,7 @@ class UniversalThreatModeler:
             "E": "Elevation of Privilege"
         }
         self.domains = {
+            "general": "General Purpose",
             "finance": "Financial Services",
             "healthcare": "Healthcare & Medical",
             "ecommerce": "E-Commerce & Retail",
@@ -132,24 +133,30 @@ class UniversalThreatModeler:
             "manufacturing": "Manufacturing & Industrial",
             "technology": "Technology & SaaS",
             "energy": "Energy & Utilities",
-            "general": "General Purpose",
+            "cloud": "Cloud Infrastructure",
+            "mobile": "Mobile Applications",
+            "api": "API Services",
+            "blockchain": "Blockchain & Crypto",
+            "gaming": "Gaming",
             "automotive": "Automotive & Mobility",
+            "industrial": "Industrial Control Systems",
             "embedded": "Embedded Systems",
             "iot": "IoT & Edge",
             "robotics": "Robotics & Automation",
             "aerospace": "Aerospace & Avionics"
         }
         self.compliance_frameworks = {
-            "gdpr": "GDPR (General Data Protection Regulation)",
-            "hipaa": "HIPAA (Health Insurance Portability and Accountability Act)",
             "pci-dss": "PCI-DSS (Payment Card Industry Data Security Standard)",
-            "sox": "SOX (Sarbanes-Oxley Act)",
+            "hipaa": "HIPAA (Health Insurance Portability and Accountability Act)",
+            "gdpr": "GDPR (General Data Protection Regulation)",
+            "soc2": "SOC 2 (Service Organization Control 2)",
             "iso27001": "ISO 27001 (Information Security Management)",
             "nist": "NIST Cybersecurity Framework",
+            "owasp": "OWASP (Open Web Application Security Project)",
             "fedramp": "FedRAMP (Federal Risk and Authorization Management Program)",
             "ccpa": "CCPA (California Consumer Privacy Act)",
+            "sox": "SOX (Sarbanes-Oxley Act)",
             "fisma": "FISMA (Federal Information Security Management Act)",
-            "soc2": "SOC 2 (Service Organization Control 2)",
             "iso21434": "ISO 21434 (Road vehicles — cybersecurity engineering)",
             "iso26262": "ISO 26262 (Road vehicles — functional safety)",
             "unr155": "UN R155 (UNECE vehicle cybersecurity regulation)",
@@ -252,9 +259,9 @@ class UniversalThreatModeler:
                     tokenizer=self.hf_tokenizer,
                     max_new_tokens=self.max_new_tokens,
                     do_sample=True,
-                    temperature=0.1,
+                    temperature=0.7,
                     top_p=0.9,
-                    repetition_penalty=1.1
+                    repetition_penalty=1.2
                 )
                 
                 print("✅ Model loaded successfully!", file=sys.stderr)
@@ -273,15 +280,15 @@ class UniversalThreatModeler:
                 return False
             
             if not self.copilot_token:
-                print("❌ GITHUB_TOKEN not set for Copilot", file=sys.stderr)
+                print("❌ GITHUB_TOKEN not set. Create a PAT with 'models:read' permission.", file=sys.stderr)
                 return False
             
             try:
                 self.copilot_client = openai.OpenAI(
                     api_key=self.copilot_token,
-                    base_url="https://api.githubcopilot.com"
+                    base_url="https://models.github.ai"
                 )
-                print("✅ Copilot client initialized", file=sys.stderr)
+                print("✅ GitHub Models client initialized", file=sys.stderr)
                 return True
             except Exception as e:
                 print(f"❌ Failed to initialize Copilot: {e}", file=sys.stderr)
@@ -389,8 +396,13 @@ class UniversalThreatModeler:
                         "messages": [
                             {"role": "user", "content": prompt}
                         ],
-                        "max_tokens": 4000,
-                        "temperature": 0.7
+                        "max_tokens": 4096,
+                        "temperature": 0.7,
+                        "top_p": 0.9,
+                        "frequency_penalty": 0.3,
+                        "presence_penalty": 0.3,
+                        "repeat_penalty": 1.2,
+                        "stop": ["\n\n\n\n", "---END---"]
                     },
                     timeout=300
                 )
@@ -409,7 +421,15 @@ class UniversalThreatModeler:
                     json={
                         "model": self.model,
                         "prompt": prompt,
-                        "stream": False
+                        "stream": False,
+                        "options": {
+                            "temperature": 0.7,
+                            "num_predict": 4096,
+                            "repeat_penalty": 1.2,
+                            "repeat_last_n": 128,
+                            "top_p": 0.9,
+                            "stop": ["\n\n\n\n", "---END---"]
+                        }
                     },
                     timeout=300
                 )
@@ -437,7 +457,15 @@ class UniversalThreatModeler:
                     json={
                         "model": self.model,
                         "prompt": prompt,
-                        "stream": True
+                        "stream": True,
+                        "options": {
+                            "temperature": 0.7,
+                            "num_predict": 4096,
+                            "repeat_penalty": 1.2,
+                            "repeat_last_n": 128,
+                            "top_p": 0.9,
+                            "stop": ["\n\n\n\n", "---END---"]
+                        }
                     },
                     timeout=300,
                     stream=True
@@ -469,8 +497,13 @@ class UniversalThreatModeler:
                         "messages": [
                             {"role": "user", "content": prompt}
                         ],
-                        "max_tokens": 4000,
+                        "max_tokens": 4096,
                         "temperature": 0.7,
+                        "top_p": 0.9,
+                        "frequency_penalty": 0.3,
+                        "presence_penalty": 0.3,
+                        "repeat_penalty": 1.2,
+                        "stop": ["\n\n\n\n", "---END---"],
                         "stream": True
                     },
                     timeout=300,
@@ -1145,8 +1178,8 @@ def main():
     parser.add_argument('--lmstudio-url', default='http://localhost:1234', help='LMStudio URL')
     parser.add_argument('--ollama-url', default='http://localhost:11434', help='Ollama URL')
     parser.add_argument('--stride', help='Focus STRIDE categories (e.g., S,T,I)')
-    parser.add_argument('--domain', choices=['finance', 'healthcare', 'ecommerce', 'government', 'education', 'manufacturing', 'technology', 'energy', 'general', 'automotive', 'embedded', 'iot', 'robotics', 'aerospace'], help='Application domain for context-specific threats')
-    parser.add_argument('--compliance', help='Compliance frameworks (comma-separated: gdpr,hipaa,pci-dss,sox,iso27001,nist,fedramp,ccpa,fisma,soc2,iso21434,unr155,iso26262)')
+    parser.add_argument('--domain', choices=['general', 'finance', 'healthcare', 'ecommerce', 'government', 'education', 'manufacturing', 'technology', 'energy', 'cloud', 'mobile', 'api', 'blockchain', 'gaming', 'automotive', 'industrial', 'embedded', 'iot', 'robotics', 'aerospace'], help='Application domain for context-specific threats')
+    parser.add_argument('--compliance', help='Compliance frameworks (comma-separated: pci-dss,hipaa,gdpr,soc2,iso27001,nist,owasp,fedramp,ccpa,sox,fisma,iso21434,iso26262,unr155,iec62443,iso22301)')
     parser.add_argument('--matrix', action='store_true', help='Generate threat matrix only')
     parser.add_argument('--diagram', action='store_true', help='Generate SDL architecture diagram only')
     parser.add_argument('--comprehensive', action='store_true', help='Generate full report (analysis + matrix + diagram)')
@@ -1428,3 +1461,4 @@ Generated at: {result['timestamp']}
 
 if __name__ == "__main__":
     main()
+
