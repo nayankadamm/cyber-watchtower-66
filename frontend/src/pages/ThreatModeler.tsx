@@ -6,12 +6,18 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { useState, useEffect } from "react";
-import { Upload, Shield, Brain, FileText, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { Upload, Shield, Brain, FileText, Loader2, CheckCircle2, AlertCircle, Download, Info } from "lucide-react";
 import { toast } from "sonner";
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import MermaidDiagram from "@/components/MermaidDiagram";
 
 const ThreatModeler = () => {
-  const [serverType, setServerType] = useState<"ollama" | "lmstudio">("ollama");
+  const [serverType, setServerType] = useState<"ollama" | "lmstudio" | "huggingface" | "copilot">("ollama");
   const [serverUrl, setServerUrl] = useState("http://localhost:11434");
   const [models, setModels] = useState<any[]>([]);
   const [selectedModel, setSelectedModel] = useState("");
@@ -20,6 +26,42 @@ const ThreatModeler = () => {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<any>(null);
   const [validation, setValidation] = useState<any>(null);
+  const [analysisMode, setAnalysisMode] = useState("comprehensive");
+  const [domain, setDomain] = useState("general");
+  const [compliance, setCompliance] = useState<string[]>([]);
+  const [streamingText, setStreamingText] = useState("");
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [currentPhase, setCurrentPhase] = useState("");
+  const resultRef = useRef<HTMLDivElement>(null);
+
+  const domains = [
+    { value: "general", label: "General Purpose" },
+    { value: "finance", label: "Financial Services" },
+    { value: "healthcare", label: "Healthcare" },
+    { value: "ecommerce", label: "E-Commerce" },
+    { value: "iot", label: "IoT Systems" },
+    { value: "cloud", label: "Cloud Infrastructure" },
+    { value: "mobile", label: "Mobile Apps" },
+    { value: "api", label: "API Services" },
+    { value: "blockchain", label: "Blockchain/Crypto" },
+    { value: "gaming", label: "Gaming" },
+    { value: "automotive", label: "Automotive" },
+    { value: "industrial", label: "Industrial/ICS" },
+    { value: "government", label: "Government/Defense" },
+    { value: "education", label: "Education" },
+  ];
+
+  const complianceFrameworks = [
+    "PCI-DSS", "HIPAA", "GDPR", "SOC2", "ISO27001", "NIST",
+    "OWASP", "FedRAMP", "CCPA", "SOX", "FISMA"
+  ];
+
+  const analysisModes = [
+    { value: "basic", label: "Basic Analysis", desc: "STRIDE threat analysis with mitigations" },
+    { value: "comprehensive", label: "Comprehensive", desc: "Full STRIDE + matrix + diagram" },
+    { value: "matrix", label: "Matrix Only", desc: "Threat matrix table (STRIDE vs Components)" },
+    { value: "diagram", label: "Diagram Only", desc: "SDL architecture diagram" },
+  ];
 
   // Fetch available models when server type changes
   useEffect(() => {
@@ -28,21 +70,55 @@ const ThreatModeler = () => {
 
   // Update server URL when type changes
   useEffect(() => {
-    setServerUrl(serverType === "lmstudio" ? "http://localhost:1234" : "http://localhost:11434");
+    if (serverType === "lmstudio") {
+      setServerUrl("http://localhost:1234");
+    } else if (serverType === "ollama") {
+      setServerUrl("http://localhost:11434");
+    } else {
+      setServerUrl(""); // Hugging Face & Copilot run without a user-specified URL
+    }
   }, [serverType]);
+
+  // Hugging Face models (hardcoded since they're local)
+  const huggingfaceModels = [
+    { id: "llama-3.2-1b", name: "Llama 3.2 1B", size: "~2GB" },
+    { id: "llama-3.2-3b", name: "Llama 3.2 3B", size: "~6GB" },
+    { id: "tinyllama", name: "TinyLlama 1.1B", size: "~2GB" },
+    { id: "phi-2", name: "Microsoft Phi-2", size: "~3GB" },
+    { id: "gemma-2b", name: "Google Gemma 2B", size: "~5GB" },
+  ];
+
+  // Copilot SDK models (GitHub Copilot API)
+  const copilotModels = [
+    { id: "gpt-4o", name: "GPT-4o", size: "Cloud" },
+    { id: "gpt-4o-mini", name: "GPT-4o Mini", size: "Cloud" },
+    { id: "claude-3.5-sonnet", name: "Claude 3.5 Sonnet", size: "Cloud" },
+    { id: "o3-mini", name: "o3-mini", size: "Cloud" },
+  ];
 
   const fetchModels = async () => {
     setIsLoadingModels(true);
     try {
-      const response = await fetch(`http://localhost:8000/api/v1/ai/models/${serverType}`);
-      if (response.ok) {
-        const data = await response.json();
-        setModels(data.models || []);
-        if (data.models && data.models.length > 0) {
-          setSelectedModel(data.models[0].id);
-        }
+      if (serverType === "huggingface") {
+        // Hugging Face models are local, use hardcoded list
+        setModels(huggingfaceModels);
+        setSelectedModel(huggingfaceModels[0].id);
+        toast.success("Hugging Face models loaded (runs locally)");
+      } else if (serverType === "copilot") {
+        setModels(copilotModels);
+        setSelectedModel(copilotModels[0].id);
+        toast.success("Copilot SDK models loaded");
       } else {
-        toast.error(`Failed to fetch ${serverType} models. Is the service running?`);
+        const response = await fetch(`http://localhost:8000/api/v1/ai/models/${serverType}`);
+        if (response.ok) {
+          const data = await response.json();
+          setModels(data.models || []);
+          if (data.models && data.models.length > 0) {
+            setSelectedModel(data.models[0].id);
+          }
+        } else {
+          toast.error(`Failed to fetch ${serverType} models. Is the service running?`);
+        }
       }
     } catch (error) {
       toast.error(`Error connecting to ${serverType}: ${error}`);
@@ -89,34 +165,169 @@ const ThreatModeler = () => {
     }
 
     setIsAnalyzing(true);
+    setIsStreaming(true);
     setAnalysisResult(null);
+    setStreamingText("");
+    setCurrentPhase("");
+    setValidation(null);
 
     const formData = new FormData();
     formData.append("file", selectedFile);
     formData.append("service_type", serverType);
     formData.append("model", selectedModel);
-    formData.append("analysis_mode", "comprehensive");
-    formData.append("domain", "general");
+    formData.append("analysis_mode", analysisMode);
+    formData.append("domain", domain);
+    formData.append("compliance", compliance.join(","));
 
     try {
-      const response = await fetch("http://localhost:8000/api/v1/ai/threat-model", {
+      const response = await fetch("http://localhost:8000/api/v1/ai/threat-model/stream", {
         method: "POST",
         body: formData,
       });
 
-      if (response.ok) {
-        const data = await response.json();
-        setAnalysisResult(data);
-        toast.success("Threat analysis completed!");
-      } else {
+      if (!response.ok) {
         const error = await response.json();
         toast.error(`Analysis failed: ${error.detail}`);
+        setIsAnalyzing(false);
+        setIsStreaming(false);
+        return;
+      }
+
+      const reader = response.body?.getReader();
+      if (!reader) {
+        toast.error("Streaming not supported");
+        setIsAnalyzing(false);
+        setIsStreaming(false);
+        return;
+      }
+
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let accumulated = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const event = JSON.parse(line.slice(6));
+
+            switch (event.type) {
+              case "chunk":
+                accumulated += event.content;
+                setStreamingText(accumulated);
+                // Auto-scroll to bottom
+                if (resultRef.current) {
+                  resultRef.current.scrollTop = resultRef.current.scrollHeight;
+                }
+                break;
+              case "phase":
+                setCurrentPhase(event.phase);
+                break;
+              case "validation":
+                setValidation(event);
+                break;
+              case "done":
+                setAnalysisResult({
+                  threat_model: accumulated,
+                  service_used: event.service_used,
+                  model_used: event.model_used,
+                  timestamp: event.timestamp,
+                });
+                setIsStreaming(false);
+                toast.success("Threat analysis completed!");
+                break;
+              case "error":
+                toast.error(`Analysis error: ${event.message}`);
+                setIsStreaming(false);
+                break;
+            }
+          } catch {
+            // skip malformed SSE lines
+          }
+        }
       }
     } catch (error) {
       toast.error(`Error: ${error}`);
     } finally {
       setIsAnalyzing(false);
+      setIsStreaming(false);
     }
+  };
+
+  // Custom ReactMarkdown components to render Mermaid diagrams and styled tables
+  const markdownComponents = {
+    code({ className, children, ...props }: any) {
+      const match = /language-(\w+)/.exec(className || "");
+      const lang = match?.[1];
+      const codeString = String(children).replace(/\n$/, "");
+
+      if (lang === "mermaid") {
+        return <MermaidDiagram chart={codeString} />;
+      }
+
+      // For other code blocks, render as normal
+      if (lang) {
+        return (
+          <pre className="bg-muted rounded-lg p-4 overflow-x-auto">
+            <code className={className} {...props}>
+              {children}
+            </code>
+          </pre>
+        );
+      }
+
+      // Inline code
+      return (
+        <code className="bg-muted px-1.5 py-0.5 rounded text-sm" {...props}>
+          {children}
+        </code>
+      );
+    },
+    // Table components for proper styling
+    table({ children, ...props }: any) {
+      return (
+        <div className="overflow-x-auto my-4 rounded-lg border border-border">
+          <table className="w-full text-sm border-collapse" {...props}>
+            {children}
+          </table>
+        </div>
+      );
+    },
+    thead({ children, ...props }: any) {
+      return (
+        <thead className="bg-muted/70 border-b border-border" {...props}>
+          {children}
+        </thead>
+      );
+    },
+    th({ children, ...props }: any) {
+      return (
+        <th className="px-3 py-2 text-left font-semibold text-foreground" {...props}>
+          {children}
+        </th>
+      );
+    },
+    td({ children, ...props }: any) {
+      return (
+        <td className="px-3 py-2 border-t border-border" {...props}>
+          {children}
+        </td>
+      );
+    },
+    tr({ children, ...props }: any) {
+      return (
+        <tr className="hover:bg-muted/40 transition-colors" {...props}>
+          {children}
+        </tr>
+      );
+    },
   };
 
   return (
@@ -129,9 +340,18 @@ const ThreatModeler = () => {
             AI Threat Modeler
           </h1>
           <p className="text-muted-foreground text-lg">
-            STRIDE-based threat analysis powered by Ollama & LMStudio
+            Universal STRIDE-based threat analysis with Ollama & LMStudio • Domain-specific analysis • Compliance frameworks
           </p>
         </div>
+
+        {/* Info Banner */}
+        <Alert>
+          <Info className="h-4 w-4" />
+          <AlertDescription>
+            <strong>Features:</strong> Professional STRIDE analysis • Threat matrices • Architecture diagrams • 
+            Domain-specific insights • Compliance validation • Multiple file formats (MD, YAML, VSDX, DrawIO)
+          </AlertDescription>
+        </Alert>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Configuration Panel */}
@@ -150,24 +370,34 @@ const ThreatModeler = () => {
                 <RadioGroup value={serverType} onValueChange={(value: any) => setServerType(value)}>
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="ollama" id="ollama" />
-                    <Label htmlFor="ollama" className="cursor-pointer">Ollama</Label>
+                    <Label htmlFor="ollama" className="cursor-pointer">🦙 Ollama</Label>
                   </div>
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="lmstudio" id="lmstudio" />
-                    <Label htmlFor="lmstudio" className="cursor-pointer">LMStudio</Label>
+                    <Label htmlFor="lmstudio" className="cursor-pointer">🖥️ LMStudio</Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="huggingface" id="huggingface" />
+                    <Label htmlFor="huggingface" className="cursor-pointer">🤗 Hugging Face (Local)</Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="copilot" id="copilot" />
+                    <Label htmlFor="copilot" className="cursor-pointer">🤖 Copilot SDK (GitHub)</Label>
                   </div>
                 </RadioGroup>
               </div>
 
-              {/* Server URL */}
-              <div className="space-y-2">
-                <Label>Server URL</Label>
-                <Input 
-                  value={serverUrl} 
-                  onChange={(e) => setServerUrl(e.target.value)}
-                  placeholder="http://localhost:11434"
-                />
-              </div>
+              {/* Server URL - not needed for Hugging Face or Copilot */}
+              {serverType !== "huggingface" && serverType !== "copilot" && (
+                <div className="space-y-2">
+                  <Label>Server URL</Label>
+                  <Input 
+                    value={serverUrl} 
+                    onChange={(e) => setServerUrl(e.target.value)}
+                    placeholder={serverType === "ollama" ? "http://localhost:11434" : "http://localhost:1234"}
+                  />
+                </div>
+              )}
 
               {/* Model Selection */}
               <div className="space-y-2">
@@ -219,49 +449,155 @@ const ThreatModeler = () => {
                 <FileText className="h-5 w-5" />
                 Threat Analysis
               </CardTitle>
-              <CardDescription>Upload architecture and generate threat model</CardDescription>
+              <CardDescription>Upload architecture and configure analysis parameters</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              {/* File Upload */}
-              <div className="space-y-2">
-                <Label htmlFor="architecture-file">Architecture File</Label>
-                <div className="flex items-center gap-3">
-                  <Input
-                    id="architecture-file"
-                    type="file"
-                    accept=".md,.txt,.yaml,.yml,.vsdx,.drawio,.xml"
-                    onChange={handleFileChange}
-                    className="cursor-pointer"
-                  />
-                  {selectedFile && (
-                    <Button variant="ghost" size="icon" onClick={() => setSelectedFile(null)}>
-                      ✕
-                    </Button>
-                  )}
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Supported: MD, TXT, YAML, VSDX, DrawIO, XML
-                </p>
-              </div>
+            <CardContent className="space-y-6">
+              <Tabs defaultValue="upload" className="w-full">
+                <TabsList className="grid w-full grid-cols-3">
+                  <TabsTrigger value="upload">📁 Upload</TabsTrigger>
+                  <TabsTrigger value="config">⚙️ Configuration</TabsTrigger>
+                  <TabsTrigger value="advanced">🎯 Advanced</TabsTrigger>
+                </TabsList>
 
-              {/* Validation Results */}
-              {validation && (
-                <Alert className={validation.score >= 70 ? "border-green-500" : "border-yellow-500"}>
-                  <AlertCircle className="h-4 w-4" />
-                  <AlertDescription>
-                    <div className="space-y-1">
-                      <p className="font-semibold">
-                        Completeness Score: {validation.score}%
-                      </p>
-                      {validation.missing_sections?.length > 0 && (
-                        <p className="text-sm">
-                          Missing: {validation.missing_sections.join(", ")}
-                        </p>
+                <TabsContent value="upload" className="space-y-4">
+                  {/* File Upload */}
+                  <div className="space-y-2">
+                    <Label htmlFor="architecture-file">Architecture File</Label>
+                    <div className="flex items-center gap-3">
+                      <Input
+                        id="architecture-file"
+                        type="file"
+                        accept=".md,.txt,.yaml,.yml,.vsdx,.drawio,.xml"
+                        onChange={handleFileChange}
+                        className="cursor-pointer"
+                      />
+                      {selectedFile && (
+                        <Button variant="ghost" size="icon" onClick={() => setSelectedFile(null)}>
+                          ✕
+                        </Button>
                       )}
                     </div>
-                  </AlertDescription>
-                </Alert>
-              )}
+                    <p className="text-xs text-muted-foreground">
+                      Supported: MD, TXT, YAML, VSDX, DrawIO, XML
+                    </p>
+                  </div>
+
+                  {/* Validation Results */}
+                  {validation && (
+                    <Alert className={validation.score >= 70 ? "border-green-500" : "border-yellow-500"}>
+                      <AlertCircle className="h-4 w-4" />
+                      <AlertDescription>
+                        <div className="space-y-2">
+                          <p className="font-semibold">
+                            Completeness Score: {validation.score}%
+                          </p>
+                          {validation.found_sections?.length > 0 && (
+                            <div>
+                              <p className="text-sm font-medium">Found Sections:</p>
+                              <div className="flex flex-wrap gap-1 mt-1">
+                                {validation.found_sections.map((section: string) => (
+                                  <Badge key={section} variant="secondary" className="text-xs">
+                                    ✓ {section}
+                                  </Badge>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                          {validation.missing_sections?.length > 0 && (
+                            <div>
+                              <p className="text-sm font-medium text-yellow-600 dark:text-yellow-400">Missing Sections:</p>
+                              <div className="flex flex-wrap gap-1 mt-1">
+                                {validation.missing_sections.map((section: string) => (
+                                  <Badge key={section} variant="outline" className="text-xs">
+                                    ⚠ {section}
+                                  </Badge>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                </TabsContent>
+
+                <TabsContent value="config" className="space-y-4">
+                  {/* Analysis Mode */}
+                  <div className="space-y-2">
+                    <Label>📊 Analysis Mode</Label>
+                    <Select value={analysisMode} onValueChange={setAnalysisMode}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select analysis mode" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {analysisModes.map((mode) => (
+                          <SelectItem key={mode.value} value={mode.value}>
+                            <div className="flex flex-col">
+                              <span>{mode.label}</span>
+                              <span className="text-xs text-muted-foreground">{mode.desc}</span>
+                            </div>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {/* Domain Selection */}
+                  <div className="space-y-2">
+                    <Label>🏢 Application Domain</Label>
+                    <Select value={domain} onValueChange={setDomain}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select domain" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {domains.map((d) => (
+                          <SelectItem key={d.value} value={d.value}>
+                            {d.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      Domain-specific threat patterns and recommendations
+                    </p>
+                  </div>
+                </TabsContent>
+
+                <TabsContent value="advanced" className="space-y-4">
+                  {/* Compliance Frameworks */}
+                  <div className="space-y-2">
+                    <Label>🔒 Compliance Frameworks</Label>
+                    <div className="grid grid-cols-2 gap-2 max-h-48 overflow-y-auto p-2 border rounded-lg">
+                      {complianceFrameworks.map((framework) => (
+                        <div key={framework} className="flex items-center space-x-2">
+                          <Checkbox
+                            id={framework}
+                            checked={compliance.includes(framework)}
+                            onCheckedChange={(checked) => {
+                              if (checked) {
+                                setCompliance([...compliance, framework]);
+                              } else {
+                                setCompliance(compliance.filter(f => f !== framework));
+                              }
+                            }}
+                          />
+                          <label
+                            htmlFor={framework}
+                            className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                          >
+                            {framework}
+                          </label>
+                        </div>
+                      ))}
+                    </div>
+                    {compliance.length > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        Selected: {compliance.join(", ")}
+                      </p>
+                    )}
+                  </div>
+                </TabsContent>
+              </Tabs>
 
               {/* Analyze Button */}
               <Button
@@ -273,7 +609,7 @@ const ThreatModeler = () => {
                 {isAnalyzing ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Analyzing...
+                    Analyzing with {selectedModel}...
                   </>
                 ) : (
                   <>
@@ -283,21 +619,63 @@ const ThreatModeler = () => {
                 )}
               </Button>
 
-              {/* Analysis Results */}
-              {analysisResult && (
+              {/* Streaming / Phase Indicator */}
+              {isStreaming && currentPhase && (
+                <div className="flex items-center gap-2 mt-4 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>{currentPhase}</span>
+                </div>
+              )}
+
+              {/* Analysis Results (streaming or final) */}
+              {(streamingText || analysisResult) && (
                 <div className="space-y-3 mt-6">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-lg font-semibold">🛡️ Analysis Results</h3>
-                    <span className="text-xs text-muted-foreground">
-                      {analysisResult.service_used} • {analysisResult.model_used}
-                    </span>
+                    <h3 className="text-lg font-semibold">
+                      {isStreaming ? "🔄 Streaming Analysis..." : "🛡️ Analysis Results"}
+                    </h3>
+                    <div className="flex items-center gap-2">
+                      {analysisResult && (
+                        <>
+                          <Badge variant="outline">
+                            {analysisResult.service_used}
+                          </Badge>
+                          <Badge variant="secondary">
+                            {analysisResult.model_used}
+                          </Badge>
+                          <Button 
+                            variant="outline" 
+                            size="sm"
+                            onClick={() => {
+                              const blob = new Blob([analysisResult.threat_model], { type: 'text/markdown' });
+                              const url = URL.createObjectURL(blob);
+                              const a = document.createElement('a');
+                              a.href = url;
+                              a.download = `threat-analysis-${Date.now()}.md`;
+                              a.click();
+                              URL.revokeObjectURL(url);
+                              toast.success("Report downloaded!");
+                            }}
+                          >
+                            <Download className="h-4 w-4 mr-1" />
+                            Download
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </div>
                   <Card>
                     <CardContent className="pt-6">
-                      <div className="prose prose-sm max-w-none dark:prose-invert">
-                        <pre className="whitespace-pre-wrap text-sm">
-                          {analysisResult.threat_model}
-                        </pre>
+                      <div
+                        ref={resultRef}
+                        className="prose prose-sm max-w-none dark:prose-invert max-h-[70vh] overflow-y-auto"
+                      >
+                        <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                          {analysisResult?.threat_model || streamingText}
+                        </ReactMarkdown>
+                        {isStreaming && (
+                          <span className="inline-block w-2 h-5 bg-primary animate-pulse ml-1" />
+                        )}
                       </div>
                     </CardContent>
                   </Card>

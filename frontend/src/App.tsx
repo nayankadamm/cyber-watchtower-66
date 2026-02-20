@@ -7,7 +7,6 @@ import Scans from "./pages/Scans";
 import Reports from "./pages/Reports";
 import Settings from "./pages/Settings";
 import ThreatModeler from "./pages/ThreatModeler";
-import LogAnalyzer from "./pages/LogAnalyzer";
 import TestCases from "./pages/TestCases";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
@@ -76,14 +75,6 @@ const App = () => (
           element={
             <ProtectedRoute>
               <ThreatModeler />
-            </ProtectedRoute>
-          } 
-        />
-        <Route 
-          path="/log-analyzer" 
-          element={
-            <ProtectedRoute>
-              <LogAnalyzer />
             </ProtectedRoute>
           } 
         />

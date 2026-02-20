@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Enhanced Threat Modeler that supports both Ollama and LMStudio APIs
-Test with: python threat_modeler_lmstudio.py -f test_architecture.md --model openai/gpt-oss-20b --lmstudio
+Universal Threat Modeler that supports Ollama, LMStudio, Hugging Face, and Copilot APIs
+Test with: python threat_modeler_universal.py -f test_architecture.md --model llama3.2:1b --ollama
 """
 
 import argparse
@@ -13,6 +13,24 @@ import subprocess
 import requests
 from datetime import datetime
 from typing import Dict, List, Optional, Any
+
+# Try to import Hugging Face dependencies
+HAS_HUGGINGFACE = False
+try:
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer, pipeline, BitsAndBytesConfig
+    from huggingface_hub import login, HfFolder
+    HAS_HUGGINGFACE = True
+except ImportError:
+    pass
+
+# Try to import OpenAI for Copilot SDK
+HAS_OPENAI = False
+try:
+    import openai
+    HAS_OPENAI = True
+except ImportError:
+    pass
 
 # Import architecture validator
 HAS_VALIDATOR = False
@@ -42,13 +60,61 @@ except ImportError:
 
 
 class UniversalThreatModeler:
-    def __init__(self, model: str = "llama3.2:1b", use_lmstudio: bool = False, 
+    def __init__(self, model: str = "llama3.2:1b", backend: str = "ollama",
                  ollama_url: str = "http://localhost:11434", 
-                 lmstudio_url: str = "http://localhost:1234"):
+                 lmstudio_url: str = "http://localhost:1234",
+                 copilot_token: Optional[str] = None,
+                 hf_token: Optional[str] = None,
+                 device: str = "auto",
+                 load_in_8bit: bool = False,
+                 load_in_4bit: bool = False,
+                 max_new_tokens: int = 4096,
+                 cache_dir: Optional[str] = None,
+                 use_lmstudio: bool = False):  # Legacy support
+        """
+        Initialize Universal Threat Modeler with multiple backend support
+        
+        Args:
+            model: Model name/ID
+            backend: Backend type - "ollama", "lmstudio", "huggingface", or "copilot"
+            ollama_url: Ollama server URL
+            lmstudio_url: LMStudio server URL
+            copilot_token: GitHub token for Copilot API
+            hf_token: Hugging Face API token (for gated models)
+            device: Device for HF models ("auto", "cuda", "cpu", "mps")
+            load_in_8bit: Use 8-bit quantization for HF models
+            load_in_4bit: Use 4-bit quantization for HF models
+            max_new_tokens: Max tokens to generate
+            cache_dir: Cache directory for HF models
+            use_lmstudio: Legacy parameter (deprecated, use backend="lmstudio")
+        """
         self.model = model
-        self.use_lmstudio = use_lmstudio
+        
+        # Handle legacy use_lmstudio parameter
+        if use_lmstudio:
+            backend = "lmstudio"
+        
+        self.backend = backend.lower()
         self.ollama_url = ollama_url
         self.lmstudio_url = lmstudio_url
+        self.copilot_token = copilot_token or os.environ.get("GITHUB_TOKEN")
+        self.hf_token = hf_token or os.environ.get("HF_TOKEN")
+        self.device = device
+        self.load_in_8bit = load_in_8bit
+        self.load_in_4bit = load_in_4bit
+        self.max_new_tokens = max_new_tokens
+        self.cache_dir = cache_dir or os.path.expanduser("~/.cache/huggingface/hub")
+        
+        # Legacy support
+        self.use_lmstudio = (backend == "lmstudio")
+        
+        # HuggingFace-specific attributes
+        self.hf_model = None
+        self.hf_tokenizer = None
+        self.hf_pipe = None
+        
+        # Copilot client
+        self.copilot_client = None
         self.stride_categories = {
             "S": "Spoofing",
             "T": "Tampering", 
@@ -97,13 +163,145 @@ class UniversalThreatModeler:
             DiagramConverter() if HAS_DIAGRAM_CONVERTER and DiagramConverter is not None else None
         )
     
+    def load_model(self) -> bool:
+        """
+        Load model for backends that require it (HuggingFace)
+        For API-based backends (Ollama/LMStudio/Copilot), this is a no-op
+        
+        Returns:
+            True if model loaded successfully or not needed
+        """
+        if self.backend == "huggingface":
+            if not HAS_HUGGINGFACE:
+                print("❌ Hugging Face dependencies not installed", file=sys.stderr)
+                print("   Run: pip install transformers torch accelerate huggingface_hub", file=sys.stderr)
+                return False
+            
+            try:
+                print(f"🔄 Loading Hugging Face model: {self.model}", file=sys.stderr)
+                print(f"   Cache directory: {self.cache_dir}", file=sys.stderr)
+                
+                # Authenticate if token provided
+                if self.hf_token:
+                    login(token=self.hf_token)
+                    print("✅ Authenticated with Hugging Face Hub", file=sys.stderr)
+                
+                # Determine device
+                if self.device == "auto":
+                    if torch.cuda.is_available():
+                        device_map = "auto"
+                        print("   Using CUDA GPU", file=sys.stderr)
+                    elif hasattr(torch.backends, 'mps') and torch.backends.mps.is_available():
+                        device_map = "mps"
+                        print("   Using Apple MPS", file=sys.stderr)
+                    else:
+                        device_map = "cpu"
+                        print("   Using CPU (this will be slow)", file=sys.stderr)
+                else:
+                    device_map = self.device
+                
+                # Configure quantization
+                quantization_config = None
+                torch_dtype = torch.float16 if torch.cuda.is_available() else torch.float32
+                
+                if self.load_in_4bit:
+                    print("   Using 4-bit quantization", file=sys.stderr)
+                    quantization_config = BitsAndBytesConfig(
+                        load_in_4bit=True,
+                        bnb_4bit_compute_dtype=torch.float16,
+                        bnb_4bit_use_double_quant=True,
+                        bnb_4bit_quant_type="nf4"
+                    )
+                elif self.load_in_8bit:
+                    print("   Using 8-bit quantization", file=sys.stderr)
+                    quantization_config = BitsAndBytesConfig(load_in_8bit=True)
+                
+                # Load tokenizer
+                print("   Loading tokenizer...", file=sys.stderr)
+                self.hf_tokenizer = AutoTokenizer.from_pretrained(
+                    self.model,
+                    cache_dir=self.cache_dir,
+                    trust_remote_code=True
+                )
+                
+                if self.hf_tokenizer.pad_token is None:
+                    self.hf_tokenizer.pad_token = self.hf_tokenizer.eos_token
+                
+                # Load model
+                print("   Loading model weights...", file=sys.stderr)
+                model_kwargs = {
+                    "cache_dir": self.cache_dir,
+                    "trust_remote_code": True,
+                    "torch_dtype": torch_dtype,
+                }
+                
+                if quantization_config:
+                    model_kwargs["quantization_config"] = quantization_config
+                else:
+                    model_kwargs["device_map"] = device_map
+                
+                self.hf_model = AutoModelForCausalLM.from_pretrained(
+                    self.model,
+                    **model_kwargs
+                )
+                
+                # Create pipeline
+                self.hf_pipe = pipeline(
+                    "text-generation",
+                    model=self.hf_model,
+                    tokenizer=self.hf_tokenizer,
+                    max_new_tokens=self.max_new_tokens,
+                    do_sample=True,
+                    temperature=0.1,
+                    top_p=0.9,
+                    repetition_penalty=1.1
+                )
+                
+                print("✅ Model loaded successfully!", file=sys.stderr)
+                return True
+                
+            except Exception as e:
+                print(f"❌ Failed to load model: {e}", file=sys.stderr)
+                import traceback
+                traceback.print_exc(file=sys.stderr)
+                return False
+        
+        elif self.backend == "copilot":
+            if not HAS_OPENAI:
+                print("❌ OpenAI package not installed", file=sys.stderr)
+                print("   Run: pip install openai", file=sys.stderr)
+                return False
+            
+            if not self.copilot_token:
+                print("❌ GITHUB_TOKEN not set for Copilot", file=sys.stderr)
+                return False
+            
+            try:
+                self.copilot_client = openai.OpenAI(
+                    api_key=self.copilot_token,
+                    base_url="https://api.githubcopilot.com"
+                )
+                print("✅ Copilot client initialized", file=sys.stderr)
+                return True
+            except Exception as e:
+                print(f"❌ Failed to initialize Copilot: {e}", file=sys.stderr)
+                return False
+        
+        # For Ollama/LMStudio, no model loading needed
+        return True
+    
     def check_connection(self) -> bool:
         """Check if the selected AI service is running"""
+        if self.backend == "huggingface":
+            return self.hf_pipe is not None
+        elif self.backend == "copilot":
+            return self.copilot_client is not None
+        
         try:
-            if self.use_lmstudio:
+            if self.backend == "lmstudio":
                 response = requests.get(f"{self.lmstudio_url}/v1/models", timeout=5)
                 return response.status_code == 200
-            else:
+            else:  # ollama
                 response = requests.get(f"{self.ollama_url}/api/tags", timeout=5)
                 return response.status_code == 200
         except requests.RequestException:
@@ -111,13 +309,17 @@ class UniversalThreatModeler:
 
     def get_available_models(self) -> List[str]:
         """Get list of available models"""
+        if self.backend in ["huggingface", "copilot"]:
+            # These backends don't use model listing
+            return []
+        
         try:
-            if self.use_lmstudio:
+            if self.backend == "lmstudio":
                 response = requests.get(f"{self.lmstudio_url}/v1/models", timeout=5)
                 if response.status_code == 200:
                     data = response.json()
                     return [model["id"] for model in data.get("data", [])]
-            else:
+            else:  # ollama
                 response = requests.get(f"{self.ollama_url}/api/tags", timeout=5)
                 if response.status_code == 200:
                     data = response.json()
@@ -127,9 +329,57 @@ class UniversalThreatModeler:
             return []
 
     def generate_analysis(self, prompt: str) -> Dict:
-        """Generate threat analysis using either Ollama or LMStudio"""
+        """Generate threat analysis using configured backend"""
+        print(f"🔍 DEBUG generate_analysis: backend={self.backend}, model={self.model}, prompt_len={len(prompt)}", file=sys.stderr)
         try:
-            if self.use_lmstudio:
+            if self.backend == "huggingface":
+                # Use Hugging Face Transformers
+                if self.hf_pipe is None:
+                    return {"success": False, "error": "Model not loaded. Call load_model() first."}
+                
+                # Format as chat message for instruction-tuned models
+                if "Instruct" in self.model or "Chat" in self.model or "-it" in self.model:
+                    messages = [{"role": "user", "content": prompt}]
+                    
+                    if hasattr(self.hf_tokenizer, 'apply_chat_template'):
+                        formatted_prompt = self.hf_tokenizer.apply_chat_template(
+                            messages, 
+                            tokenize=False, 
+                            add_generation_prompt=True
+                        )
+                    else:
+                        formatted_prompt = f"User: {prompt}\n\nAssistant:"
+                else:
+                    formatted_prompt = prompt
+                
+                result = self.hf_pipe(
+                    formatted_prompt,
+                    return_full_text=False,
+                    pad_token_id=self.hf_tokenizer.eos_token_id
+                )
+                
+                response_text = result[0]["generated_text"]
+                return {"success": True, "response": response_text}
+            
+            elif self.backend == "copilot":
+                # Use GitHub Copilot via OpenAI-compatible API
+                if self.copilot_client is None:
+                    return {"success": False, "error": "Copilot not initialized. Call load_model() first."}
+                
+                copilot_response = self.copilot_client.chat.completions.create(
+                    model=self.model,
+                    messages=[
+                        {"role": "system", "content": "You are a cybersecurity threat modeling expert."},
+                        {"role": "user", "content": prompt}
+                    ],
+                    temperature=0.3,
+                    max_tokens=4096
+                )
+                
+                content = copilot_response.choices[0].message.content
+                return {"success": True, "response": content}
+            
+            elif self.backend == "lmstudio":
                 # Use OpenAI-compatible API for LMStudio
                 response = requests.post(
                     f"{self.lmstudio_url}/v1/chat/completions",
@@ -151,8 +401,8 @@ class UniversalThreatModeler:
                     return {"success": True, "response": content}
                 else:
                     return {"success": False, "error": f"LMStudio API failed: {response.status_code}"}
-                    
-            else:
+            
+            else:  # ollama (default)
                 # Use Ollama API
                 response = requests.post(
                     f"{self.ollama_url}/api/generate",
@@ -172,6 +422,122 @@ class UniversalThreatModeler:
                     
         except requests.RequestException as e:
             return {"success": False, "error": f"Request failed: {str(e)}"}
+        except Exception as e:
+            return {"success": False, "error": f"Analysis failed: {str(e)}"}
+
+    def generate_analysis_stream(self, prompt: str):
+        """Generate threat analysis with streaming - yields text chunks as they arrive"""
+        import json as _json
+        
+        try:
+            if self.backend == "ollama":
+                # Ollama supports streaming natively
+                response = requests.post(
+                    f"{self.ollama_url}/api/generate",
+                    json={
+                        "model": self.model,
+                        "prompt": prompt,
+                        "stream": True
+                    },
+                    timeout=300,
+                    stream=True
+                )
+                
+                if response.status_code != 200:
+                    yield {"error": f"Ollama API failed: {response.status_code}"}
+                    return
+                
+                for line in response.iter_lines():
+                    if line:
+                        try:
+                            chunk = _json.loads(line)
+                            text = chunk.get("response", "")
+                            if text:
+                                yield {"chunk": text}
+                            if chunk.get("done", False):
+                                return
+                        except _json.JSONDecodeError:
+                            continue
+            
+            elif self.backend == "lmstudio":
+                # LMStudio supports OpenAI-compatible streaming
+                response = requests.post(
+                    f"{self.lmstudio_url}/v1/chat/completions",
+                    headers={"Content-Type": "application/json"},
+                    json={
+                        "model": self.model,
+                        "messages": [
+                            {"role": "user", "content": prompt}
+                        ],
+                        "max_tokens": 4000,
+                        "temperature": 0.7,
+                        "stream": True
+                    },
+                    timeout=300,
+                    stream=True
+                )
+                
+                if response.status_code != 200:
+                    yield {"error": f"LMStudio API failed: {response.status_code}"}
+                    return
+                
+                for line in response.iter_lines():
+                    if line:
+                        line_str = line.decode("utf-8") if isinstance(line, bytes) else line
+                        if line_str.startswith("data: "):
+                            data_str = line_str[6:]
+                            if data_str.strip() == "[DONE]":
+                                return
+                            try:
+                                chunk = _json.loads(data_str)
+                                delta = chunk.get("choices", [{}])[0].get("delta", {})
+                                text = delta.get("content", "")
+                                if text:
+                                    yield {"chunk": text}
+                            except _json.JSONDecodeError:
+                                continue
+            
+            elif self.backend == "copilot":
+                # Copilot via OpenAI SDK with streaming
+                if self.copilot_client is None:
+                    yield {"error": "Copilot not initialized. Call load_model() first."}
+                    return
+                
+                stream = self.copilot_client.chat.completions.create(
+                    model=self.model,
+                    messages=[
+                        {"role": "system", "content": "You are a cybersecurity threat modeling expert."},
+                        {"role": "user", "content": prompt}
+                    ],
+                    temperature=0.3,
+                    max_tokens=4096,
+                    stream=True
+                )
+                
+                for chunk in stream:
+                    if chunk.choices and chunk.choices[0].delta.content:
+                        yield {"chunk": chunk.choices[0].delta.content}
+            
+            elif self.backend == "huggingface":
+                # HuggingFace Transformers doesn't support true streaming easily,
+                # so we fall back to non-streaming and yield the full result
+                result = self.generate_analysis(prompt)
+                if result["success"]:
+                    # Yield in chunks to simulate streaming for large responses
+                    text = result["response"]
+                    chunk_size = 50  # characters per chunk
+                    for i in range(0, len(text), chunk_size):
+                        yield {"chunk": text[i:i + chunk_size]}
+                else:
+                    yield {"error": result["error"]}
+            
+            else:
+                yield {"error": f"Unknown backend: {self.backend}"}
+                
+        except requests.RequestException as e:
+            yield {"error": f"Request failed: {str(e)}"}
+        except Exception as e:
+            yield {"error": f"Streaming failed: {str(e)}"}
 
     def create_stride_prompt(self, architecture_content: str, focus_areas: Optional[List[str]] = None, 
                             domain: Optional[str] = None, compliance: Optional[List[str]] = None) -> str:
@@ -261,24 +627,37 @@ Please be thorough and specific based on the actual architecture provided.
                        domain: Optional[str] = None, compliance: Optional[List[str]] = None) -> Dict:
         """Analyze architecture for threats"""
         if not self.check_connection():
-            service_name = "LMStudio" if self.use_lmstudio else "Ollama"
-            return {"error": f"Cannot connect to {service_name}. Make sure it's running."}
+            backend_name = {
+                "ollama": "Ollama",
+                "lmstudio": "LMStudio", 
+                "huggingface": "Hugging Face Transformers",
+                "copilot": "GitHub Copilot"
+            }.get(self.backend, self.backend)
+            return {"error": f"Cannot connect to {backend_name}. Make sure it's initialized."}
 
-        # Check if model is available
-        available_models = self.get_available_models()
-        if available_models and self.model not in available_models:
-            return {"error": f"Model {self.model} not available. Available models: {', '.join(available_models[:5])}"}
+        # Check if model is available (skip for huggingface/copilot)
+        if self.backend in ["ollama", "lmstudio"]:
+            available_models = self.get_available_models()
+            if available_models and self.model not in available_models:
+                return {"error": f"Model {self.model} not available. Available models: {', '.join(available_models[:5])}"}
 
         prompt = self.create_stride_prompt(architecture_content, focus_areas, domain, compliance)
         result = self.generate_analysis(prompt)
         
         if result["success"]:
+            backend_name = {
+                "ollama": "Ollama",
+                "lmstudio": "LMStudio",
+                "huggingface": "Hugging Face Transformers (Local)",
+                "copilot": "GitHub Copilot"
+            }.get(self.backend, self.backend)
+            
             return {
                 "success": True,
                 "threat_model": result["response"],
                 "timestamp": datetime.now().isoformat(),
                 "model_used": self.model,
-                "service_used": "LMStudio" if self.use_lmstudio else "Ollama",
+                "service_used": backend_name,
                 "stride_focus": focus_areas or "All categories",
                 "domain": self.domains.get(domain, "General") if domain else "General",
                 "compliance": [self.compliance_frameworks.get(c, c) for c in compliance] if compliance else []
@@ -295,21 +674,26 @@ Architecture:
 
 For each major component, identify which STRIDE categories apply and assign risk levels.
 
-Format your response as:
-Component: [Name], Threats: [S,T,R,I,D,E letters], Risk: [High/Medium/Low]
+IMPORTANT: You MUST use EXACTLY this format for each component, one per line:
+Component: [Name], Threats: [comma-separated STRIDE letters], Risk: [High/Medium/Low]
 
-Example:
+Example output:
 Component: API Gateway, Threats: S,T,I,D,E, Risk: High
 Component: Database, Threats: T,I,D, Risk: High
 Component: User Service, Threats: S,T,R,I,E, Risk: Medium
+Component: Cache, Threats: T,I,D, Risk: Medium
 
-Use only STRIDE letters: S, T, R, I, D, E
-Risk levels: High, Medium, Low"""
+STRIDE letters: S=Spoofing, T=Tampering, R=Repudiation, I=Information Disclosure, D=Denial of Service, E=Elevation of Privilege
+Risk levels: High, Medium, Low
+
+Output ONLY the Component lines. No explanations, no numbering, no bullet points, no headers."""
 
         result = self.generate_analysis(matrix_prompt)
         
         if not result["success"]:
             return {"success": False, "error": result["error"]}
+
+        print(f"🔍 DEBUG Matrix raw response ({len(result['response'])} chars):\n{result['response'][:500]}", file=sys.stderr)
 
         # Parse the response to extract components
         components = []
@@ -360,11 +744,17 @@ Risk levels: High, Medium, Low"""
             elif 'Component:' in line and 'Threats:' in line and 'Risk:' in line:
                 try:
                     name_part = line.split('Component:')[1].split(',')[0].strip()
-                    threats_part = line.split('Threats:')[1].split(',')[0]
-                    threat_letters = [t.strip() for t in threats_part.replace(',', '').split() 
-                                    if t.strip() in ['S', 'T', 'R', 'I', 'D', 'E']]
+                    threats_part = line.split('Threats:')[1].split(',')
+                    # Collect all STRIDE letters before 'Risk:'
+                    threat_letters = []
+                    for t in threats_part:
+                        t_clean = t.strip().rstrip(',')
+                        if t_clean in ['S', 'T', 'R', 'I', 'D', 'E']:
+                            threat_letters.append(t_clean)
+                        if 'Risk:' in t:
+                            break
                     risk_part = line.split('Risk:')[1].strip()
-                    risk_level = risk_part.split()[0] if risk_part.split() else "Unknown"
+                    risk_level = risk_part.split()[0].rstrip(',') if risk_part.split() else "Unknown"
                     
                     if name_part and threat_letters:
                         components.append({
@@ -374,6 +764,71 @@ Risk levels: High, Medium, Low"""
                         })
                 except (IndexError, ValueError):
                     continue
+        
+        # Fallback: parse numbered/bulleted list format that LLMs sometimes produce
+        # e.g. "1. **Web App**:\n   - Threats: S,T,R,I,D,E\n   - Risk: High"
+        if not components:
+            current_name = None
+            current_threats = []
+            current_risk = "Unknown"
+            
+            for line in lines:
+                line = line.strip()
+                if not line:
+                    continue
+                
+                # Detect component name: "1. **Name**:" or "- **Name**:" or "**Name**:" or "1. Name:"
+                name_match = re.match(
+                    r'^(?:\d+\.\s*|\-\s*)?(?:\*\*(.+?)\*\*|([A-Z][\w\s/().-]+?))\s*:?\s*$',
+                    line
+                )
+                if not name_match and ':' in line:
+                    # Try: "1. **Name**: " at start of line with more text after
+                    name_match2 = re.match(
+                        r'^(?:\d+\.\s*|\-\s*)?(?:\*\*(.+?)\*\*|([A-Z][\w\s/().-]+?))\s*:\s*$',
+                        line.split('Threats')[0].split('Risk')[0].strip()
+                    )
+                    if name_match2:
+                        name_match = name_match2
+                
+                if name_match:
+                    # Save previous component if complete
+                    if current_name and current_threats:
+                        components.append({
+                            "name": current_name,
+                            "threats": current_threats,
+                            "risk_level": current_risk
+                        })
+                    
+                    current_name = (name_match.group(1) or name_match.group(2) or "").strip()
+                    current_threats = []
+                    current_risk = "Unknown"
+                    continue
+                
+                # Detect threats line: "- Threats: S,T,R,I,D,E" or "Threats: S,T,R,I,D,E"
+                if current_name and re.search(r'Threats?\s*:', line, re.IGNORECASE):
+                    threats_text = re.split(r'Threats?\s*:\s*', line, flags=re.IGNORECASE)[-1]
+                    for char in ['S', 'T', 'R', 'I', 'D', 'E']:
+                        if char in threats_text:
+                            current_threats.append(char)
+                    continue
+                
+                # Detect risk line: "- Risk: High" or "Risk: High"
+                if current_name and re.search(r'Risk\s*:', line, re.IGNORECASE):
+                    risk_text = re.split(r'Risk\s*:\s*', line, flags=re.IGNORECASE)[-1].strip()
+                    for level in ['Very High', 'High', 'Medium', 'Low']:
+                        if level.lower() in risk_text.lower():
+                            current_risk = level
+                            break
+                    continue
+            
+            # Don't forget the last component
+            if current_name and current_threats:
+                components.append({
+                    "name": current_name,
+                    "threats": current_threats,
+                    "risk_level": current_risk
+                })
         
         return {
             "success": True, 
@@ -388,6 +843,11 @@ Risk levels: High, Medium, Low"""
 
         matrix = matrix_result.get("matrix", {})
         components = matrix.get("components", [])
+        
+        print(f"🔍 DEBUG format_threat_matrix: {len(components)} components, format={format_type}", file=sys.stderr)
+        if components:
+            for c in components:
+                print(f"   → {c['name']}: threats={c['threats']} risk={c['risk_level']}", file=sys.stderr)
         
         if not components:
             return "No components found in threat matrix"
@@ -435,6 +895,52 @@ Risk levels: High, Medium, Low"""
         
         return "\n".join(output)
         
+    def _sanitize_mermaid_labels(self, mermaid_code: str) -> str:
+        """Post-process Mermaid code to ensure all node labels are double-quoted.
+        
+        Fixes common LLM mistakes like:
+          API_Server[API Server (Node.js)]  ->  API_Server["API Server (Node.js)"]
+          DB[(PostgreSQL Database)]          ->  DB[("PostgreSQL Database")]
+        """
+        import re as _re
+        lines = mermaid_code.split('\n')
+        fixed_lines = []
+        
+        for line in lines:
+            # Skip lines that are subgraph declarations, classDef, class, arrows-only, or comments
+            stripped = line.strip()
+            if (stripped.startswith('subgraph ') or stripped.startswith('classDef ') or 
+                stripped.startswith('class ') or stripped == 'end' or stripped.startswith('%%')):
+                fixed_lines.append(line)
+                continue
+            
+            # Fix cylinder labels FIRST:  ID[(label)]  ->  ID[("label")]
+            # Must run before square bracket fix to avoid mis-matching
+            line = _re.sub(
+                r'(\b\w+)\[\(([^"\)]+?)\)\]',
+                lambda m: f'{m.group(1)}[("{m.group(2)}")]',
+                line
+            )
+            # Fix stadium labels:  ID([label])  ->  ID(["label"])
+            line = _re.sub(
+                r'(\b\w+)\(\[([^"\]]+?)\]\)',
+                lambda m: f'{m.group(1)}(["{m.group(2)}"])',
+                line
+            )
+            # Fix square bracket labels:  ID[label]  ->  ID["label"]
+            # Match: word chars, then [, then content that is NOT already quoted, then ]
+            line = _re.sub(
+                r'(\b\w+)\[([^"\[\]]+?)\]',
+                lambda m: f'{m.group(1)}["{m.group(2)}"]' if not m.group(2).startswith('"') else m.group(0),
+                line
+            )
+            # Fix double-double quotes that may result from re-processing
+            line = line.replace('""', '"')
+            
+            fixed_lines.append(line)
+        
+        return '\n'.join(fixed_lines)
+
     def generate_sdl_diagram(self, architecture_content: str) -> Dict:
         """Generate an SDL-style architecture diagram in Mermaid format"""
         diagram_prompt = f"""
@@ -450,36 +956,44 @@ Create a Mermaid diagram that shows:
 3. External entities vs internal components
 4. Critical security controls
 
-Respond with valid Mermaid syntax only. Use this format:
+CRITICAL SYNTAX RULES — follow these EXACTLY or the diagram will fail to render:
+1. ALL node labels MUST be wrapped in double quotes: NodeId["Label Text Here"]
+2. Cylinder/database nodes MUST also quote labels: DB[("PostgreSQL")]
+3. Subgraph names MUST be in double quotes: subgraph "Name"
+4. Node IDs must be simple camelCase with no spaces or special characters
+5. Arrow labels use pipe syntax: A -->|"label"| B
+6. Do NOT use parentheses, slashes, or special characters in labels without double quotes
+
+Respond with ONLY a valid Mermaid code block. Example:
 
 ```mermaid
 graph TD
     subgraph "Internet Boundary"
-        User[User/Attacker]
-        CDN[CDN]
+        User["User / Attacker"]
+        CDN["CDN"]
     end
     
     subgraph "DMZ"
-        LB[Load Balancer]
-        WAF[Web App Firewall]
+        LB["Load Balancer"]
+        WAF["Web Application Firewall"]
     end
     
     subgraph "Internal Network"
-        API[API Gateway]
-        Auth[Auth Service]
+        API["API Gateway"]
+        Auth["Auth Service"]
     end
     
     subgraph "Data Tier"
-        DB[(Database)]
-        Cache[(Cache)]
+        DB[("Database")]
+        Cache[("Cache")]
     end
     
-    User -->|HTTPS| CDN
-    CDN -->|HTTPS| LB
-    LB -->|HTTPS| WAF
-    WAF -->|Filtered Traffic| API
-    API -->|JWT Auth| Auth
-    API -->|Encrypted| DB
+    User -->|"HTTPS"| CDN
+    CDN -->|"HTTPS"| LB
+    LB -->|"HTTPS"| WAF
+    WAF -->|"Filtered Traffic"| API
+    API -->|"JWT Auth"| Auth
+    API -->|"Encrypted"| DB
     
     classDef external fill:#ffcccc
     classDef dmz fill:#ffffcc
@@ -491,8 +1005,8 @@ graph TD
     class API,Auth internal
     class DB,Cache data
 ```
-Make sure to surround all the elements with double quotes so that special characters don't give syntax error.
-Don't use space in multiword elements, instead make them one word in camel case.
+
+Remember: EVERY label in square brackets MUST be in double quotes. No exceptions.
 Only return the mermaid code block, nothing else.
 """
 
@@ -507,13 +1021,14 @@ Only return the mermaid code block, nothing else.
         mermaid_match = re.search(r'```mermaid\n(.*?)\n```', diagram_text, re.DOTALL)
         if mermaid_match:
             mermaid_code = mermaid_match.group(1)
-            return {"success": True, "diagram": mermaid_code}
+        elif "graph" in diagram_text or "flowchart" in diagram_text:
+            mermaid_code = diagram_text.strip()
         else:
-            # Try to find mermaid code without code blocks
-            if "graph" in diagram_text or "flowchart" in diagram_text:
-                return {"success": True, "diagram": diagram_text.strip()}
-            else:
-                return {"success": False, "error": "Could not extract valid Mermaid diagram"}
+            return {"success": False, "error": "Could not extract valid Mermaid diagram"}
+        
+        # Sanitize labels to ensure double-quoting (safety net for LLM output)
+        mermaid_code = self._sanitize_mermaid_labels(mermaid_code)
+        return {"success": True, "diagram": mermaid_code}
 
     def format_sdl_diagram(self, diagram_result: Dict) -> str:
         """Format SDL diagram for output"""

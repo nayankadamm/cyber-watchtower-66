@@ -14,6 +14,8 @@ services:
       - .:/app
       - /var/run/docker.sock:/var/run/docker.sock
     restart: unless-stopped
+    environment:
+      - GITHUB_TOKEN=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
 
   # Celery Worker for Background Tasks
   celery_worker:

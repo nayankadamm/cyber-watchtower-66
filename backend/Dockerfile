@@ -9,10 +9,6 @@ RUN apt-get update && apt-get install -y \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy Wipro certificate
-COPY wipro-root-ca.crt.cer /usr/local/share/ca-certificates/wipro-root-ca.crt
-RUN update-ca-certificates
-
 # Copy requirements
 COPY requirements.txt .
 

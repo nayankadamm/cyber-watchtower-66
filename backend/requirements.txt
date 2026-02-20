@@ -26,6 +26,9 @@ docker==7.1.0
 # AI Services (Ollama & LMStudio Integration)
 requests>=2.31.0
 
+# Copilot SDK (GitHub Copilot via OpenAI-compatible API)
+openai>=1.30.0
+
 # Document Processing
 python-pptx>=0.6.21
 python-docx>=0.8.11
