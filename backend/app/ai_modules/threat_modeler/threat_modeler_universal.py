@@ -907,11 +907,36 @@ Output ONLY the Component lines. No explanations, no numbering, no bullet points
         fixed_lines = []
         
         for line in lines:
-            # Skip lines that are subgraph declarations, classDef, class, arrows-only, or comments
             stripped = line.strip()
+            
+            # Skip subgraph, classDef, end, comments — no label fixing needed
             if (stripped.startswith('subgraph ') or stripped.startswith('classDef ') or 
-                stripped.startswith('class ') or stripped == 'end' or stripped.startswith('%%')):
+                stripped == 'end' or stripped.startswith('%%')):
                 fixed_lines.append(line)
+                continue
+            
+            # Fix "class" statements: replace spaces with commas in the node list
+            # Valid:   class Node1,Node2,Node3 className
+            # Invalid: class Node1 Node2,Node3 className  (space between nodes)
+            if stripped.startswith('class '):
+                # Extract indent
+                indent = line[:len(line) - len(line.lstrip())]
+                # Split: "class NodeList className"
+                parts = stripped[6:].strip()  # everything after "class "
+                # The class name is the last word; everything before it is the node list
+                tokens = parts.split()
+                if len(tokens) >= 2:
+                    class_name = tokens[-1]
+                    # Rejoin all preceding tokens as comma-separated node list
+                    # First, split all tokens (except last) by comma too, then flatten
+                    node_tokens = tokens[:-1]
+                    nodes = []
+                    for tok in node_tokens:
+                        nodes.extend([n.strip() for n in tok.split(',') if n.strip()])
+                    fixed_line = f"{indent}class {','.join(nodes)} {class_name}"
+                    fixed_lines.append(fixed_line)
+                else:
+                    fixed_lines.append(line)
                 continue
             
             # Fix cylinder labels FIRST:  ID[(label)]  ->  ID[("label")]

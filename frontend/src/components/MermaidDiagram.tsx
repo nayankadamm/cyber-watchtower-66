@@ -36,17 +36,32 @@ function sanitizeMermaidLabels(code: string): string {
   return lines
     .map((line) => {
       const stripped = line.trim();
-      // Skip non-node lines
+      // Skip non-node lines (but NOT "class " — we need to fix those)
       if (
         stripped.startsWith("subgraph ") ||
         stripped.startsWith("classDef ") ||
-        stripped.startsWith("class ") ||
         stripped === "end" ||
         stripped.startsWith("%%") ||
         stripped.startsWith("graph ") ||
         stripped.startsWith("flowchart ") ||
         stripped === ""
       ) {
+        return line;
+      }
+
+      // Fix "class" statements: replace spaces with commas in the node list
+      // Valid:   class Node1,Node2,Node3 className
+      // Invalid: class Node1 Node2,Node3 className
+      if (stripped.startsWith("class ")) {
+        const indent = line.substring(0, line.length - line.trimStart().length);
+        const parts = stripped.substring(6).trim(); // everything after "class "
+        const tokens = parts.split(/\s+/);
+        if (tokens.length >= 2) {
+          const className = tokens[tokens.length - 1];
+          const nodeTokens = tokens.slice(0, -1);
+          const nodes = nodeTokens.flatMap((t) => t.split(",").filter(Boolean));
+          return `${indent}class ${nodes.join(",")} ${className}`;
+        }
         return line;
       }
 
