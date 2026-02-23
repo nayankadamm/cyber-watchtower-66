@@ -3,7 +3,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -33,8 +32,36 @@ import {
 } from "@/lib/export-utils";
 import { saveThreatReport } from "@/lib/threat-reports";
 
+type ServerType = "ollama" | "lmstudio" | "huggingface" | "copilot" | "openai" | "anthropic" | "gemini" | "azure" | "openrouter";
+
+const CLOUD_PROVIDERS: ServerType[] = ["copilot", "openai", "anthropic", "gemini", "azure", "openrouter"];
+
+function getApiKeyPlaceholder(type: ServerType): string {
+  switch (type) {
+    case "copilot": return "ghp_xxxx... (GitHub PAT with models:read)";
+    case "openai": return "sk-...";
+    case "anthropic": return "sk-ant-...";
+    case "gemini": return "AIza...";
+    case "azure": return "<Azure API key>";
+    case "openrouter": return "sk-or-...";
+    default: return "";
+  }
+}
+
+function getApiKeyHint(type: ServerType): string {
+  switch (type) {
+    case "copilot": return "GitHub Personal Access Token with 'models:read' permission. Falls back to GITHUB_TOKEN env var if empty.";
+    case "openai": return "Your OpenAI API key from platform.openai.com";
+    case "anthropic": return "Your Anthropic API key from console.anthropic.com";
+    case "gemini": return "Your Google AI Studio API key from aistudio.google.com";
+    case "azure": return "Your Azure OpenAI API key. Set the server URL to your Azure endpoint above.";
+    case "openrouter": return "Your OpenRouter API key from openrouter.ai";
+    default: return "";
+  }
+}
+
 const ThreatModeler = () => {
-  const [serverType, setServerType] = useState<"ollama" | "lmstudio" | "huggingface" | "copilot">("ollama");
+  const [serverType, setServerType] = useState<ServerType>("ollama");
   const [serverUrl, setServerUrl] = useState("http://localhost:11434");
   const [models, setModels] = useState<any[]>([]);
   const [selectedModel, setSelectedModel] = useState("");
@@ -47,6 +74,7 @@ const ThreatModeler = () => {
   const [framework, setFramework] = useState("stride");
   const [domain, setDomain] = useState("general");
   const [compliance, setCompliance] = useState<string[]>([]);
+  const [apiKey, setApiKey] = useState("");
   const [streamingText, setStreamingText] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [currentPhase, setCurrentPhase] = useState("");
@@ -124,12 +152,14 @@ const ThreatModeler = () => {
       setServerUrl("http://localhost:1234");
     } else if (serverType === "ollama") {
       setServerUrl("http://localhost:11434");
+    } else if (serverType === "azure") {
+      setServerUrl(""); // User provides Azure endpoint
     } else {
-      setServerUrl(""); // Hugging Face & Copilot run without a user-specified URL
+      setServerUrl(""); // Cloud providers don't need a URL
     }
   }, [serverType]);
 
-  // Hugging Face models (hardcoded since they're local)
+  // Hardcoded model lists for local/cloud providers
   const huggingfaceModels = [
     { id: "llama-3.2-1b", name: "Llama 3.2 1B", size: "~2GB" },
     { id: "llama-3.2-3b", name: "Llama 3.2 3B", size: "~6GB" },
@@ -138,26 +168,69 @@ const ThreatModeler = () => {
     { id: "gemma-2b", name: "Google Gemma 2B", size: "~5GB" },
   ];
 
-  // Copilot SDK models (GitHub Copilot API)
   const copilotModels = [
+    { id: "openai/gpt-4o", name: "GPT-4o", size: "Cloud" },
+    { id: "openai/gpt-4o-mini", name: "GPT-4o Mini", size: "Cloud" },
+    { id: "meta/Meta-Llama-3.1-405B-Instruct", name: "Llama 3.1 405B Instruct", size: "Cloud" },
+    { id: "mistral-ai/Mistral-Large-2", name: "Mistral Large 2", size: "Cloud" },
+    { id: "deepseek/DeepSeek-R1", name: "DeepSeek R1", size: "Cloud" },
+  ];
+
+  const openaiModels = [
     { id: "gpt-4o", name: "GPT-4o", size: "Cloud" },
     { id: "gpt-4o-mini", name: "GPT-4o Mini", size: "Cloud" },
-    { id: "claude-3.5-sonnet", name: "Claude 3.5 Sonnet", size: "Cloud" },
+    { id: "gpt-4-turbo", name: "GPT-4 Turbo", size: "Cloud" },
     { id: "o3-mini", name: "o3-mini", size: "Cloud" },
+    { id: "o1", name: "o1", size: "Cloud" },
+    { id: "gpt-3.5-turbo", name: "GPT-3.5 Turbo", size: "Cloud" },
+  ];
+
+  const anthropicModels = [
+    { id: "claude-opus-4-5-20251101", name: "Claude Opus 4.5", size: "Cloud" },
+    { id: "claude-sonnet-4-5-20251101", name: "Claude Sonnet 4.5", size: "Cloud" },
+    { id: "claude-haiku-4-5-20251001", name: "Claude Haiku 4.5", size: "Cloud" },
+    { id: "claude-3-5-sonnet-20241022", name: "Claude 3.5 Sonnet", size: "Cloud" },
+  ];
+
+  const geminiModels = [
+    { id: "gemini-2.0-flash", name: "Gemini 2.0 Flash", size: "Cloud" },
+    { id: "gemini-1.5-pro", name: "Gemini 1.5 Pro", size: "Cloud" },
+    { id: "gemini-1.5-flash", name: "Gemini 1.5 Flash", size: "Cloud" },
+  ];
+
+  const azureModels = [
+    { id: "gpt-4o", name: "GPT-4o (deployment name)", size: "Cloud" },
+    { id: "gpt-4-turbo", name: "GPT-4 Turbo (deployment name)", size: "Cloud" },
+    { id: "gpt-35-turbo", name: "GPT-3.5 Turbo (deployment name)", size: "Cloud" },
+  ];
+
+  const openrouterModels = [
+    { id: "openai/gpt-4o", name: "OpenAI GPT-4o", size: "Cloud" },
+    { id: "anthropic/claude-3.5-sonnet", name: "Anthropic Claude 3.5 Sonnet", size: "Cloud" },
+    { id: "google/gemini-2.0-flash", name: "Google Gemini 2.0 Flash", size: "Cloud" },
+    { id: "meta-llama/llama-3.1-405b-instruct", name: "Meta Llama 3.1 405B", size: "Cloud" },
+    { id: "mistralai/mistral-large", name: "Mistral Large", size: "Cloud" },
+    { id: "deepseek/deepseek-r1", name: "DeepSeek R1", size: "Cloud" },
   ];
 
   const fetchModels = async () => {
     setIsLoadingModels(true);
     try {
-      if (serverType === "huggingface") {
-        // Hugging Face models are local, use hardcoded list
-        setModels(huggingfaceModels);
-        setSelectedModel(huggingfaceModels[0].id);
-        toast.success("Hugging Face models loaded (runs locally)");
-      } else if (serverType === "copilot") {
-        setModels(copilotModels);
-        setSelectedModel(copilotModels[0].id);
-        toast.success("Copilot SDK models loaded");
+      const hardcoded: Record<string, typeof huggingfaceModels> = {
+        huggingface: huggingfaceModels,
+        copilot: copilotModels,
+        openai: openaiModels,
+        anthropic: anthropicModels,
+        gemini: geminiModels,
+        azure: azureModels,
+        openrouter: openrouterModels,
+      };
+
+      if (hardcoded[serverType]) {
+        const list = hardcoded[serverType];
+        setModels(list);
+        setSelectedModel(list[0].id);
+        toast.success(`${serverType} models loaded`);
       } else {
         const response = await fetch(`http://localhost:8000/api/v1/ai/models/${serverType}`);
         if (response.ok) {
@@ -229,6 +302,8 @@ const ThreatModeler = () => {
     formData.append("framework", framework);
     formData.append("domain", domain);
     formData.append("compliance", compliance.join(","));
+    formData.append("api_key", apiKey);
+    formData.append("server_url", serverUrl);
 
     try {
       const response = await fetch("http://localhost:8000/api/v1/ai/threat-model/stream", {
@@ -434,35 +509,51 @@ const ThreatModeler = () => {
               {/* Server Type Selection */}
               <div className="space-y-2">
                 <Label>🖥️ AI Server Type</Label>
-                <RadioGroup value={serverType} onValueChange={(value: any) => setServerType(value)}>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="ollama" id="ollama" />
-                    <Label htmlFor="ollama" className="cursor-pointer">🦙 Ollama</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="lmstudio" id="lmstudio" />
-                    <Label htmlFor="lmstudio" className="cursor-pointer">🖥️ LMStudio</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="huggingface" id="huggingface" />
-                    <Label htmlFor="huggingface" className="cursor-pointer">🤗 Hugging Face (Local)</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="copilot" id="copilot" />
-                    <Label htmlFor="copilot" className="cursor-pointer">🤖 Copilot SDK (GitHub)</Label>
-                  </div>
-                </RadioGroup>
+                <Select value={serverType} onValueChange={(value: any) => setServerType(value)}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select AI server type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ollama">🦙 Ollama</SelectItem>
+                    <SelectItem value="lmstudio">🖥️ LMStudio</SelectItem>
+                    <SelectItem value="huggingface">🤗 Hugging Face (Local)</SelectItem>
+                    <SelectItem value="copilot">🤖 Copilot SDK (GitHub)</SelectItem>
+                    <SelectItem value="openai">🤖 OpenAI</SelectItem>
+                    <SelectItem value="anthropic">🟣 Anthropic</SelectItem>
+                    <SelectItem value="gemini">💎 Google Gemini</SelectItem>
+                    <SelectItem value="azure">☁️ Azure OpenAI</SelectItem>
+                    <SelectItem value="openrouter">🔀 OpenRouter</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
-              {/* Server URL - not needed for Hugging Face or Copilot */}
-              {serverType !== "huggingface" && serverType !== "copilot" && (
+              {/* Server URL - only for Ollama, LMStudio, Azure */}
+              {(serverType === "ollama" || serverType === "lmstudio" || serverType === "azure") && (
                 <div className="space-y-2">
-                  <Label>Server URL</Label>
-                  <Input 
-                    value={serverUrl} 
+                  <Label>{serverType === "azure" ? "Azure Endpoint URL" : "Server URL"}</Label>
+                  <Input
+                    value={serverUrl}
                     onChange={(e) => setServerUrl(e.target.value)}
-                    placeholder={serverType === "ollama" ? "http://localhost:11434" : "http://localhost:1234"}
+                    placeholder={
+                      serverType === "ollama" ? "http://localhost:11434" :
+                      serverType === "lmstudio" ? "http://localhost:1234" :
+                      "https://<resource>.openai.azure.com"
+                    }
                   />
+                </div>
+              )}
+
+              {/* API Key - for cloud providers */}
+              {CLOUD_PROVIDERS.includes(serverType) && (
+                <div className="space-y-2">
+                  <Label>🔑 API Key</Label>
+                  <Input
+                    type="password"
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                    placeholder={getApiKeyPlaceholder(serverType)}
+                  />
+                  <p className="text-xs text-muted-foreground">{getApiKeyHint(serverType)}</p>
                 </div>
               )}
 

@@ -71,6 +71,34 @@ interface Model {
   size?: string;
 }
 
+type ServerType = "ollama" | "lmstudio" | "huggingface" | "copilot" | "openai" | "anthropic" | "gemini" | "azure" | "openrouter";
+
+const CLOUD_PROVIDERS: ServerType[] = ["copilot", "openai", "anthropic", "gemini", "azure", "openrouter"];
+
+function getApiKeyPlaceholder(type: ServerType): string {
+  switch (type) {
+    case "copilot": return "ghp_xxxx... (GitHub PAT with models:read)";
+    case "openai": return "sk-...";
+    case "anthropic": return "sk-ant-...";
+    case "gemini": return "AIza...";
+    case "azure": return "<Azure API key>";
+    case "openrouter": return "sk-or-...";
+    default: return "";
+  }
+}
+
+function getApiKeyHint(type: ServerType): string {
+  switch (type) {
+    case "copilot": return "GitHub Personal Access Token with 'models:read' permission.";
+    case "openai": return "Your OpenAI API key from platform.openai.com";
+    case "anthropic": return "Your Anthropic API key from console.anthropic.com";
+    case "gemini": return "Your Google AI Studio API key from aistudio.google.com";
+    case "azure": return "Your Azure OpenAI API key. Set the endpoint URL above.";
+    case "openrouter": return "Your OpenRouter API key from openrouter.ai";
+    default: return "";
+  }
+}
+
 const TestCases = () => {
   const [threatModel, setThreatModel] = useState("");
   const [inputTab, setInputTab] = useState("reports");
@@ -78,8 +106,9 @@ const TestCases = () => {
   const [selectedReport, setSelectedReport] = useState<ThreatReport | null>(null);
   const [inputFile, setInputFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [serverType, setServerType] = useState<"ollama" | "lmstudio" | "huggingface" | "copilot">("ollama");
+  const [serverType, setServerType] = useState<ServerType>("ollama");
   const [serverUrl, setServerUrl] = useState("http://localhost:11434");
+  const [apiKey, setApiKey] = useState("");
   const [selectedModel, setSelectedModel] = useState("");
   const [models, setModels] = useState<Model[]>([]);
   const [isLoadingModels, setIsLoadingModels] = useState(false);
@@ -102,7 +131,9 @@ const TestCases = () => {
       setServerUrl("http://localhost:11434");
     } else if (serverType === "lmstudio") {
       setServerUrl("http://localhost:1234");
-    } else if (serverType === "huggingface" || serverType === "copilot") {
+    } else if (serverType === "azure") {
+      setServerUrl(""); // User provides Azure endpoint
+    } else {
       setServerUrl("");
     }
     setSelectedModel("");
@@ -115,29 +146,68 @@ const TestCases = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverType]);
 
-  // Copilot SDK models
+  // Hardcoded cloud/local model lists
   const copilotModels: Model[] = [
+    { id: "openai/gpt-4o", name: "GPT-4o", size: "Cloud" },
+    { id: "openai/gpt-4o-mini", name: "GPT-4o Mini", size: "Cloud" },
+    { id: "meta/Meta-Llama-3.1-405B-Instruct", name: "Llama 3.1 405B Instruct", size: "Cloud" },
+    { id: "mistral-ai/Mistral-Large-2", name: "Mistral Large 2", size: "Cloud" },
+    { id: "deepseek/DeepSeek-R1", name: "DeepSeek R1", size: "Cloud" },
+  ];
+
+  const openaiModels: Model[] = [
     { id: "gpt-4o", name: "GPT-4o", size: "Cloud" },
     { id: "gpt-4o-mini", name: "GPT-4o Mini", size: "Cloud" },
-    { id: "claude-3.5-sonnet", name: "Claude 3.5 Sonnet", size: "Cloud" },
+    { id: "gpt-4-turbo", name: "GPT-4 Turbo", size: "Cloud" },
     { id: "o3-mini", name: "o3-mini", size: "Cloud" },
+    { id: "o1", name: "o1", size: "Cloud" },
+    { id: "gpt-3.5-turbo", name: "GPT-3.5 Turbo", size: "Cloud" },
+  ];
+
+  const anthropicModels: Model[] = [
+    { id: "claude-opus-4-5-20251101", name: "Claude Opus 4.5", size: "Cloud" },
+    { id: "claude-sonnet-4-5-20251101", name: "Claude Sonnet 4.5", size: "Cloud" },
+    { id: "claude-haiku-4-5-20251001", name: "Claude Haiku 4.5", size: "Cloud" },
+    { id: "claude-3-5-sonnet-20241022", name: "Claude 3.5 Sonnet", size: "Cloud" },
+  ];
+
+  const geminiModels: Model[] = [
+    { id: "gemini-2.0-flash", name: "Gemini 2.0 Flash", size: "Cloud" },
+    { id: "gemini-1.5-pro", name: "Gemini 1.5 Pro", size: "Cloud" },
+    { id: "gemini-1.5-flash", name: "Gemini 1.5 Flash", size: "Cloud" },
+  ];
+
+  const azureModels: Model[] = [
+    { id: "gpt-4o", name: "GPT-4o (deployment name)", size: "Cloud" },
+    { id: "gpt-4-turbo", name: "GPT-4 Turbo (deployment name)", size: "Cloud" },
+    { id: "gpt-35-turbo", name: "GPT-3.5 Turbo (deployment name)", size: "Cloud" },
+  ];
+
+  const openrouterModels: Model[] = [
+    { id: "openai/gpt-4o", name: "OpenAI GPT-4o", size: "Cloud" },
+    { id: "anthropic/claude-3.5-sonnet", name: "Anthropic Claude 3.5 Sonnet", size: "Cloud" },
+    { id: "google/gemini-2.0-flash", name: "Google Gemini 2.0 Flash", size: "Cloud" },
+    { id: "meta-llama/llama-3.1-405b-instruct", name: "Meta Llama 3.1 405B", size: "Cloud" },
+    { id: "mistralai/mistral-large", name: "Mistral Large", size: "Cloud" },
+    { id: "deepseek/deepseek-r1", name: "DeepSeek R1", size: "Cloud" },
   ];
 
   // Fetch available models
   const fetchModels = async () => {
-    if (serverType === "huggingface") {
-      setModels(huggingfaceModels);
-      if (huggingfaceModels.length > 0) {
-        setSelectedModel(huggingfaceModels[0].id);
-      }
-      return;
-    }
+    const hardcoded: Partial<Record<ServerType, Model[]>> = {
+      huggingface: huggingfaceModels,
+      copilot: copilotModels,
+      openai: openaiModels,
+      anthropic: anthropicModels,
+      gemini: geminiModels,
+      azure: azureModels,
+      openrouter: openrouterModels,
+    };
 
-    if (serverType === "copilot") {
-      setModels(copilotModels);
-      if (copilotModels.length > 0) {
-        setSelectedModel(copilotModels[0].id);
-      }
+    if (hardcoded[serverType]) {
+      const list = hardcoded[serverType]!;
+      setModels(list);
+      if (list.length > 0) setSelectedModel(list[0].id);
       return;
     }
 
@@ -216,6 +286,8 @@ const TestCases = () => {
           threat_model: threatModel,
           service_type: serverType,
           model: selectedModel,
+          api_key: apiKey || undefined,
+          server_url: serverUrl || undefined,
         }),
       });
 
@@ -537,19 +609,42 @@ const TestCases = () => {
                     <SelectItem value="lmstudio">🖥️ LMStudio</SelectItem>
                     <SelectItem value="huggingface">🤗 Hugging Face (Local)</SelectItem>
                     <SelectItem value="copilot">🤖 Copilot SDK (GitHub)</SelectItem>
+                    <SelectItem value="openai">🤖 OpenAI</SelectItem>
+                    <SelectItem value="anthropic">🟣 Anthropic</SelectItem>
+                    <SelectItem value="gemini">💎 Google Gemini</SelectItem>
+                    <SelectItem value="azure">☁️ Azure OpenAI</SelectItem>
+                    <SelectItem value="openrouter">🔀 OpenRouter</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
-              {/* Server URL - not needed for Hugging Face or Copilot */}
-              {serverType !== "huggingface" && serverType !== "copilot" && (
+              {/* Server URL - only for Ollama, LMStudio, Azure */}
+              {(serverType === "ollama" || serverType === "lmstudio" || serverType === "azure") && (
                 <div className="space-y-2">
-                  <Label>Server URL</Label>
-                  <Input 
-                    value={serverUrl} 
+                  <Label>{serverType === "azure" ? "Azure Endpoint URL" : "Server URL"}</Label>
+                  <Input
+                    value={serverUrl}
                     onChange={(e) => setServerUrl(e.target.value)}
-                    placeholder={serverType === "ollama" ? "http://localhost:11434" : "http://localhost:1234"}
+                    placeholder={
+                      serverType === "ollama" ? "http://localhost:11434" :
+                      serverType === "lmstudio" ? "http://localhost:1234" :
+                      "https://<resource>.openai.azure.com"
+                    }
                   />
+                </div>
+              )}
+
+              {/* API Key - for cloud providers */}
+              {CLOUD_PROVIDERS.includes(serverType) && (
+                <div className="space-y-2">
+                  <Label>🔑 API Key</Label>
+                  <Input
+                    type="password"
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                    placeholder={getApiKeyPlaceholder(serverType)}
+                  />
+                  <p className="text-xs text-muted-foreground">{getApiKeyHint(serverType)}</p>
                 </div>
               )}
 

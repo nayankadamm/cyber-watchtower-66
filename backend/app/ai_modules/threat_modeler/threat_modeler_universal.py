@@ -24,11 +24,27 @@ try:
 except ImportError:
     pass
 
-# Try to import OpenAI for Copilot SDK
+# Try to import OpenAI for Copilot SDK and cloud providers
 HAS_OPENAI = False
 try:
     import openai
     HAS_OPENAI = True
+except ImportError:
+    pass
+
+# Try to import Anthropic SDK
+HAS_ANTHROPIC = False
+try:
+    import anthropic as _anthropic_sdk
+    HAS_ANTHROPIC = True
+except ImportError:
+    pass
+
+# Try to import Google Generative AI SDK
+HAS_GEMINI = False
+try:
+    import google.generativeai as genai
+    HAS_GEMINI = True
 except ImportError:
     pass
 
@@ -61,10 +77,12 @@ except ImportError:
 
 class UniversalThreatModeler:
     def __init__(self, model: str = "llama3.2:1b", backend: str = "ollama",
-                 ollama_url: str = "http://localhost:11434", 
+                 ollama_url: str = "http://localhost:11434",
                  lmstudio_url: str = "http://localhost:1234",
                  copilot_token: Optional[str] = None,
                  hf_token: Optional[str] = None,
+                 api_key: Optional[str] = None,
+                 azure_url: str = "",
                  device: str = "auto",
                  load_in_8bit: bool = False,
                  load_in_4bit: bool = False,
@@ -76,11 +94,14 @@ class UniversalThreatModeler:
         
         Args:
             model: Model name/ID
-            backend: Backend type - "ollama", "lmstudio", "huggingface", or "copilot"
+            backend: Backend type - "ollama", "lmstudio", "huggingface", "copilot",
+                     "openai", "anthropic", "gemini", "azure", or "openrouter"
             ollama_url: Ollama server URL
             lmstudio_url: LMStudio server URL
             copilot_token: GitHub token for Copilot API
             hf_token: Hugging Face API token (for gated models)
+            api_key: Generic API key for cloud providers (OpenAI, Anthropic, Gemini, Azure, OpenRouter)
+            azure_url: Azure OpenAI endpoint URL
             device: Device for HF models ("auto", "cuda", "cpu", "mps")
             load_in_8bit: Use 8-bit quantization for HF models
             load_in_4bit: Use 4-bit quantization for HF models
@@ -89,32 +110,39 @@ class UniversalThreatModeler:
             use_lmstudio: Legacy parameter (deprecated, use backend="lmstudio")
         """
         self.model = model
-        
+
         # Handle legacy use_lmstudio parameter
         if use_lmstudio:
             backend = "lmstudio"
-        
+
         self.backend = backend.lower()
         self.ollama_url = ollama_url
         self.lmstudio_url = lmstudio_url
         self.copilot_token = copilot_token or os.environ.get("GITHUB_TOKEN")
         self.hf_token = hf_token or os.environ.get("HF_TOKEN")
+        self.api_key = api_key  # generic key for cloud providers
+        self.azure_url = azure_url
         self.device = device
         self.load_in_8bit = load_in_8bit
         self.load_in_4bit = load_in_4bit
         self.max_new_tokens = max_new_tokens
         self.cache_dir = cache_dir or os.path.expanduser("~/.cache/huggingface/hub")
-        
+
         # Legacy support
         self.use_lmstudio = (backend == "lmstudio")
-        
+
         # HuggingFace-specific attributes
         self.hf_model = None
         self.hf_tokenizer = None
         self.hf_pipe = None
-        
+
         # Copilot client
         self.copilot_client = None
+
+        # Cloud provider clients
+        self.openai_client = None
+        self.anthropic_client = None
+        self.gemini_model = None
         self.stride_categories = {
             "S": "Spoofing",
             "T": "Tampering", 
@@ -278,14 +306,15 @@ class UniversalThreatModeler:
                 print("❌ OpenAI package not installed", file=sys.stderr)
                 print("   Run: pip install openai", file=sys.stderr)
                 return False
-            
-            if not self.copilot_token:
+
+            effective_token = self.api_key or self.copilot_token
+            if not effective_token:
                 print("❌ GITHUB_TOKEN not set. Create a PAT with 'models:read' permission.", file=sys.stderr)
                 return False
-            
+
             try:
                 self.copilot_client = openai.OpenAI(
-                    api_key=self.copilot_token,
+                    api_key=effective_token,
                     base_url="https://models.github.ai"
                 )
                 print("✅ GitHub Models client initialized", file=sys.stderr)
@@ -293,7 +322,96 @@ class UniversalThreatModeler:
             except Exception as e:
                 print(f"❌ Failed to initialize Copilot: {e}", file=sys.stderr)
                 return False
-        
+
+        elif self.backend == "openai":
+            if not HAS_OPENAI:
+                print("❌ OpenAI package not installed", file=sys.stderr)
+                return False
+            if not self.api_key:
+                print("❌ OpenAI API key not provided", file=sys.stderr)
+                return False
+            try:
+                self.openai_client = openai.OpenAI(
+                    api_key=self.api_key,
+                    base_url="https://api.openai.com/v1"
+                )
+                print("✅ OpenAI client initialized", file=sys.stderr)
+                return True
+            except Exception as e:
+                print(f"❌ Failed to initialize OpenAI: {e}", file=sys.stderr)
+                return False
+
+        elif self.backend == "anthropic":
+            if not HAS_ANTHROPIC:
+                print("❌ Anthropic package not installed. Run: pip install anthropic", file=sys.stderr)
+                return False
+            if not self.api_key:
+                print("❌ Anthropic API key not provided", file=sys.stderr)
+                return False
+            try:
+                self.anthropic_client = _anthropic_sdk.Anthropic(api_key=self.api_key)
+                print("✅ Anthropic client initialized", file=sys.stderr)
+                return True
+            except Exception as e:
+                print(f"❌ Failed to initialize Anthropic: {e}", file=sys.stderr)
+                return False
+
+        elif self.backend == "gemini":
+            if not HAS_GEMINI:
+                print("❌ google-generativeai package not installed. Run: pip install google-generativeai", file=sys.stderr)
+                return False
+            if not self.api_key:
+                print("❌ Gemini API key not provided", file=sys.stderr)
+                return False
+            try:
+                genai.configure(api_key=self.api_key)
+                self.gemini_model = genai.GenerativeModel(self.model)
+                print("✅ Gemini client initialized", file=sys.stderr)
+                return True
+            except Exception as e:
+                print(f"❌ Failed to initialize Gemini: {e}", file=sys.stderr)
+                return False
+
+        elif self.backend == "azure":
+            if not HAS_OPENAI:
+                print("❌ OpenAI package not installed", file=sys.stderr)
+                return False
+            if not self.api_key:
+                print("❌ Azure OpenAI API key not provided", file=sys.stderr)
+                return False
+            if not self.azure_url:
+                print("❌ Azure OpenAI endpoint URL not provided", file=sys.stderr)
+                return False
+            try:
+                self.openai_client = openai.AzureOpenAI(
+                    api_key=self.api_key,
+                    azure_endpoint=self.azure_url,
+                    api_version="2024-02-01"
+                )
+                print("✅ Azure OpenAI client initialized", file=sys.stderr)
+                return True
+            except Exception as e:
+                print(f"❌ Failed to initialize Azure OpenAI: {e}", file=sys.stderr)
+                return False
+
+        elif self.backend == "openrouter":
+            if not HAS_OPENAI:
+                print("❌ OpenAI package not installed", file=sys.stderr)
+                return False
+            if not self.api_key:
+                print("❌ OpenRouter API key not provided", file=sys.stderr)
+                return False
+            try:
+                self.openai_client = openai.OpenAI(
+                    api_key=self.api_key,
+                    base_url="https://openrouter.ai/api/v1"
+                )
+                print("✅ OpenRouter client initialized", file=sys.stderr)
+                return True
+            except Exception as e:
+                print(f"❌ Failed to initialize OpenRouter: {e}", file=sys.stderr)
+                return False
+
         # For Ollama/LMStudio, no model loading needed
         return True
     
@@ -372,7 +490,7 @@ class UniversalThreatModeler:
                 # Use GitHub Copilot via OpenAI-compatible API
                 if self.copilot_client is None:
                     return {"success": False, "error": "Copilot not initialized. Call load_model() first."}
-                
+
                 copilot_response = self.copilot_client.chat.completions.create(
                     model=self.model,
                     messages=[
@@ -382,10 +500,49 @@ class UniversalThreatModeler:
                     temperature=0.3,
                     max_tokens=4096
                 )
-                
+
                 content = copilot_response.choices[0].message.content
                 return {"success": True, "response": content}
-            
+
+            elif self.backend in ("openai", "azure", "openrouter"):
+                if self.openai_client is None:
+                    return {"success": False, "error": f"{self.backend} client not initialized. Call load_model() first."}
+
+                response = self.openai_client.chat.completions.create(
+                    model=self.model,
+                    messages=[
+                        {"role": "system", "content": "You are a cybersecurity threat modeling expert."},
+                        {"role": "user", "content": prompt}
+                    ],
+                    temperature=0.3,
+                    max_tokens=4096
+                )
+                content = response.choices[0].message.content
+                return {"success": True, "response": content}
+
+            elif self.backend == "anthropic":
+                if self.anthropic_client is None:
+                    return {"success": False, "error": "Anthropic client not initialized. Call load_model() first."}
+
+                message = self.anthropic_client.messages.create(
+                    model=self.model,
+                    max_tokens=4096,
+                    system="You are a cybersecurity threat modeling expert.",
+                    messages=[{"role": "user", "content": prompt}]
+                )
+                content = message.content[0].text
+                return {"success": True, "response": content}
+
+            elif self.backend == "gemini":
+                if self.gemini_model is None:
+                    return {"success": False, "error": "Gemini client not initialized. Call load_model() first."}
+
+                response = self.gemini_model.generate_content(
+                    f"You are a cybersecurity threat modeling expert.\n\n{prompt}"
+                )
+                content = response.text
+                return {"success": True, "response": content}
+
             elif self.backend == "lmstudio":
                 # Use OpenAI-compatible API for LMStudio
                 response = requests.post(
@@ -535,7 +692,7 @@ class UniversalThreatModeler:
                 if self.copilot_client is None:
                     yield {"error": "Copilot not initialized. Call load_model() first."}
                     return
-                
+
                 stream = self.copilot_client.chat.completions.create(
                     model=self.model,
                     messages=[
@@ -546,11 +703,59 @@ class UniversalThreatModeler:
                     max_tokens=4096,
                     stream=True
                 )
-                
+
                 for chunk in stream:
                     if chunk.choices and chunk.choices[0].delta.content:
                         yield {"chunk": chunk.choices[0].delta.content}
-            
+
+            elif self.backend in ("openai", "azure", "openrouter"):
+                if self.openai_client is None:
+                    yield {"error": f"{self.backend} client not initialized. Call load_model() first."}
+                    return
+
+                stream = self.openai_client.chat.completions.create(
+                    model=self.model,
+                    messages=[
+                        {"role": "system", "content": "You are a cybersecurity threat modeling expert."},
+                        {"role": "user", "content": prompt}
+                    ],
+                    temperature=0.3,
+                    max_tokens=4096,
+                    stream=True
+                )
+
+                for chunk in stream:
+                    if chunk.choices and chunk.choices[0].delta.content:
+                        yield {"chunk": chunk.choices[0].delta.content}
+
+            elif self.backend == "anthropic":
+                if self.anthropic_client is None:
+                    yield {"error": "Anthropic client not initialized. Call load_model() first."}
+                    return
+
+                with self.anthropic_client.messages.stream(
+                    model=self.model,
+                    max_tokens=4096,
+                    system="You are a cybersecurity threat modeling expert.",
+                    messages=[{"role": "user", "content": prompt}]
+                ) as stream:
+                    for text in stream.text_stream:
+                        yield {"chunk": text}
+
+            elif self.backend == "gemini":
+                if self.gemini_model is None:
+                    yield {"error": "Gemini client not initialized. Call load_model() first."}
+                    return
+
+                # Gemini streaming
+                response = self.gemini_model.generate_content(
+                    f"You are a cybersecurity threat modeling expert.\n\n{prompt}",
+                    stream=True
+                )
+                for chunk in response:
+                    if chunk.text:
+                        yield {"chunk": chunk.text}
+
             elif self.backend == "huggingface":
                 # HuggingFace Transformers doesn't support true streaming easily,
                 # so we fall back to non-streaming and yield the full result

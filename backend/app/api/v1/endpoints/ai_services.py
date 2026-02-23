@@ -32,12 +32,32 @@ HAS_COPILOT = False
 COPILOT_TOKEN = os.environ.get("GITHUB_TOKEN", "")
 try:
     import openai
-    if COPILOT_TOKEN:
-        HAS_COPILOT = True
-    else:
-        print("⚠️  GitHub Models: GITHUB_TOKEN env var not set (PAT needs 'models:read' permission)")
+    HAS_COPILOT = True  # SDK available; key provided at request time
+    if not COPILOT_TOKEN:
+        print("⚠️  GitHub Models: GITHUB_TOKEN env var not set (can still use API key field in UI)")
 except ImportError:
     print("⚠️  Copilot SDK not available (install: openai)")
+
+# Check for Anthropic SDK
+HAS_ANTHROPIC = False
+try:
+    import anthropic as _anthropic_check  # noqa: F401
+    HAS_ANTHROPIC = True
+except ImportError:
+    print("⚠️  Anthropic SDK not available (install: anthropic)")
+
+# Check for Google Generative AI SDK
+HAS_GEMINI = False
+try:
+    import google.generativeai  # noqa: F401
+    HAS_GEMINI = True
+except ImportError:
+    print("⚠️  Google Generative AI SDK not available (install: google-generativeai)")
+
+VALID_SERVICE_TYPES = [
+    "ollama", "lmstudio", "huggingface", "copilot",
+    "openai", "anthropic", "gemini", "azure", "openrouter"
+]
 
 router = APIRouter()
 
@@ -94,28 +114,59 @@ class ThreatModelResponse(BaseModel):
 async def check_ai_service_health(service_type: str):
     """
     Check if AI service is available
-    
-    - **service_type**: "ollama", "lmstudio", "huggingface", or "copilot"
     """
-    if service_type not in ["ollama", "lmstudio", "huggingface", "copilot"]:
-        raise HTTPException(status_code=400, detail="Invalid service type. Use 'ollama', 'lmstudio', 'huggingface', or 'copilot'")
-    
+    if service_type not in VALID_SERVICE_TYPES:
+        raise HTTPException(status_code=400, detail=f"Invalid service type. Use one of: {', '.join(VALID_SERVICE_TYPES)}")
+
     if service_type == "huggingface":
-        # Hugging Face runs locally, no server needed
         return {
             "available": HAS_HUGGINGFACE,
             "message": "Hugging Face Transformers available" if HAS_HUGGINGFACE else "Hugging Face not installed (pip install transformers torch accelerate)",
             "url": None
         }
-    
+
     if service_type == "copilot":
-        # Copilot SDK uses GitHub token, cloud-based
         return {
             "available": HAS_COPILOT,
-            "message": "GitHub Models API available via GitHub token" if HAS_COPILOT else "GitHub Models not available. Set GITHUB_TOKEN env var (PAT with 'models:read' permission) and install openai package.",
+            "message": "GitHub Models API available (provide API key in UI or set GITHUB_TOKEN env var)" if HAS_COPILOT else "OpenAI SDK not installed (pip install openai)",
             "url": None
         }
-    
+
+    if service_type == "openai":
+        return {
+            "available": HAS_COPILOT,  # uses openai package
+            "message": "OpenAI SDK available — provide API key in UI" if HAS_COPILOT else "OpenAI SDK not installed (pip install openai)",
+            "url": None
+        }
+
+    if service_type == "anthropic":
+        return {
+            "available": HAS_ANTHROPIC,
+            "message": "Anthropic SDK available — provide API key in UI" if HAS_ANTHROPIC else "Anthropic SDK not installed (pip install anthropic)",
+            "url": None
+        }
+
+    if service_type == "gemini":
+        return {
+            "available": HAS_GEMINI,
+            "message": "Google Generative AI SDK available — provide API key in UI" if HAS_GEMINI else "google-generativeai not installed (pip install google-generativeai)",
+            "url": None
+        }
+
+    if service_type == "azure":
+        return {
+            "available": HAS_COPILOT,  # uses openai package
+            "message": "Azure OpenAI via OpenAI SDK — provide API key and endpoint in UI" if HAS_COPILOT else "OpenAI SDK not installed (pip install openai)",
+            "url": None
+        }
+
+    if service_type == "openrouter":
+        return {
+            "available": HAS_COPILOT,  # uses openai package
+            "message": "OpenRouter via OpenAI SDK — provide API key in UI" if HAS_COPILOT else "OpenAI SDK not installed (pip install openai)",
+            "url": None
+        }
+
     health = ai_service.check_service_health(service_type)
     return health
 
@@ -123,13 +174,58 @@ async def check_ai_service_health(service_type: str):
 @router.get("/models/{service_type}", response_model=ModelsResponse)
 async def get_available_models(service_type: str):
     """
-    Get list of available AI models from Ollama, LMStudio, or Hugging Face
-    
-    - **service_type**: "ollama", "lmstudio", "huggingface", or "copilot"
+    Get list of available AI models
     """
-    if service_type not in ["ollama", "lmstudio", "huggingface", "copilot"]:
-        raise HTTPException(status_code=400, detail="Invalid service type. Use 'ollama', 'lmstudio', 'huggingface', or 'copilot'")
-    
+    if service_type not in VALID_SERVICE_TYPES:
+        raise HTTPException(status_code=400, detail=f"Invalid service type. Use one of: {', '.join(VALID_SERVICE_TYPES)}")
+
+    if service_type == "openai":
+        openai_models = [
+            {"id": "gpt-4o", "name": "GPT-4o", "size": "Cloud"},
+            {"id": "gpt-4o-mini", "name": "GPT-4o Mini", "size": "Cloud"},
+            {"id": "gpt-4-turbo", "name": "GPT-4 Turbo", "size": "Cloud"},
+            {"id": "o3-mini", "name": "o3-mini", "size": "Cloud"},
+            {"id": "o1", "name": "o1", "size": "Cloud"},
+            {"id": "gpt-3.5-turbo", "name": "GPT-3.5 Turbo", "size": "Cloud"},
+        ]
+        return {"success": True, "service": "openai", "models": openai_models, "count": len(openai_models), "error": None}
+
+    if service_type == "anthropic":
+        anthropic_models = [
+            {"id": "claude-opus-4-5-20251101", "name": "Claude Opus 4.5", "size": "Cloud"},
+            {"id": "claude-sonnet-4-5-20251101", "name": "Claude Sonnet 4.5", "size": "Cloud"},
+            {"id": "claude-haiku-4-5-20251001", "name": "Claude Haiku 4.5", "size": "Cloud"},
+            {"id": "claude-3-5-sonnet-20241022", "name": "Claude 3.5 Sonnet", "size": "Cloud"},
+        ]
+        return {"success": True, "service": "anthropic", "models": anthropic_models, "count": len(anthropic_models), "error": None}
+
+    if service_type == "gemini":
+        gemini_models = [
+            {"id": "gemini-2.0-flash", "name": "Gemini 2.0 Flash", "size": "Cloud"},
+            {"id": "gemini-1.5-pro", "name": "Gemini 1.5 Pro", "size": "Cloud"},
+            {"id": "gemini-1.5-flash", "name": "Gemini 1.5 Flash", "size": "Cloud"},
+        ]
+        return {"success": True, "service": "gemini", "models": gemini_models, "count": len(gemini_models), "error": None}
+
+    if service_type == "azure":
+        azure_models = [
+            {"id": "gpt-4o", "name": "GPT-4o (deployment name)", "size": "Cloud"},
+            {"id": "gpt-4-turbo", "name": "GPT-4 Turbo (deployment name)", "size": "Cloud"},
+            {"id": "gpt-35-turbo", "name": "GPT-3.5 Turbo (deployment name)", "size": "Cloud"},
+        ]
+        return {"success": True, "service": "azure", "models": azure_models, "count": len(azure_models), "error": None}
+
+    if service_type == "openrouter":
+        openrouter_models = [
+            {"id": "openai/gpt-4o", "name": "OpenAI GPT-4o", "size": "Cloud"},
+            {"id": "anthropic/claude-3.5-sonnet", "name": "Anthropic Claude 3.5 Sonnet", "size": "Cloud"},
+            {"id": "google/gemini-2.0-flash", "name": "Google Gemini 2.0 Flash", "size": "Cloud"},
+            {"id": "meta-llama/llama-3.1-405b-instruct", "name": "Meta Llama 3.1 405B", "size": "Cloud"},
+            {"id": "mistralai/mistral-large", "name": "Mistral Large", "size": "Cloud"},
+            {"id": "deepseek/deepseek-r1", "name": "DeepSeek R1", "size": "Cloud"},
+        ]
+        return {"success": True, "service": "openrouter", "models": openrouter_models, "count": len(openrouter_models), "error": None}
+
     if service_type == "huggingface":
         # Return list of supported Hugging Face models
         hf_models = [
@@ -208,6 +304,8 @@ async def generate_threat_model(
     framework: str = Form("stride"),  # Threat modeling framework
     domain: str = Form("general"),
     compliance: str = Form(""),  # Comma-separated list
+    api_key: str = Form(""),
+    server_url: str = Form(""),  # Used for Azure endpoint
     background_tasks: BackgroundTasks = None
 ):
     """
@@ -222,47 +320,75 @@ async def generate_threat_model(
     """
     try:
         # Validate service type
-        if service_type not in ["ollama", "lmstudio", "huggingface", "copilot"]:
+        if service_type not in VALID_SERVICE_TYPES:
             raise HTTPException(status_code=400, detail="Invalid service type")
-        
-        # Check service health
+
+        # Check service health / availability
         if service_type == "huggingface":
             if not HAS_HUGGINGFACE:
                 raise HTTPException(
                     status_code=503,
                     detail="Hugging Face Transformers not installed. Run: pip install transformers torch accelerate"
                 )
-            # Default model for Hugging Face if not specified
             if not model:
                 model = "meta-llama/Llama-3.2-1B-Instruct"
         elif service_type == "copilot":
+            effective_key = api_key or COPILOT_TOKEN
             if not HAS_COPILOT:
-                raise HTTPException(
-                    status_code=503,
-                    detail="GitHub Models not available. Set GITHUB_TOKEN env var (PAT with 'models:read' permission) and install openai package."
-                )
-            # Default model for Copilot if not specified
+                raise HTTPException(status_code=503, detail="OpenAI SDK not installed (pip install openai)")
+            if not effective_key:
+                raise HTTPException(status_code=400, detail="Copilot requires an API key or GITHUB_TOKEN env var")
+            if not model:
+                model = "openai/gpt-4o"
+        elif service_type == "openai":
+            if not HAS_COPILOT:
+                raise HTTPException(status_code=503, detail="OpenAI SDK not installed (pip install openai)")
+            if not api_key:
+                raise HTTPException(status_code=400, detail="OpenAI requires an API key")
+            if not model:
+                model = "gpt-4o"
+        elif service_type == "anthropic":
+            if not HAS_ANTHROPIC:
+                raise HTTPException(status_code=503, detail="Anthropic SDK not installed (pip install anthropic)")
+            if not api_key:
+                raise HTTPException(status_code=400, detail="Anthropic requires an API key")
+            if not model:
+                model = "claude-sonnet-4-5-20251101"
+        elif service_type == "gemini":
+            if not HAS_GEMINI:
+                raise HTTPException(status_code=503, detail="google-generativeai not installed (pip install google-generativeai)")
+            if not api_key:
+                raise HTTPException(status_code=400, detail="Gemini requires an API key")
+            if not model:
+                model = "gemini-2.0-flash"
+        elif service_type == "azure":
+            if not HAS_COPILOT:
+                raise HTTPException(status_code=503, detail="OpenAI SDK not installed (pip install openai)")
+            if not api_key:
+                raise HTTPException(status_code=400, detail="Azure OpenAI requires an API key")
+            if not model:
+                model = "gpt-4o"
+        elif service_type == "openrouter":
+            if not HAS_COPILOT:
+                raise HTTPException(status_code=503, detail="OpenAI SDK not installed (pip install openai)")
+            if not api_key:
+                raise HTTPException(status_code=400, detail="OpenRouter requires an API key")
             if not model:
                 model = "openai/gpt-4o"
         else:
             health = ai_service.check_service_health(service_type)
             if not health.get("available"):
                 raise HTTPException(
-                    status_code=503, 
+                    status_code=503,
                     detail=f"{service_type.capitalize()} service is not available: {health.get('message')}"
                 )
-            
-            # If model not specified, get first available model
+
             if not model:
                 models_response = ai_service.get_available_models(service_type)
                 if not models_response.get("success") or not models_response.get("models"):
-                    raise HTTPException(
-                        status_code=503,
-                        detail=f"No models available for {service_type}"
-                    )
+                    raise HTTPException(status_code=503, detail=f"No models available for {service_type}")
                 model = models_response["models"][0]["id"]
-            
-            # Validate model availability
+
             model_check = ai_service.validate_model_availability(service_type, model)
             if not model_check.get("available"):
                 raise HTTPException(status_code=400, detail=model_check.get("message"))
@@ -295,44 +421,32 @@ async def generate_threat_model(
         
         # Initialize threat modeler based on service type
         if service_type == "huggingface":
-            if not HAS_HUGGINGFACE:
-                raise HTTPException(
-                    status_code=503,
-                    detail="Hugging Face dependencies not installed"
-                )
-            threat_modeler = UniversalThreatModeler(
-                model=model,
-                backend="huggingface"
-            )
-            # Load the HuggingFace model
+            threat_modeler = UniversalThreatModeler(model=model, backend="huggingface")
             if not threat_modeler.load_model():
-                raise HTTPException(
-                    status_code=500,
-                    detail="Failed to load Hugging Face model"
-                )
+                raise HTTPException(status_code=500, detail="Failed to load Hugging Face model")
         elif service_type == "copilot":
-            if not HAS_COPILOT:
-                raise HTTPException(
-                    status_code=503,
-                    detail="Copilot SDK not available"
-                )
             threat_modeler = UniversalThreatModeler(
-                model=model,
-                backend="copilot",
-                copilot_token=COPILOT_TOKEN
+                model=model, backend="copilot",
+                copilot_token=COPILOT_TOKEN,
+                api_key=api_key or COPILOT_TOKEN
             )
-            # Initialize Copilot client
             if not threat_modeler.load_model():
-                raise HTTPException(
-                    status_code=500,
-                    detail="Failed to initialize GitHub Models client. Check GITHUB_TOKEN has 'models:read' permission."
-                )
+                raise HTTPException(status_code=500, detail="Failed to initialize GitHub Models client. Check API key / GITHUB_TOKEN.")
+        elif service_type in ("openai", "anthropic", "gemini", "openrouter"):
+            threat_modeler = UniversalThreatModeler(model=model, backend=service_type, api_key=api_key)
+            if not threat_modeler.load_model():
+                raise HTTPException(status_code=500, detail=f"Failed to initialize {service_type} client. Check your API key.")
+        elif service_type == "azure":
+            threat_modeler = UniversalThreatModeler(
+                model=model, backend="azure",
+                api_key=api_key,
+                azure_url=server_url
+            )
+            if not threat_modeler.load_model():
+                raise HTTPException(status_code=500, detail="Failed to initialize Azure OpenAI client. Check API key and endpoint.")
         else:
             # Ollama or LMStudio
-            threat_modeler = UniversalThreatModeler(
-                model=model,
-                backend=service_type
-            )
+            threat_modeler = UniversalThreatModeler(model=model, backend=service_type)
         
         # Generate threat analysis based on analysis_mode
         if analysis_mode == "matrix":
@@ -465,6 +579,8 @@ async def generate_threat_model_stream(
     framework: str = Form("stride"),  # Threat modeling framework
     domain: str = Form("general"),
     compliance: str = Form(""),
+    api_key: str = Form(""),
+    server_url: str = Form(""),  # Used for Azure endpoint
 ):
     """
     Stream threat model generation via Server-Sent Events (SSE).
@@ -478,18 +594,56 @@ async def generate_threat_model_stream(
     """
     try:
         # Validate service type
-        if service_type not in ["ollama", "lmstudio", "huggingface", "copilot"]:
+        if service_type not in VALID_SERVICE_TYPES:
             raise HTTPException(status_code=400, detail="Invalid service type")
-        
-        # Check service health
+
+        # Check service health / availability
         if service_type == "huggingface":
             if not HAS_HUGGINGFACE:
                 raise HTTPException(status_code=503, detail="Hugging Face not installed. Run: pip install transformers torch accelerate")
             if not model:
                 model = "meta-llama/Llama-3.2-1B-Instruct"
         elif service_type == "copilot":
+            effective_key = api_key or COPILOT_TOKEN
             if not HAS_COPILOT:
-                raise HTTPException(status_code=503, detail="GitHub Models not available. Set GITHUB_TOKEN env var (PAT with 'models:read' permission) and install openai package.")
+                raise HTTPException(status_code=503, detail="OpenAI SDK not installed (pip install openai)")
+            if not effective_key:
+                raise HTTPException(status_code=400, detail="Copilot requires an API key or GITHUB_TOKEN env var")
+            if not model:
+                model = "openai/gpt-4o"
+        elif service_type == "openai":
+            if not HAS_COPILOT:
+                raise HTTPException(status_code=503, detail="OpenAI SDK not installed (pip install openai)")
+            if not api_key:
+                raise HTTPException(status_code=400, detail="OpenAI requires an API key")
+            if not model:
+                model = "gpt-4o"
+        elif service_type == "anthropic":
+            if not HAS_ANTHROPIC:
+                raise HTTPException(status_code=503, detail="Anthropic SDK not installed (pip install anthropic)")
+            if not api_key:
+                raise HTTPException(status_code=400, detail="Anthropic requires an API key")
+            if not model:
+                model = "claude-sonnet-4-5-20251101"
+        elif service_type == "gemini":
+            if not HAS_GEMINI:
+                raise HTTPException(status_code=503, detail="google-generativeai not installed (pip install google-generativeai)")
+            if not api_key:
+                raise HTTPException(status_code=400, detail="Gemini requires an API key")
+            if not model:
+                model = "gemini-2.0-flash"
+        elif service_type == "azure":
+            if not HAS_COPILOT:
+                raise HTTPException(status_code=503, detail="OpenAI SDK not installed (pip install openai)")
+            if not api_key:
+                raise HTTPException(status_code=400, detail="Azure OpenAI requires an API key")
+            if not model:
+                model = "gpt-4o"
+        elif service_type == "openrouter":
+            if not HAS_COPILOT:
+                raise HTTPException(status_code=503, detail="OpenAI SDK not installed (pip install openai)")
+            if not api_key:
+                raise HTTPException(status_code=400, detail="OpenRouter requires an API key")
             if not model:
                 model = "openai/gpt-4o"
         else:
@@ -529,9 +683,25 @@ async def generate_threat_model_stream(
             if not threat_modeler.load_model():
                 raise HTTPException(status_code=500, detail="Failed to load HuggingFace model")
         elif service_type == "copilot":
-            threat_modeler = UniversalThreatModeler(model=model, backend="copilot", copilot_token=COPILOT_TOKEN)
+            threat_modeler = UniversalThreatModeler(
+                model=model, backend="copilot",
+                copilot_token=COPILOT_TOKEN,
+                api_key=api_key or COPILOT_TOKEN
+            )
             if not threat_modeler.load_model():
-                raise HTTPException(status_code=500, detail="Failed to init GitHub Models client. Check GITHUB_TOKEN has 'models:read' permission.")
+                raise HTTPException(status_code=500, detail="Failed to init GitHub Models client. Check API key / GITHUB_TOKEN.")
+        elif service_type in ("openai", "anthropic", "gemini", "openrouter"):
+            threat_modeler = UniversalThreatModeler(model=model, backend=service_type, api_key=api_key)
+            if not threat_modeler.load_model():
+                raise HTTPException(status_code=500, detail=f"Failed to initialize {service_type} client. Check your API key.")
+        elif service_type == "azure":
+            threat_modeler = UniversalThreatModeler(
+                model=model, backend="azure",
+                api_key=api_key,
+                azure_url=server_url
+            )
+            if not threat_modeler.load_model():
+                raise HTTPException(status_code=500, detail="Failed to initialize Azure OpenAI client. Check API key and endpoint.")
         else:
             threat_modeler = UniversalThreatModeler(model=model, backend=service_type)
 
@@ -788,6 +958,8 @@ class TestCaseRequest(BaseModel):
     threat_model: str
     service_type: str = "ollama"
     model: str = "llama3.2:latest"
+    api_key: Optional[str] = None
+    server_url: Optional[str] = None  # Used for Azure endpoint
 
 
 @router.post("/generate-test-cases/stream")
@@ -826,7 +998,46 @@ async def generate_test_cases_stream(request: TestCaseRequest):
                     return
             elif request.service_type == "copilot":
                 if not HAS_COPILOT:
-                    yield sse({"type": "error", "message": "GitHub Models not available. Set GITHUB_TOKEN."})
+                    yield sse({"type": "error", "message": "OpenAI SDK not available (pip install openai)"})
+                    return
+                effective_key = request.api_key or COPILOT_TOKEN
+                if not effective_key:
+                    yield sse({"type": "error", "message": "Copilot requires an API key or GITHUB_TOKEN env var"})
+                    return
+            elif request.service_type == "openai":
+                if not HAS_COPILOT:
+                    yield sse({"type": "error", "message": "OpenAI SDK not available (pip install openai)"})
+                    return
+                if not request.api_key:
+                    yield sse({"type": "error", "message": "OpenAI requires an API key"})
+                    return
+            elif request.service_type == "anthropic":
+                if not HAS_ANTHROPIC:
+                    yield sse({"type": "error", "message": "Anthropic SDK not available (pip install anthropic)"})
+                    return
+                if not request.api_key:
+                    yield sse({"type": "error", "message": "Anthropic requires an API key"})
+                    return
+            elif request.service_type == "gemini":
+                if not HAS_GEMINI:
+                    yield sse({"type": "error", "message": "google-generativeai not available (pip install google-generativeai)"})
+                    return
+                if not request.api_key:
+                    yield sse({"type": "error", "message": "Gemini requires an API key"})
+                    return
+            elif request.service_type == "azure":
+                if not HAS_COPILOT:
+                    yield sse({"type": "error", "message": "OpenAI SDK not available (pip install openai)"})
+                    return
+                if not request.api_key:
+                    yield sse({"type": "error", "message": "Azure OpenAI requires an API key"})
+                    return
+            elif request.service_type == "openrouter":
+                if not HAS_COPILOT:
+                    yield sse({"type": "error", "message": "OpenAI SDK not available (pip install openai)"})
+                    return
+                if not request.api_key:
+                    yield sse({"type": "error", "message": "OpenRouter requires an API key"})
                     return
 
             user_prompt = textwrap.dedent(f"""\
@@ -915,7 +1126,8 @@ Return ONLY valid JSON in the exact format specified in your system prompt. No e
             # --- Copilot streaming ---
             elif request.service_type == "copilot":
                 import openai as _oa
-                client = _oa.OpenAI(api_key=COPILOT_TOKEN, base_url="https://models.github.ai/inference")
+                _copilot_key = request.api_key or COPILOT_TOKEN
+                client = _oa.OpenAI(api_key=_copilot_key, base_url="https://models.github.ai/inference")
                 stream = client.chat.completions.create(
                     model=request.model,
                     messages=[
@@ -931,6 +1143,63 @@ Return ONLY valid JSON in the exact format specified in your system prompt. No e
                         text = chunk.choices[0].delta.content
                         accumulated += text
                         yield sse({"type": "chunk", "content": text})
+
+            # --- OpenAI / Azure / OpenRouter streaming (openai-compatible) ---
+            elif request.service_type in ("openai", "azure", "openrouter"):
+                import openai as _oa
+                if request.service_type == "openai":
+                    _client = _oa.OpenAI(api_key=request.api_key, base_url="https://api.openai.com/v1")
+                elif request.service_type == "azure":
+                    _client = _oa.AzureOpenAI(
+                        api_key=request.api_key,
+                        azure_endpoint=request.server_url or "",
+                        api_version="2024-02-01"
+                    )
+                else:  # openrouter
+                    _client = _oa.OpenAI(api_key=request.api_key, base_url="https://openrouter.ai/api/v1")
+                stream = _client.chat.completions.create(
+                    model=request.model,
+                    messages=[
+                        {"role": "system", "content": SYSTEM_PROMPT},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    temperature=0.3,
+                    max_tokens=6000,
+                    stream=True,
+                )
+                for chunk in stream:
+                    if chunk.choices and chunk.choices[0].delta.content:
+                        text = chunk.choices[0].delta.content
+                        accumulated += text
+                        yield sse({"type": "chunk", "content": text})
+
+            # --- Anthropic streaming ---
+            elif request.service_type == "anthropic":
+                import anthropic as _ant
+                _ant_client = _ant.Anthropic(api_key=request.api_key)
+                with _ant_client.messages.stream(
+                    model=request.model,
+                    max_tokens=6000,
+                    system=SYSTEM_PROMPT,
+                    messages=[{"role": "user", "content": user_prompt}]
+                ) as stream:
+                    for text in stream.text_stream:
+                        accumulated += text
+                        yield sse({"type": "chunk", "content": text})
+
+            # --- Gemini streaming ---
+            elif request.service_type == "gemini":
+                import google.generativeai as _genai
+                _genai.configure(api_key=request.api_key)
+                _gmodel = _genai.GenerativeModel(request.model)
+                response = _gmodel.generate_content(
+                    f"{SYSTEM_PROMPT}\n\n{user_prompt}",
+                    stream=True
+                )
+                for chunk in response:
+                    if chunk.text:
+                        accumulated += chunk.text
+                        yield sse({"type": "chunk", "content": chunk.text})
 
             else:
                 yield sse({"type": "error", "message": f"Unsupported service: {request.service_type}"})
@@ -982,9 +1251,26 @@ async def generate_test_cases(request: TestCaseRequest):
     
     try:
         # Validate service type
-        if request.service_type not in ["ollama", "lmstudio", "huggingface", "copilot"]:
+        if request.service_type not in VALID_SERVICE_TYPES:
             raise HTTPException(status_code=400, detail="Invalid service type")
-        
+
+        # Helper: build openai-compatible client based on service type
+        def _make_openai_client(service: str):
+            import openai as _oa
+            if service == "openai":
+                return _oa.OpenAI(api_key=request.api_key, base_url="https://api.openai.com/v1")
+            elif service == "copilot":
+                return _oa.OpenAI(api_key=request.api_key or COPILOT_TOKEN, base_url="https://models.github.ai/inference")
+            elif service == "azure":
+                return _oa.AzureOpenAI(
+                    api_key=request.api_key,
+                    azure_endpoint=request.server_url or "",
+                    api_version="2024-02-01"
+                )
+            elif service == "openrouter":
+                return _oa.OpenAI(api_key=request.api_key, base_url="https://openrouter.ai/api/v1")
+            return None
+
         # Check service availability
         if request.service_type == "ollama":
             if not check_ollama_running():
@@ -994,22 +1280,18 @@ async def generate_test_cases(request: TestCaseRequest):
                 raise HTTPException(status_code=503, detail="LMStudio is not running")
         elif request.service_type == "huggingface":
             if not HAS_HUGGINGFACE:
-                raise HTTPException(
-                    status_code=503,
-                    detail="Hugging Face not available. Run: pip install transformers torch accelerate"
-                )
+                raise HTTPException(status_code=503, detail="Hugging Face not available. Run: pip install transformers torch accelerate")
         elif request.service_type == "copilot":
             if not HAS_COPILOT:
-                raise HTTPException(
-                    status_code=503,
-                    detail="Copilot SDK not available. Set GITHUB_TOKEN env var and install openai package"
-                )
-            
-            # Handle copilot test case generation directly via OpenAI-compatible API
+                raise HTTPException(status_code=503, detail="OpenAI SDK not available (pip install openai)")
+            effective_key = request.api_key or COPILOT_TOKEN
+            if not effective_key:
+                raise HTTPException(status_code=400, detail="Copilot requires an API key or GITHUB_TOKEN env var")
+
             import openai
             copilot_client = openai.OpenAI(
-                api_key=COPILOT_TOKEN,
-                base_url="https://api.githubcopilot.com"
+                api_key=effective_key,
+                base_url="https://models.github.ai/inference"
             )
             
             copilot_prompt = f"""You are a cybersecurity test engineer. Based on the following threat model, generate detailed security test cases.
@@ -1071,7 +1353,94 @@ Return ONLY valid JSON, no markdown formatting."""
                 "service_used": "copilot",
                 "model_used": request.model
             }
-        
+
+        elif request.service_type in ("openai", "azure", "openrouter"):
+            if not HAS_COPILOT:
+                raise HTTPException(status_code=503, detail="OpenAI SDK not available (pip install openai)")
+            if not request.api_key:
+                raise HTTPException(status_code=400, detail=f"{request.service_type} requires an API key")
+            _client = _make_openai_client(request.service_type)
+            _resp = _client.chat.completions.create(
+                model=request.model,
+                messages=[
+                    {"role": "system", "content": "You are a cybersecurity test case generation expert. Always respond with valid JSON."},
+                    {"role": "user", "content": f"Generate security test cases from this threat model:\n\n{request.threat_model[:8000]}\n\nReturn ONLY valid JSON with test_cases and summary fields."}
+                ],
+                temperature=0.3,
+                max_tokens=4096
+            )
+            import json as _j
+            _text = _resp.choices[0].message.content
+            if _text.strip().startswith("```"):
+                _text = _text.strip().split("\n", 1)[1].rsplit("```", 1)[0]
+            try:
+                _parsed = _j.loads(_text)
+            except _j.JSONDecodeError:
+                _parsed = {"test_cases": [], "summary": {"total_tests": 0, "by_risk": {}, "coverage": []}}
+            return {
+                "success": True,
+                "test_cases": _parsed.get("test_cases", []),
+                "summary": _parsed.get("summary"),
+                "service_used": request.service_type,
+                "model_used": request.model
+            }
+
+        elif request.service_type == "anthropic":
+            if not HAS_ANTHROPIC:
+                raise HTTPException(status_code=503, detail="Anthropic SDK not available (pip install anthropic)")
+            if not request.api_key:
+                raise HTTPException(status_code=400, detail="Anthropic requires an API key")
+            import anthropic as _ant
+            import json as _j
+            _ant_client = _ant.Anthropic(api_key=request.api_key)
+            _message = _ant_client.messages.create(
+                model=request.model,
+                max_tokens=4096,
+                system="You are a cybersecurity test case generation expert. Always respond with valid JSON.",
+                messages=[{"role": "user", "content": f"Generate security test cases from this threat model:\n\n{request.threat_model[:8000]}\n\nReturn ONLY valid JSON with test_cases and summary fields."}]
+            )
+            _text = _message.content[0].text
+            if _text.strip().startswith("```"):
+                _text = _text.strip().split("\n", 1)[1].rsplit("```", 1)[0]
+            try:
+                _parsed = _j.loads(_text)
+            except _j.JSONDecodeError:
+                _parsed = {"test_cases": [], "summary": {"total_tests": 0, "by_risk": {}, "coverage": []}}
+            return {
+                "success": True,
+                "test_cases": _parsed.get("test_cases", []),
+                "summary": _parsed.get("summary"),
+                "service_used": "anthropic",
+                "model_used": request.model
+            }
+
+        elif request.service_type == "gemini":
+            if not HAS_GEMINI:
+                raise HTTPException(status_code=503, detail="google-generativeai not available (pip install google-generativeai)")
+            if not request.api_key:
+                raise HTTPException(status_code=400, detail="Gemini requires an API key")
+            import google.generativeai as _genai
+            import json as _j
+            _genai.configure(api_key=request.api_key)
+            _gmodel = _genai.GenerativeModel(request.model)
+            _resp = _gmodel.generate_content(
+                f"You are a cybersecurity test case generation expert. Always respond with valid JSON.\n\nGenerate security test cases from this threat model:\n\n{request.threat_model[:8000]}\n\nReturn ONLY valid JSON with test_cases and summary fields."
+            )
+            _text = _resp.text
+            if _text.strip().startswith("```"):
+                _text = _text.strip().split("\n", 1)[1].rsplit("```", 1)[0]
+            try:
+                _parsed = _j.loads(_text)
+            except _j.JSONDecodeError:
+                _parsed = {"test_cases": [], "summary": {"total_tests": 0, "by_risk": {}, "coverage": []}}
+            return {
+                "success": True,
+                "test_cases": _parsed.get("test_cases", []),
+                "summary": _parsed.get("summary"),
+                "service_used": "gemini",
+                "model_used": request.model
+            }
+
         # Generate test cases
         result = gen_test_cases(
             markdown_content=request.threat_model,
