@@ -4,7 +4,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
@@ -529,24 +528,17 @@ const TestCases = () => {
               {/* Server Type Selection */}
               <div className="space-y-2">
                 <Label>🖥️ AI Server Type</Label>
-                <RadioGroup value={serverType} onValueChange={(value: any) => setServerType(value)}>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="ollama" id="ollama" />
-                    <Label htmlFor="ollama" className="cursor-pointer">🦙 Ollama</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="lmstudio" id="lmstudio" />
-                    <Label htmlFor="lmstudio" className="cursor-pointer">🖥️ LMStudio</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="huggingface" id="huggingface" />
-                    <Label htmlFor="huggingface" className="cursor-pointer">🤗 Hugging Face (Local)</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="copilot" id="copilot" />
-                    <Label htmlFor="copilot" className="cursor-pointer">🤖 Copilot SDK (GitHub)</Label>
-                  </div>
-                </RadioGroup>
+                <Select value={serverType} onValueChange={(value: any) => setServerType(value)}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select AI server type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ollama">🦙 Ollama</SelectItem>
+                    <SelectItem value="lmstudio">🖥️ LMStudio</SelectItem>
+                    <SelectItem value="huggingface">🤗 Hugging Face (Local)</SelectItem>
+                    <SelectItem value="copilot">🤖 Copilot SDK (GitHub)</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               {/* Server URL - not needed for Hugging Face or Copilot */}
