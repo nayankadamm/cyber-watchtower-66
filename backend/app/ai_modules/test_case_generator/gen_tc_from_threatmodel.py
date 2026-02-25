@@ -330,8 +330,22 @@ def _parse_model_output(raw_output: str) -> Dict[Any, Any]:
         parsed = json.loads(clean)
         print(f"Successfully generated {len(parsed.get('test_cases', []))} test cases (after cleanup)!")
         return parsed
+    except json.JSONDecodeError:
+        pass
+
+    # 6. Fallback: repair unmatched brackets (LLMs often truncate closing ] or })
+    repaired = clean
+    open_sq = repaired.count("[") - repaired.count("]")
+    if open_sq > 0:
+        last_brace = repaired.rfind("}")
+        if last_brace != -1:
+            repaired = repaired[:last_brace] + "]" * open_sq + repaired[last_brace:]
+    try:
+        parsed = json.loads(repaired)
+        print(f"Successfully generated {len(parsed.get('test_cases', []))} test cases (after bracket repair)!")
+        return parsed
     except json.JSONDecodeError as e:
-        print(f"[parse] JSON decode failed: {e}")
+        print(f"[parse] JSON decode failed after repair: {e}")
         print(f"[parse] Attempted JSON snippet (first 800 chars):\n{json_str[:800]}")
         raise ValueError(
             f"Failed to parse JSON from model output: {e}. "

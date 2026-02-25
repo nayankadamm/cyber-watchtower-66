@@ -722,6 +722,9 @@ const TestCases = () => {
                           >
                             <div className="flex items-start justify-between gap-2">
                               <p className="font-medium truncate flex-1">{report.filename}</p>
+                              <span className="font-mono text-[10px] text-muted-foreground shrink-0">
+                                #{report.id.replace(/-/g, "").slice(0, 6).toUpperCase()}
+                              </span>
                               {selectedReport?.id === report.id && (
                                 <CheckCircle className="h-4 w-4 text-primary shrink-0" />
                               )}

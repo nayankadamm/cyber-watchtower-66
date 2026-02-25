@@ -114,6 +114,10 @@ const markdownComponents = {
   },
 };
 
+function shortId(id: string): string {
+  return id.replace(/-/g, "").slice(0, 6).toUpperCase();
+}
+
 function ReportCard({ report, onDelete }: { report: ThreatReport; onDelete: () => void }) {
   const [expanded, setExpanded] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -128,6 +132,7 @@ function ReportCard({ report, onDelete }: { report: ThreatReport; onDelete: () =
             <CardTitle className="flex items-center gap-2 flex-wrap">
               <FileText className="h-4 w-4 text-primary shrink-0" />
               <span className="truncate">{report.filename}</span>
+              <span className="font-mono text-xs text-muted-foreground shrink-0">#{shortId(report.id)}</span>
             </CardTitle>
             <CardDescription className="flex flex-wrap items-center gap-3 text-xs">
               <span className="flex items-center gap-1">
@@ -234,7 +239,7 @@ function ReportCard({ report, onDelete }: { report: ThreatReport; onDelete: () =
         {expanded && (
           <div
             ref={contentRef}
-            className="mt-3 prose prose-sm max-w-none dark:prose-invert max-h-[60vh] overflow-y-auto rounded-lg border border-border p-4 bg-muted/20"
+            className="mt-3 prose prose-sm max-w-none prose-invert max-h-[60vh] overflow-y-auto rounded-lg border border-border p-4 bg-muted/20"
           >
             <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
               {report.content}
@@ -284,6 +289,7 @@ function TestCaseReportCard({ report, onDelete }: { report: TestCaseReport; onDe
             <CardTitle className="flex items-center gap-2 flex-wrap">
               <TestTube className="h-4 w-4 text-primary shrink-0" />
               <span className="truncate">{report.sourceLabel}</span>
+              <span className="font-mono text-xs text-muted-foreground shrink-0">#{shortId(report.id)}</span>
             </CardTitle>
             <CardDescription className="flex flex-wrap items-center gap-3 text-xs">
               <span className="flex items-center gap-1">
@@ -549,7 +555,7 @@ function TestCaseReportCard({ report, onDelete }: { report: TestCaseReport; onDe
                       </Accordion>
             ) : (
               // Fallback for old reports saved before testCases field existed
-              <div className="prose prose-sm max-w-none dark:prose-invert rounded-lg border border-border p-4 bg-muted/20">
+              <div className="prose prose-sm max-w-none prose-invert rounded-lg border border-border p-4 bg-muted/20">
                 <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
                   {report.content}
                 </ReactMarkdown>

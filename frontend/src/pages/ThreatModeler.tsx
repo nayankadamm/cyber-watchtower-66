@@ -136,8 +136,11 @@ const ThreatModeler = () => {
 
   const analysisModes = [
     { value: "basic", label: "Basic Analysis", desc: "Threat analysis with mitigations (uses selected framework)" },
-    { value: "comprehensive", label: "Comprehensive", desc: "Full analysis + threat matrix + architecture diagram" },
-    { value: "matrix", label: "Matrix Only", desc: "Threat matrix table (framework categories vs components)" },
+    { value: "comprehensive", label: "Comprehensive", desc: framework === "stride" ? "Full analysis + threat matrix + architecture diagram" : "Full analysis + architecture diagram" },
+    ...(framework === "stride" ? [
+      { value: "component_wise", label: "Component-Wise", desc: "Per-component STRIDE table (SDL-style: each asset gets S/T/R/I/D/E analysis)" },
+      { value: "matrix", label: "Matrix Only", desc: "STRIDE threat matrix table (categories vs components)" },
+    ] : []),
     { value: "diagram", label: "Diagram Only", desc: "SDL architecture diagram" },
   ];
 
@@ -411,7 +414,12 @@ const ThreatModeler = () => {
       const codeString = String(children).replace(/\n$/, "");
 
       if (lang === "mermaid") {
-        return <MermaidDiagram chart={codeString} />;
+        return (
+          <MermaidDiagram
+            chart={codeString}
+            fixConfig={{ serviceType: serverType, model: selectedModel, apiKey, serverUrl }}
+          />
+        );
       }
 
       // For other code blocks, render as normal
@@ -683,7 +691,7 @@ const ThreatModeler = () => {
                   {/* Threat Modeling Framework */}
                   <div className="space-y-2">
                     <Label>🧠 Threat Modeling Framework</Label>
-                    <Select value={framework} onValueChange={setFramework}>
+                    <Select value={framework} onValueChange={(v) => { setFramework(v); if (v !== "stride" && (analysisMode === "matrix" || analysisMode === "component_wise")) setAnalysisMode("basic"); }}>
                       <SelectTrigger>
                         <SelectValue placeholder="Select framework" />
                       </SelectTrigger>
@@ -924,7 +932,7 @@ const ThreatModeler = () => {
                     <CardContent className="pt-6">
                       <div
                         ref={resultRef}
-                        className="prose prose-sm max-w-none dark:prose-invert max-h-[70vh] overflow-y-auto"
+                        className="prose prose-sm max-w-none prose-invert max-h-[70vh] overflow-y-auto"
                       >
                         <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
                           {analysisResult?.threat_model || streamingText}

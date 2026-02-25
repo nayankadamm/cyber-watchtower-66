@@ -1583,6 +1583,120 @@ Provide actionable, developer-friendly output. Map threats to specific code path
         else:
             return {"error": result["error"]}
 
+    def create_component_wise_prompt(self, architecture_content: str,
+                                      domain: Optional[str] = None,
+                                      compliance: Optional[List[str]] = None) -> str:
+        """Build the component-wise STRIDE prompt string."""
+        domain_context = ""
+        if domain and domain in self.domains:
+            domain_context = f"\n**Domain:** {self.domains[domain]}\n"
+
+        compliance_context = ""
+        if compliance and compliance != ["none"]:
+            frameworks = [self.compliance_frameworks.get(c, c) for c in compliance if c != "none"]
+            if frameworks:
+                compliance_context = f"\n**Compliance Requirements:** {', '.join(frameworks)}\n"
+
+        return f"""You are an expert cybersecurity architect. Analyze the following system architecture and generate a detailed COMPONENT-WISE threat analysis using the STRIDE methodology.
+
+{domain_context}{compliance_context}
+
+For EACH component/asset in the architecture, provide a structured analysis following this EXACT format:
+
+---
+
+## 🔷 COMPONENT: [Component Name]
+
+**Description:** Brief description of the component's role and function
+
+**Asset Classification:** [Critical/High/Medium/Low] - Explain why
+
+### STRIDE Threats for [Component Name]:
+
+#### 🎭 Spoofing
+- **Threat:** [Specific spoofing threat for this component]
+- **Attack Vector:** [How an attacker would exploit this]
+- **Impact:** [What happens if exploited]
+- **Risk Level:** [High/Medium/Low]
+- **Mitigation:** [Specific countermeasure]
+
+#### 🔧 Tampering
+- **Threat:** [Specific tampering threat for this component]
+- **Attack Vector:** [How an attacker would exploit this]
+- **Impact:** [What happens if exploited]
+- **Risk Level:** [High/Medium/Low]
+- **Mitigation:** [Specific countermeasure]
+
+#### 📝 Repudiation
+- **Threat:** [Specific repudiation threat for this component]
+- **Attack Vector:** [How an attacker would exploit this]
+- **Impact:** [What happens if exploited]
+- **Risk Level:** [High/Medium/Low]
+- **Mitigation:** [Specific countermeasure]
+
+#### 📊 Information Disclosure
+- **Threat:** [Specific information disclosure threat for this component]
+- **Attack Vector:** [How an attacker would exploit this]
+- **Impact:** [What happens if exploited]
+- **Risk Level:** [High/Medium/Low]
+- **Mitigation:** [Specific countermeasure]
+
+#### 🚫 Denial of Service
+- **Threat:** [Specific DoS threat for this component]
+- **Attack Vector:** [How an attacker would exploit this]
+- **Impact:** [What happens if exploited]
+- **Risk Level:** [High/Medium/Low]
+- **Mitigation:** [Specific countermeasure]
+
+#### 👑 Elevation of Privilege
+- **Threat:** [Specific elevation of privilege threat for this component]
+- **Attack Vector:** [How an attacker would exploit this]
+- **Impact:** [What happens if exploited]
+- **Risk Level:** [High/Medium/Low]
+- **Mitigation:** [Specific countermeasure]
+
+---
+
+Architecture to analyze:
+{architecture_content}
+
+IMPORTANT INSTRUCTIONS:
+- Identify ALL major components/assets from the architecture
+- Analyze EACH component separately with its own section
+- Be SPECIFIC to the actual component - no generic threats
+- Include component interactions and trust boundaries where relevant
+- Generate each component section EXACTLY ONCE - do NOT repeat components
+- After analyzing ALL components, add a summary section with:
+  ## 📊 COMPONENT RISK SUMMARY
+  A table showing all components with their overall risk level
+  ## 🎯 CROSS-COMPONENT THREATS
+  Threats that span multiple components or arise from component interactions
+"""
+
+    def generate_component_wise_analysis(self, architecture_content: str,
+                                          domain: Optional[str] = None,
+                                          compliance: Optional[List[str]] = None) -> Dict:
+        """Generate per-component STRIDE analysis (non-streaming, used by non-stream endpoint)."""
+        prompt = self.create_component_wise_prompt(architecture_content, domain, compliance)
+        result = self.generate_analysis(prompt)
+        if result["success"]:
+            backend_name = {
+                "ollama": "Ollama", "lmstudio": "LMStudio",
+                "huggingface": "Hugging Face Transformers (Local)", "copilot": "GitHub Copilot"
+            }.get(self.backend, self.backend)
+            return {
+                "success": True,
+                "threat_model": result["response"],
+                "timestamp": datetime.now().isoformat(),
+                "model_used": self.model,
+                "service_used": backend_name,
+                "framework": "STRIDE (Component-Wise)",
+                "domain": self.domains.get(domain, "General") if domain else "General",
+                "compliance": [self.compliance_frameworks.get(c, c) for c in compliance] if compliance else []
+            }
+        else:
+            return {"error": result["error"]}
+
     def generate_threat_matrix(self, architecture_content: str) -> Dict:
         """Generate threat matrix"""
         matrix_prompt = f"""Analyze this architecture and create a threat matrix showing STRIDE categories vs components.
@@ -1903,9 +2017,10 @@ CRITICAL SYNTAX RULES — follow these EXACTLY or the diagram will fail to rende
 1. ALL node labels MUST be wrapped in double quotes: NodeId["Label Text Here"]
 2. Cylinder/database nodes MUST also quote labels: DB[("PostgreSQL")]
 3. Subgraph names MUST be in double quotes: subgraph "Name"
-4. Node IDs must be simple camelCase with no spaces or special characters
-5. Arrow labels use pipe syntax: A -->|"label"| B
-6. Do NOT use parentheses, slashes, or special characters in labels without double quotes
+4. Node IDs must be simple camelCase or use underscores — NEVER spaces: use PowerSupply or Power_Supply, not "Power Supply"
+5. Valid arrow types ONLY: --> (solid) | -.-> (dotted) | ==> (thick). NO spaces inside arrows, NO -->> or --->> or |>
+6. Edge labels use ONLY this exact syntax: A -->|"label"| B — the pipe closes with | not |>
+7. Do NOT use parentheses, slashes, or special characters in labels without double quotes
 
 Respond with ONLY a valid Mermaid code block. Example:
 

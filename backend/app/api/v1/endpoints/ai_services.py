@@ -268,6 +268,225 @@ async def get_available_models(service_type: str):
     return models_result
 
 
+class FixDiagramRequest(BaseModel):
+    mermaid_code: str
+    service_type: str
+    model: str
+    api_key: Optional[str] = None
+    server_url: Optional[str] = None
+    parse_error: Optional[str] = None
+    output_format: Optional[str] = "mermaid"  # "mermaid" or "reactflow"
+
+
+def _extract_mermaid_code(text: str) -> str:
+    """Strip markdown fences from LLM response, returning just the diagram code."""
+    import re
+    text = text.strip()
+    match = re.search(r"```(?:mermaid)?\s*\n([\s\S]*?)```", text)
+    if match:
+        return match.group(1).strip()
+    # Remove any lone fence lines
+    lines = [l for l in text.splitlines() if not l.strip().startswith("```")]
+    return "\n".join(lines).strip()
+
+
+def _extract_reactflow_json(text: str) -> dict | None:
+    """Extract a React Flow JSON object from LLM response text."""
+    import re, json
+    text = text.strip()
+    # Try to extract from markdown json/code fences first
+    match = re.search(r"```(?:json)?\s*\n([\s\S]*?)```", text)
+    if match:
+        text = match.group(1).strip()
+    # Find the outermost { ... } block
+    start = text.find("{")
+    if start == -1:
+        return None
+    depth = 0
+    end = start
+    for i in range(start, len(text)):
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+            if depth == 0:
+                end = i + 1
+                break
+    try:
+        data = json.loads(text[start:end])
+        # Validate minimum structure
+        if isinstance(data, dict) and "nodes" in data and "edges" in data:
+            return data
+        return None
+    except (json.JSONDecodeError, ValueError):
+        return None
+
+
+@router.post("/fix-diagram")
+async def fix_mermaid_diagram(request: FixDiagramRequest):
+    """
+    Send broken Mermaid code to an LLM to get a corrected version.
+
+    - **mermaid_code**: The broken diagram code
+    - **service_type**: AI provider to use for the fix
+    - **model**: Model ID
+    - **api_key**: API key (required for cloud providers)
+    - **server_url**: Server URL (required for ollama / lmstudio / azure)
+    """
+    error_section = f"\nParse error message:\n{request.parse_error}\n" if request.parse_error else ""
+
+    if request.output_format == "reactflow":
+        fix_prompt = f"""Convert this architecture diagram into a JSON object for React Flow rendering.
+
+The following Mermaid code describes the architecture (it may have syntax errors — ignore the syntax, focus on the structure):
+{request.mermaid_code}
+{error_section}
+Return a JSON object with this EXACT structure:
+{{
+  "nodes": [
+    {{ "id": "uniqueId", "data": {{ "label": "Node Label" }}, "position": {{ "x": 0, "y": 0 }}, "style": {{ "background": "#1e293b", "color": "#e2e8f0", "border": "1px solid #3b82f6", "borderRadius": "8px", "padding": "10px 16px", "fontSize": "13px", "minWidth": "120px", "textAlign": "center" }} }}
+  ],
+  "edges": [
+    {{ "id": "e1", "source": "sourceNodeId", "target": "targetNodeId", "label": "optional label", "type": "smoothstep", "style": {{ "stroke": "#94a3b8" }}, "labelStyle": {{ "fill": "#cbd5e1", "fontSize": "11px" }} }}
+  ],
+  "direction": "TB"
+}}
+
+Rules:
+1. Every node needs a unique camelCase id, a label, and a position
+2. Space nodes in a grid: 250px horizontal, 150px vertical spacing
+3. Group related nodes vertically for top-down flow
+4. Every edge needs a unique id (e1, e2, ...), source and target node ids
+5. Include all nodes and connections from the original diagram
+6. Return ONLY the JSON object — no markdown fences, no explanation"""
+        system_msg = "You are a diagram layout expert. Return only valid JSON with no explanation."
+    else:
+        fix_prompt = f"""You are a Mermaid diagram syntax expert. The following Mermaid diagram has syntax errors. Return a corrected version.
+{error_section}
+Fix rules:
+1. Wrap ALL node labels in double quotes: ID["label"]
+2. Cylinders: ID[("label")]  |  Stadiums: ID(["label"])
+3. Edge labels must be fully quoted: source -->|"label"| target  — close every opening quote before the closing pipe
+4. Split comma-separated multi-source edges (A, B --> C) into separate edges
+5. Node IDs must use camelCase or underscores — NEVER spaces: PowerSupply or Power_Supply, not "Power Supply"
+6. Valid arrow types ONLY: --> (solid), -.-> (dotted), ==> (thick). NO spaces inside arrows, NO -->> or --->> or |>
+7. Edge label pipe MUST close with | not |>: A -->|"label"| B is correct, A -->|"label"|> B is WRONG
+8. Keep the same structure, nodes, and connections
+9. Return ONLY the corrected Mermaid code — no markdown fences, no explanation
+
+Broken code:
+{request.mermaid_code}"""
+        system_msg = "You are a Mermaid diagram syntax expert. Return only corrected Mermaid code with no explanation."
+
+    try:
+        response_text = ""
+
+        if request.service_type in ("openai", "copilot", "azure", "openrouter"):
+            import openai as _openai
+            if request.service_type == "openai":
+                client = _openai.OpenAI(api_key=request.api_key)
+            elif request.service_type == "copilot":
+                token = request.api_key or COPILOT_TOKEN
+                client = _openai.OpenAI(api_key=token, base_url="https://models.github.ai")
+            elif request.service_type == "azure":
+                client = _openai.AzureOpenAI(
+                    api_key=request.api_key,
+                    azure_endpoint=request.server_url or "",
+                    api_version="2024-02-01",
+                )
+            else:  # openrouter
+                client = _openai.OpenAI(api_key=request.api_key, base_url="https://openrouter.ai/api/v1")
+
+            resp = client.chat.completions.create(
+                model=request.model,
+                messages=[
+                    {"role": "system", "content": system_msg},
+                    {"role": "user", "content": fix_prompt},
+                ],
+                temperature=0.1,
+                max_tokens=2048,
+            )
+            response_text = resp.choices[0].message.content or ""
+
+        elif request.service_type == "anthropic":
+            try:
+                import anthropic as _anthropic
+                client = _anthropic.Anthropic(api_key=request.api_key)
+                resp = client.messages.create(
+                    model=request.model,
+                    max_tokens=2048,
+                    system=system_msg,
+                    messages=[{"role": "user", "content": fix_prompt}],
+                )
+                response_text = resp.content[0].text
+            except ImportError:
+                raise HTTPException(status_code=503, detail="anthropic package not installed")
+
+        elif request.service_type == "gemini":
+            try:
+                import google.generativeai as genai
+                genai.configure(api_key=request.api_key)
+                gemini_model = genai.GenerativeModel(request.model)
+                resp = gemini_model.generate_content(fix_prompt)
+                response_text = resp.text
+            except ImportError:
+                raise HTTPException(status_code=503, detail="google-generativeai package not installed")
+
+        elif request.service_type == "ollama":
+            import requests as _req
+            url = request.server_url or "http://localhost:11434"
+            resp = _req.post(
+                f"{url}/api/generate",
+                json={"model": request.model, "prompt": fix_prompt, "stream": False},
+                timeout=120,
+            )
+            response_text = resp.json().get("response", "")
+
+        elif request.service_type == "lmstudio":
+            import requests as _req
+            url = request.server_url or "http://localhost:1234"
+            resp = _req.post(
+                f"{url}/v1/chat/completions",
+                json={
+                    "model": request.model,
+                    "messages": [
+                        {"role": "system", "content": system_msg},
+                        {"role": "user", "content": fix_prompt},
+                    ],
+                    "temperature": 0.1,
+                    "max_tokens": 2048,
+                },
+                timeout=120,
+            )
+            response_text = resp.json()["choices"][0]["message"]["content"]
+
+        elif request.service_type == "huggingface":
+            # HuggingFace is local — use UniversalThreatModeler
+            threat_modeler = UniversalThreatModeler(model=request.model, backend="huggingface")
+            if not threat_modeler.load_model():
+                raise HTTPException(status_code=500, detail="Failed to load HuggingFace model")
+            result = threat_modeler.generate_analysis(fix_prompt)
+            response_text = result.get("response", "")
+
+        else:
+            raise HTTPException(status_code=400, detail=f"Unsupported service type: {request.service_type}")
+
+        if request.output_format == "reactflow":
+            rf_data = _extract_reactflow_json(response_text)
+            if rf_data:
+                return {"success": True, "reactflow_data": rf_data}
+            else:
+                raise HTTPException(status_code=500, detail="Failed to parse React Flow JSON from LLM response")
+
+        fixed_code = _extract_mermaid_code(response_text)
+        return {"success": True, "fixed_code": fixed_code}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Diagram fix failed: {str(e)}")
+
+
 @router.post("/validate-architecture")
 async def validate_architecture(file: UploadFile = File(...)):
     """
@@ -465,6 +684,18 @@ async def generate_threat_model(
             else:
                 raise HTTPException(status_code=500, detail=result.get("error", "Diagram generation failed"))
         
+        elif analysis_mode == "component_wise":
+            # Component/asset-wise STRIDE analysis (SDL-style per-component tables)
+            result = threat_modeler.generate_component_wise_analysis(
+                architecture_content,
+                domain=domain if domain != "general" else None,
+                compliance=compliance_list if compliance_list else None,
+            )
+            if result.get("success"):
+                threat_analysis = result.get("threat_model")
+            else:
+                raise HTTPException(status_code=500, detail=result.get("error", "Component-wise analysis failed"))
+
         elif analysis_mode == "comprehensive":
             # Generate full analysis + matrix + diagram
             print("📊 Generating comprehensive threat analysis...", file=sys.stderr)
@@ -739,6 +970,20 @@ async def generate_threat_model_stream(
                         yield sse_event({"type": "error", "message": result.get("error", "Diagram failed")})
                         return
 
+                elif analysis_mode == "component_wise":
+                    yield sse_event({"type": "phase", "phase": "Generating component-wise STRIDE analysis..."})
+                    cw_prompt = threat_modeler.create_component_wise_prompt(
+                        architecture_content,
+                        domain=domain if domain != "general" else None,
+                        compliance=compliance_list if compliance_list else None,
+                    )
+                    for item in threat_modeler.generate_analysis_stream(cw_prompt):
+                        if "chunk" in item:
+                            yield sse_event({"type": "chunk", "content": item["chunk"]})
+                        elif "error" in item:
+                            yield sse_event({"type": "error", "message": item["error"]})
+                            return
+
                 elif analysis_mode == "comprehensive":
                     # Phase 1: Stream the main framework analysis
                     fw_label = threat_modeler.SUPPORTED_FRAMEWORKS.get(framework.lower(), "STRIDE")
@@ -756,12 +1001,13 @@ async def generate_threat_model_stream(
                             yield sse_event({"type": "error", "message": item["error"]})
                             return
 
-                    # Phase 2: Generate matrix (non-streamed, sent as single chunk)
-                    yield sse_event({"type": "phase", "phase": "Generating threat matrix..."})
-                    matrix_result = threat_modeler.generate_threat_matrix(architecture_content)
-                    if matrix_result.get("success"):
-                        matrix_text = "\n\n---\n\n## Threat Matrix Analysis\n\n" + threat_modeler.format_threat_matrix(matrix_result, format_type="markdown")
-                        yield sse_event({"type": "chunk", "content": matrix_text})
+                    # Phase 2: Generate STRIDE matrix (only for STRIDE framework)
+                    if framework.lower() == "stride":
+                        yield sse_event({"type": "phase", "phase": "Generating threat matrix..."})
+                        matrix_result = threat_modeler.generate_threat_matrix(architecture_content)
+                        if matrix_result.get("success"):
+                            matrix_text = "\n\n---\n\n## Threat Matrix Analysis\n\n" + threat_modeler.format_threat_matrix(matrix_result, format_type="markdown")
+                            yield sse_event({"type": "chunk", "content": matrix_text})
 
                     # Phase 3: Generate diagram (non-streamed, sent as single chunk)
                     yield sse_event({"type": "phase", "phase": "Generating SDL diagram..."})
