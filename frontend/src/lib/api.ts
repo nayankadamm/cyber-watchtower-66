@@ -1,5 +1,7 @@
 // API Configuration and Service Layer
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+// VITE_API_URL="" → uses relative paths (nginx proxies /api/ to backend)
+// VITE_API_URL="http://localhost:8000" → direct calls (local dev without Docker)
+export const API_BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 // Helper function to decode JWT and check if expired
 export const isTokenExpired = (token: string): boolean => {

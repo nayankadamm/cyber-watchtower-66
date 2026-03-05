@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TestTube, Loader2, Download, AlertCircle, CheckCircle, Info, RefreshCw, Brain, Clipboard, FileUp, History, FileText, X } from "lucide-react";
 import { toast } from "sonner";
 import { getThreatReports, saveTestCaseReport, type ThreatReport } from "@/lib/threat-reports";
+import { API_BASE_URL } from "@/lib/api";
 
 interface TestCaseTool {
   name: string;
@@ -213,7 +214,7 @@ const TestCases = () => {
 
     setIsLoadingModels(true);
     try {
-      const response = await fetch(`http://localhost:8000/api/v1/ai/models/${serverType}`);
+      const response = await fetch(`${API_BASE_URL}/api/v1/ai/models/${serverType}`);
       if (response.ok) {
         const data = await response.json();
         setModels(data.models || []);
@@ -277,7 +278,7 @@ const TestCases = () => {
     setSummary(null);
 
     try {
-      const response = await fetch("http://localhost:8000/api/v1/ai/generate-test-cases", {
+      const response = await fetch(`${API_BASE_URL}/api/v1/ai/generate-test-cases`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

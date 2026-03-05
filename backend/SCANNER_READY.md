@@ -127,7 +127,7 @@ These sites allow security scanning for testing:
    curl -X POST http://localhost:8000/api/v1/auth/register \
      -H "Content-Type: application/json" \
      -d '{
-       "email": "admin@cyberwatchtower.local",
+       "email": "admin@cyberwatchtower.com",
        "password": "SecurePassword123!",
        "full_name": "Admin User"
      }'
@@ -138,7 +138,7 @@ These sites allow security scanning for testing:
    curl -X POST http://localhost:8000/api/v1/auth/login \
      -H "Content-Type: application/json" \
      -d '{
-       "email": "admin@cyberwatchtower.local",
+       "email": "admin@cyberwatchtower.com",
        "password": "SecurePassword123!"
      }'
    ```

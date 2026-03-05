@@ -1,12 +1,20 @@
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
-from app.database import engine, Base, get_db
+import os
+from app.database import get_db
 from app.models import User, Scan
 from app.api.v1.endpoints import auth, users, scans, ai_services
 
-# Create all database tables
-Base.metadata.create_all(bind=engine)
+# NOTE: Schema is managed by Alembic migrations (alembic upgrade head).
+# Do NOT call Base.metadata.create_all() here — it conflicts with Alembic.
+
+# Read allowed origins from env (comma-separated); fall back to localhost defaults
+_raw_origins = os.getenv(
+    "BACKEND_CORS_ORIGINS",
+    "http://localhost:8080,http://localhost:3000,http://localhost:5173"
+)
+CORS_ORIGINS = [o.strip() for o in _raw_origins.split(",") if o.strip()]
 
 # Create FastAPI application instance
 app = FastAPI(
@@ -15,10 +23,12 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# Configure CORS - Allow frontend to make requests
+# Configure CORS
+# NOTE: allow_origins=["*"] with allow_credentials=True is rejected by browsers.
+# We must list origins explicitly when credentials (Authorization headers) are used.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Allow all origins
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

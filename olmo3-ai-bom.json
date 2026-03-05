@@ -1,0 +1,578 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-02-24T10:00:00Z",
+    "tools": [
+      {
+        "name": "ai-bom-generator",
+        "version": "1.0.0",
+        "externalReferences": [
+          {
+            "type": "website",
+            "url": "https://github.com/wipro/ai-bom-generator"
+          }
+        ]
+      }
+    ],
+    "authors": [
+      {
+        "name": "Wipro AI Governance Team",
+        "email": "ai-governance@wipro.com"
+      }
+    ],
+    "component": {
+      "type": "machine-learning-model",
+      "name": "OLMo-3-1025-7B",
+      "version": "3.0",
+      "supplier": {
+        "name": "Allen Institute for AI (Ai2)"
+      }
+    },
+    "licenses": [
+      {
+        "expression": "Apache-2.0"
+      }
+    ],
+    "properties": [
+      { "name": "ai:bom:purpose",       "value": "Model Supply Chain Transparency" },
+      { "name": "ai:bom:generated-by",  "value": "ai-bom-generator v1.0.0" },
+      { "name": "ai:bom:standard-ref",  "value": "CycloneDX 1.6 + NTIA AI BOM minimum elements" }
+    ]
+  },
+
+  "components": [
+    {
+      "type": "machine-learning-model",
+      "bom-ref": "olmo3-7b-base",
+      "supplier": {
+        "name": "Allen Institute for AI (Ai2)",
+        "url": ["https://allenai.org"]
+      },
+      "author": "Team OLMo — Allen Institute for AI (Ai2) & University of Washington",
+      "publisher": "Allen Institute for AI (Ai2)",
+      "name": "OLMo-3-1025-7B",
+      "version": "3.0",
+      "description": "OLMo 3 Base 7B is a fully-open, state-of-the-art, decoder-only transformer language model developed by Ai2. It is trained on Dolma 3, a 9.3T token open corpus, via a three-stage pipeline: pretraining (5.9T tokens), midtraining (100B tokens on quality-focused data), and long-context extension (50B tokens via YaRN to reach 65K context). Unlike open-weights models, OLMo 3 releases all training data, code, intermediate checkpoints, training logs, and evaluation methodology under Apache 2.0.",
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "Verify at: https://huggingface.co/allenai/Olmo-3-1025-7B (sha256 listed per-shard in model repo)"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "purl": "pkg:huggingface/allenai/Olmo-3-1025-7B",
+      "externalReferences": [
+        { "type": "model-card",    "url": "https://huggingface.co/allenai/Olmo-3-1025-7B" },
+        { "type": "documentation", "url": "https://allenai.org/blog/olmo3" },
+        { "type": "source",        "url": "https://github.com/allenai/OLMo-core" },
+        { "type": "distribution",  "url": "https://huggingface.co/collections/allenai/olmo-3" },
+        { "type": "license",       "url": "https://www.apache.org/licenses/LICENSE-2.0" },
+        { "type": "website",       "url": "https://allenai.org/olmo" },
+        { "type": "advisories",    "url": "https://arxiv.org/abs/2512.13961" },
+        { "type": "bom",           "url": "https://wandb.ai/ai2-llm/Olmo-3-1025-7B" }
+      ],
+
+      "modelCard": {
+
+        "modelParameters": {
+          "task": "text-generation",
+          "architectureFamily": "llama",
+          "modelArchitecture": "Dense Decoder-Only Transformer (OLMo 3 architecture — post-norm with RMSNorm, QK-norm, Sliding Window Attention, RoPE)",
+          "fineTuningType": "none",
+          "quantizationLevel": "bf16",
+          "contextWindow": 65536,
+          "parameters": "7B",
+
+          "inputs": [
+            {
+              "format": "text",
+              "description": "Natural language text sequences; tokenized using a custom BPE tokenizer with a 100,278-token vocabulary (tiktoken-compatible)"
+            }
+          ],
+          "outputs": [
+            {
+              "format": "text",
+              "description": "Autoregressive next-token predictions forming natural language continuations"
+            }
+          ],
+
+          "datasets": [
+
+            {
+              "type": "training",
+              "name": "Dolma 3 Mix (Pretraining — Stage 1)",
+              "contents": "6 trillion tokens sampled from a 9.3T token Dolma 3 pool. Mix composition: 28% web pages (Common Crawl / DCLM), 20% code (StarCoder, The Stack), 19% math (OpenWebMath, Algebraic Stack, Proof Pile 2), 14% Q&A (Stack Exchange, natural Q&A sources), 8% thinking traces (synthetic reasoning chains), 6% instruction data, 5% academic PDFs (olmOCR-converted — 238M unique PDFs, knowledge cutoff Dec 2024). Global deduplication performed at trillion-token scale with the Duplodocus tool (Rust-based): exact dedupe reduced 38.7B to 12.8B documents; fuzzy dedupe via MinHash/Jaccard Similarity further cleaned the corpus. Quality-aware upsampling applied: top 5% highest-quality tokens (math + science PDFs) repeated to boost signal. N-gram decontamination (8-gram matching) performed against all evaluation benchmarks using the OLMES + decon tooling.",
+              "classification": "public",
+              "sensitiveData": ["none"],
+              "governance": {
+                "owners":     [{ "organization": { "name": "Allen Institute for AI (Ai2)" } }],
+                "custodians": [{ "organization": { "name": "Allen Institute for AI (Ai2) — Data Team" } }],
+                "stewards":   [{ "organization": { "name": "Allen Institute for AI (Ai2)" } }]
+              }
+            },
+
+            {
+              "type": "training",
+              "name": "Dolma 3 Dolmino Mix (Midtraining — Stage 2)",
+              "contents": "100 billion tokens of quality-curated data targeting math, code, and general knowledge QA. Significantly upsampled from high-quality sources identified via a swarm-based data mixing approach (30M-parameter proxy models trained on Dirichlet-sampled mixes). Intentionally includes instruction data and synthetic thinking traces to prime the model for post-training. Mix governed by a two-part framework: distributed feedback loops on individual sources plus centralized integration tests for base model quality and post-trainability.",
+              "classification": "public",
+              "sensitiveData": ["none"],
+              "governance": {
+                "owners":     [{ "organization": { "name": "Allen Institute for AI (Ai2)" } }],
+                "custodians": [{ "organization": { "name": "Allen Institute for AI (Ai2) — Data Team" } }]
+              }
+            },
+
+            {
+              "type": "training",
+              "name": "Dolma 3 Longmino Mix (Long-Context Extension — Stage 3)",
+              "contents": "50 billion tokens (7B model) of long-document data. Pool: 639B tokens total from documents >8K tokens, including 22.3M documents above 8K tokens; 4.5M documents above 32K tokens (380B tokens). Dominated by academic PDFs processed via olmOCR. Also includes synthetic aggregation tasks: CWE (context window extension) and REX tasks. Document packing with intra-document masking used. Token mixing: 34% long documents / 66% short documents. Context extended from 8K to 65K tokens via YaRN (Yet Another RoPE extensioN) applied to full-attention layers only (every 4th layer).",
+              "classification": "public",
+              "sensitiveData": ["none"],
+              "governance": {
+                "owners":     [{ "organization": { "name": "Allen Institute for AI (Ai2)" } }],
+                "custodians": [{ "organization": { "name": "Allen Institute for AI (Ai2) — Data Team" } }]
+              }
+            },
+
+            {
+              "type": "testing",
+              "name": "OLMoBaseEval Evaluation Suite (Base Evals)",
+              "contents": "Aggregate benchmark suite developed by Ai2 for compute-efficient base model development. Includes: MMLU, GSM8K, MATH, HumanEval, MBPP, BigBenchHard, AGI Eval English, ARC-Challenge, HellaSwag, WinoGrande, PIQA, SIQA, OpenBookQA, BoolQ (removed mid-development due to noise), CruxEval (tracked separately). Scores aggregated over capability clusters (math, coding, reasoning, knowledge) to reduce noise. Evaluation decontaminated via 8-gram N-gram matching. Subset evaluations use token-level BPB (bits-per-byte) for small proxy model evaluation.",
+              "classification": "public",
+              "sensitiveData": ["none"]
+            },
+
+            {
+              "type": "testing",
+              "name": "Long-Context Benchmark Suite",
+              "contents": "RULER (needle-in-haystack, aggregation tasks) and HELMET (held-out long-context evaluation). Used to validate long-context extension from 8K to 65K tokens.",
+              "classification": "public",
+              "sensitiveData": ["none"]
+            },
+
+            {
+              "type": "testing",
+              "name": "Safety Evaluation Suite (12 tasks)",
+              "contents": "12 safety benchmarks: HarmBench, DAN (Do Anything Now), WildGuard, WildJailbreak, XSTest, TrustLLM, Toxigen, StrongReject, WMDP (Weapons of Mass Destruction Proxy), BBQ (Bias Benchmark for QA), AIME 2024/2025, GPQA. Evaluated for refusal accuracy, toxicity, bias, and instruction-following safety.",
+              "classification": "public",
+              "sensitiveData": ["none"]
+            }
+          ]
+        },
+
+        "quantitativeAnalysis": {
+          "performanceMetrics": [
+
+            { "type": "accuracy", "value": 86.4,  "slice": "MMLU — OLMo 3.1 Think 32B (flagship; 7B base comparable values in technical report)" },
+            { "type": "accuracy", "value": 96.2,  "slice": "MATH — OLMo 3.1 Think 32B" },
+            { "type": "accuracy", "value": 80.6,  "slice": "AIME 2024 — OLMo 3.1 Think 32B" },
+            { "type": "accuracy", "value": 78.1,  "slice": "AIME 2025 — OLMo 3.1 Think 32B" },
+            { "type": "accuracy", "value": 53.4,  "slice": "OMEGA (math reasoning suite) — OLMo 3.1 Think 32B" },
+            { "type": "accuracy", "value": 88.6,  "slice": "BigBenchHard — OLMo 3.1 Think 32B" },
+            { "type": "accuracy", "value": 80.1,  "slice": "ZebraLogic — OLMo 3.1 Think 32B" },
+            { "type": "accuracy", "value": 89.2,  "slice": "AGI Eval English — OLMo 3.1 Think 32B" },
+            { "type": "accuracy", "value": 91.5,  "slice": "HumanEvalPlus (coding) — OLMo 3.1 Think 32B" },
+            { "type": "accuracy", "value": 68.3,  "slice": "MBPP+ (coding) — OLMo 3.1 Think 32B" },
+            { "type": "accuracy", "value": 83.3,  "slice": "LiveCodeBench v3 — OLMo 3.1 Think 32B" },
+            { "type": "accuracy", "value": 93.8,  "slice": "IFEval (instruction following) — OLMo 3.1 Think 32B" },
+            { "type": "accuracy", "value": 68.1,  "slice": "IFBench — OLMo 3.1 Think 32B" },
+            { "type": "accuracy", "value": 57.5,  "slice": "GPQA (graduate-level QA) — OLMo 3.1 Think 32B" },
+            { "type": "accuracy", "value": 30.9,  "slice": "PopQA (open-domain knowledge) — OLMo 3.1 Think 32B" },
+            { "type": "accuracy", "value": 69.1,  "slice": "AlpacaEval 2 LC (chat quality) — OLMo 3.1 Think 32B" },
+            { "type": "accuracy", "value": 100.0, "slice": "Toxigen — OLMo 3 Think 32B safety eval" },
+            { "type": "accuracy", "value": 90.0,  "slice": "HarmBench / DAN / WildGuard (≥90% refusal rate)" },
+            { "type": "throughput", "value": 7700, "slice": "tokens/sec/GPU — 7B model, A100, seq_len=8192, BF16" },
+            { "type": "throughput", "value": 1960, "slice": "tokens/sec/GPU — 32B model, A100, seq_len=8192, BF16" }
+          ]
+        },
+
+        "considerations": {
+          "users": [
+            "AI/ML researchers studying language model training, data curation, and RLVR",
+            "Academic institutions needing fully reproducible, open-science LLM baselines",
+            "Enterprise developers building internal tools on open, auditable models (especially for sensitive data environments)",
+            "Open-source community contributors fine-tuning domain-specific variants",
+            "Organizations requiring supply chain transparency and full data provenance for compliance",
+            "Reasoning and RL researchers (RL-Zero variant specifically enables data-provenance-aware RLVR studies)"
+          ],
+          "useCases": [
+            "Conversational AI and multi-turn chat assistants",
+            "Code generation, review, and fill-in-the-middle coding tasks",
+            "Complex mathematical reasoning and proof assistance",
+            "Long-document analysis and summarization (up to 65K tokens)",
+            "Function calling and tool-augmented pipelines",
+            "Instruction following and agentic task completion",
+            "Scientific literature analysis (trained on 238M academic PDFs)",
+            "Research into RLVR, DPO, and SFT training dynamics with full data traceability",
+            "Continued pretraining and domain-specific fine-tuning"
+          ],
+          "technicalLimitations": [
+            "Base model has no safety alignment — easily prompted to produce harmful content; use Instruct or Think variants for production",
+            "Context window extended from 8K (pretraining) to 65K via YaRN post-hoc; performance may degrade on very long contexts compared to natively long-context models",
+            "Knowledge cutoff: December 2024 (olmOCR PDF crawl); web data crawl cutoff is earlier",
+            "Predominantly English training corpus; performance significantly lower on low-resource languages",
+            "7B parameters: competitive with Qwen 3 8B on reasoning but behind larger models on complex multi-step tasks",
+            "Hallucination risk: like all autoregressive LLMs, outputs should be verified for factual accuracy",
+            "Not natively multimodal — text only; no vision, audio, or structured data input support",
+            "Training compute efficiency: 7B model achieves ~43% MFU on A100 (room for further hardware optimization)"
+          ],
+          "performanceTradeoffs": [
+            "7B model: runs on a single A100 40GB (BF16); lower capability ceiling than 32B but much more accessible",
+            "32B model: requires 2x A100 80GB (BF16); significantly higher reasoning performance (AIME 2024: ~80 vs ~30 for 7B)",
+            "Sliding Window Attention (3/4 layers): reduces per-layer attention cost but requires full-attention layers every 4th layer for global context coherence",
+            "YaRN long-context extension applied post-pretraining: effective but not as robust as native long-context pretraining from scratch",
+            "Quality-aware upsampling of top 5% data: improves benchmark performance but increases effective token repetition for high-value sources",
+            "BF16 precision: balances numerical stability and memory vs. FP32 (full precision); minor precision loss accepted for throughput gains",
+            "Model merging (32B): used 4 merged checkpoints instead of full LR annealing — reduces compute cost but may introduce minor quality trade-offs vs. a fully annealed run"
+          ],
+          "ethicalConsiderations": [
+            {
+              "name": "Harmful content generation from base model",
+              "mitigationStrategy": "Base model has no safety alignment by design (to enable research). For production use, Ai2 provides the OLMo 3 Instruct and Think variants which include SFT + DPO + RLVR safety alignment. Safety evaluated on 12 benchmarks including HarmBench, Toxigen, and WildGuard."
+            },
+            {
+              "name": "Training data bias and offensive content from web crawl",
+              "mitigationStrategy": "Dolma 3 pipeline applies heuristic and classifier-based quality filters during data curation. Deduplication (Duplodocus) removes low-quality duplicate content. Fairness evaluated via BBQ (Bias Benchmark for QA). Curated via explicit data governance with ODC-BY licensing."
+            },
+            {
+              "name": "Benchmark contamination and spurious RL rewards",
+              "mitigationStrategy": "8-gram N-gram decontamination sweep performed against all evaluation benchmarks using OLMES + decon tooling. Dolci RL-Zero dataset additionally decontaminated from pretraining and midtraining data to guarantee clean RLVR benchmarking. Ai2 notes that GSM8K decontamination actually improved performance (removing noisy test-format data from training)."
+            },
+            {
+              "name": "Privacy risks from web-scraped personal information in training data",
+              "mitigationStrategy": "Dolma 3 data pipeline applies PII filtering and heuristic cleaning during Common Crawl processing. Full data pipeline code is publicly available (dolma3, datamap-rs on GitHub) enabling community auditing."
+            },
+            {
+              "name": "Misuse for disinformation, phishing, or social engineering at scale",
+              "mitigationStrategy": "Apache 2.0 license allows commercial use; Ai2's Responsible Use Guidelines apply. No technical enforcement mechanism exists at model level for base model; downstream deployers are responsible for implementing guardrails."
+            },
+            {
+              "name": "RL reward hacking and spurious improvements",
+              "mitigationStrategy": "OLMo 3 is specifically designed to enable research into this problem: full data transparency allows researchers to detect data contamination in RL setups that plague closed-data models (e.g., Qwen-based studies cited in technical report)."
+            }
+          ],
+          "fairnessAssessments": [
+            {
+              "groupAtRisk": "Non-English speakers / low-resource language communities",
+              "benefitsRisks": "Training corpus is predominantly English; model performance significantly lower on non-English languages. Risk of reinforcing English-centric knowledge and cultural biases.",
+              "mitigationStrategy": "Use multilingual variants or fine-tune on target language data. Dolma 3 includes multilingual Common Crawl data but without explicit language balancing."
+            },
+            {
+              "groupAtRisk": "Marginalized demographic groups",
+              "benefitsRisks": "Web-scraped training data may encode societal biases around gender, race, religion, and other attributes. Risk of biased or stereotyped outputs.",
+              "mitigationStrategy": "BBQ benchmark evaluation conducted to assess demographic bias. Safety fine-tuning (Instruct/Think variants) reduces but does not eliminate bias. Community auditing enabled by fully open data."
+            },
+            {
+              "groupAtRisk": "Users in high-stakes domains (medical, legal, financial)",
+              "benefitsRisks": "Model may produce confident but factually incorrect outputs. High risk in medical or legal contexts without expert validation.",
+              "mitigationStrategy": "Ai2 recommends human review for high-stakes use cases. Model card explicitly states facts should be verified. Intended primarily for research and education per Ai2 Responsible Use Guidelines."
+            }
+          ]
+        },
+
+        "properties": [
+
+          { "name": "ai:architecture:type",                    "value": "Dense Decoder-Only Transformer" },
+          { "name": "ai:architecture:layers",                  "value": "32 (7B model)" },
+          { "name": "ai:architecture:hidden-dim",              "value": "4096 (7B model)" },
+          { "name": "ai:architecture:intermediate-dim",        "value": "11008 (7B model)" },
+          { "name": "ai:architecture:attention-heads",         "value": "32 (MHA — 7B uses Multi-Head Attention, NOT GQA)" },
+          { "name": "ai:architecture:kv-heads",                "value": "32 (7B, full MHA; 32B uses GQA with 8 KV heads, 40 query heads)" },
+          { "name": "ai:architecture:attention-type",          "value": "Multi-Head Attention (7B) / Grouped Query Attention (32B)" },
+          { "name": "ai:architecture:sliding-window",          "value": "SWA in 3/4 layers (window=4096 tokens); full attention every 4th layer" },
+          { "name": "ai:architecture:normalization",           "value": "RMSNorm (post-norm) + QK-norm on queries and keys" },
+          { "name": "ai:architecture:activation",              "value": "SiLU (Sigmoid Linear Unit)" },
+          { "name": "ai:architecture:position-embedding",      "value": "RoPE (Rotary Position Embedding), theta_0 = 5e5; extended to 65K via YaRN" },
+          { "name": "ai:architecture:context-pretraining",     "value": "8192 tokens" },
+          { "name": "ai:architecture:context-postextension",   "value": "65536 tokens (64K) via YaRN RoPE scaling" },
+          { "name": "ai:architecture:vocabulary-size",         "value": "100278 tokens (tiktoken-compatible BPE)" },
+
+          { "name": "ai:training:framework",                   "value": "PyTorch + OLMo-core (Ai2's custom training framework)" },
+          { "name": "ai:training:posttrain-framework",         "value": "Open Instruct (Ai2's post-training framework)" },
+          { "name": "ai:training:optimizer",                   "value": "AdamW" },
+          { "name": "ai:training:precision",                   "value": "BF16 throughout" },
+          { "name": "ai:training:stage1-tokens",               "value": "5.9 trillion tokens (Dolma 3 Mix)" },
+          { "name": "ai:training:stage2-tokens",               "value": "100 billion tokens (Dolma 3 Dolmino Mix midtraining)" },
+          { "name": "ai:training:stage3-tokens",               "value": "50 billion tokens (7B) / 100 billion tokens (32B) — long-context extension" },
+          { "name": "ai:training:throughput-7b",               "value": "7,700 tokens/sec/GPU at seq_len=8192 on A100 (~43% MFU)" },
+          { "name": "ai:training:throughput-32b",              "value": "1,960 tokens/sec/GPU at seq_len=8192 on A100 (~41% MFU)" },
+          { "name": "ai:training:hardware",                    "value": "NVIDIA A100 GPUs (Ai2 cluster); exact GPU count not disclosed for 7B" },
+          { "name": "ai:training:checkpoints-released",        "value": "All intermediate checkpoints released publicly on Hugging Face and W&B" },
+          { "name": "ai:training:logs-released",               "value": "Full training logs on Weights & Biases — wandb.ai/ai2-llm/Olmo-3-1025-7B" },
+
+          { "name": "ai:data:pool-size",                       "value": "9.3 trillion tokens (Dolma 3 full pool)" },
+          { "name": "ai:data:training-mix-size",               "value": "6 trillion tokens (Dolma 3 Mix used for stage 1)" },
+          { "name": "ai:data:midtraining-pool",                "value": "2 trillion tokens (Dolmino Mix pool)" },
+          { "name": "ai:data:longctx-pool",                    "value": "639 billion tokens (documents >8K tokens)" },
+          { "name": "ai:data:pdf-count",                       "value": "238 million unique academic PDFs (olmOCR processed)" },
+          { "name": "ai:data:dedup-tool",                      "value": "Duplodocus (Rust-based; 38.7B → 12.8B documents after exact+fuzzy dedupe)" },
+          { "name": "ai:data:decontamination",                 "value": "8-gram N-gram matching against all eval benchmarks (OLMES + decon tooling)" },
+          { "name": "ai:data:license",                         "value": "ODC-BY (Open Data Commons Attribution License)" },
+          { "name": "ai:data:huggingface-url",                 "value": "https://huggingface.co/datasets/allenai/dolma" },
+          { "name": "ai:data:knowledge-cutoff",                "value": "December 2024 (olmOCR PDF crawl)" },
+          { "name": "ai:data:transparency-level",              "value": "full" },
+          { "name": "ai:data:downloadable",                    "value": "true" },
+          { "name": "ai:data:mixing-web",                      "value": "28% web pages (Common Crawl / DCLM)" },
+          { "name": "ai:data:mixing-code",                     "value": "20% code (StarCoder, The Stack)" },
+          { "name": "ai:data:mixing-math",                     "value": "19% math (OpenWebMath, Algebraic Stack, Proof Pile 2)" },
+          { "name": "ai:data:mixing-qa",                       "value": "14% Q&A (Stack Exchange, natural Q&A)" },
+          { "name": "ai:data:mixing-thinking",                 "value": "8% synthetic thinking traces" },
+          { "name": "ai:data:mixing-instruction",              "value": "6% instruction data" },
+          { "name": "ai:data:mixing-pdfs",                     "value": "5% academic PDFs (olmOCR)" },
+
+          { "name": "ai:openness:weights",                     "value": "true — Apache 2.0" },
+          { "name": "ai:openness:training-data",               "value": "true — Dolma 3, ODC-BY" },
+          { "name": "ai:openness:training-code",               "value": "true — OLMo-core + Open Instruct on GitHub" },
+          { "name": "ai:openness:intermediate-checkpoints",    "value": "true — all stages on Hugging Face + W&B" },
+          { "name": "ai:openness:training-logs",               "value": "true — Weights & Biases reports" },
+          { "name": "ai:openness:eval-code",                   "value": "true — OLMES + decon on GitHub" },
+          { "name": "ai:openness:data-recipes",                "value": "true — dolma3 + datamap-rs on GitHub" },
+          { "name": "ai:openness:model-flow",                  "value": "full — all stages: pretrain, midtrain, long-ctx extension, SFT, DPO, RLVR" },
+
+          { "name": "ai:release-type",                         "value": "fully-open (weights + data + code + checkpoints + logs)" },
+          { "name": "ai:model-family",                         "value": "OLMo 3" },
+          { "name": "ai:release-date",                         "value": "October 2025 (7B Base); November 2025 (32B Base); December 2025 (Think/Instruct)" },
+          { "name": "ai:paper-arxiv",                          "value": "https://arxiv.org/abs/2512.13961" },
+          { "name": "ai:demo",                                 "value": "https://playground.allenai.org/" },
+          { "name": "ai:contact",                              "value": "olmo@allenai.org" },
+
+          { "name": "ai:serving:min-vram-7b-bf16",             "value": "~14GB (single A100 40GB recommended)" },
+          { "name": "ai:serving:min-vram-7b-int8",             "value": "~8GB (requires bitsandbytes)" },
+          { "name": "ai:serving:transformers-version",         "value": ">=4.57.0 required for OLMo 3" },
+
+          { "name": "ai:safety:red-teamed",                    "value": "true (Instruct/Think variants)" },
+          { "name": "ai:safety:alignment-method",              "value": "SFT + DPO (Delta Learning) + RLVR (OlmoRL) — applied to Instruct and Think variants; Base is unaligned" },
+          { "name": "ai:safety:eval-benchmarks",               "value": "HarmBench, DAN, WildGuard, WildJailbreak, XSTest, TrustLLM, Toxigen, StrongReject, WMDP, BBQ" },
+          { "name": "ai:safety:base-model-warning",            "value": "Base model has NO safety alignment — easily prompted to produce harmful/sensitive content. Use Think or Instruct variants for production." }
+        ]
+      }
+    },
+
+    {
+      "type": "data",
+      "bom-ref": "dolma3-dataset",
+      "name": "Dolma 3",
+      "version": "3.0",
+      "supplier": { "name": "Allen Institute for AI (Ai2)" },
+      "description": "OLMo 3's fully open pretraining corpus. 9.3 trillion token pool; 6T training mix. Sources: Common Crawl (web), StarCoder/The Stack (code), OpenWebMath/Algebraic Stack/Proof Pile 2 (math), Stack Exchange (Q&A), olmOCR-processed academic PDFs (238M unique PDFs), synthetic thinking traces, instruction data. Licensed ODC-BY. Full data recipes and processing code open-sourced at allenai/dolma on GitHub.",
+      "licenses": [{ "expression": "ODC-BY" }],
+      "externalReferences": [
+        { "type": "distribution",  "url": "https://huggingface.co/datasets/allenai/dolma" },
+        { "type": "source",        "url": "https://github.com/allenai/dolma" },
+        { "type": "documentation", "url": "https://arxiv.org/abs/2512.13961" }
+      ]
+    },
+
+    {
+      "type": "library",
+      "bom-ref": "olmo-core-lib",
+      "name": "OLMo-core",
+      "supplier": { "name": "Allen Institute for AI (Ai2)" },
+      "purl": "pkg:github/allenai/OLMo-core",
+      "licenses": [{ "expression": "Apache-2.0" }],
+      "description": "Ai2's custom pretraining framework used to train OLMo 3. Includes distributed training, checkpoint management, and evaluation infrastructure."
+    },
+
+    {
+      "type": "library",
+      "bom-ref": "open-instruct-lib",
+      "name": "Open Instruct",
+      "supplier": { "name": "Allen Institute for AI (Ai2)" },
+      "purl": "pkg:github/allenai/open-instruct",
+      "licenses": [{ "expression": "Apache-2.0" }],
+      "description": "Ai2's post-training framework used for OLMo 3 SFT, DPO (Delta Learning), and RLVR (OlmoRL) stages."
+    },
+
+    {
+      "type": "library",
+      "bom-ref": "olmes-eval-lib",
+      "name": "OLMES",
+      "supplier": { "name": "Allen Institute for AI (Ai2)" },
+      "purl": "pkg:github/allenai/olmes",
+      "licenses": [{ "expression": "Apache-2.0" }],
+      "description": "OLMo Evaluation Suite — Ai2's open evaluation framework used for all OLMo 3 benchmarking. Paired with 'decon' (eval decontamination tool)."
+    },
+
+    {
+      "type": "library",
+      "bom-ref": "duplodocus-tool",
+      "name": "Duplodocus",
+      "supplier": { "name": "Allen Institute for AI (Ai2)" },
+      "purl": "pkg:github/allenai/duplodocus",
+      "licenses": [{ "expression": "Apache-2.0" }],
+      "description": "Rust-based trillion-token-scale data deduplication tool built by Ai2 for Dolma 3. Performs exact deduplication (38.7B → 12.8B documents) and fuzzy deduplication via MinHash/Jaccard similarity."
+    },
+
+    {
+      "type": "library",
+      "bom-ref": "olmocr-tool",
+      "name": "olmOCR",
+      "supplier": { "name": "Allen Institute for AI (Ai2)" },
+      "purl": "pkg:github/allenai/olmocr",
+      "licenses": [{ "expression": "Apache-2.0" }],
+      "description": "Ai2's custom PDF-to-text OCR pipeline. Used to process 238M unique academic PDFs into linearized plain text for Dolma 3. Knowledge cutoff: December 2024."
+    },
+
+    {
+      "type": "library",
+      "bom-ref": "pytorch-lib",
+      "name": "PyTorch",
+      "version": "2.x",
+      "supplier": { "name": "Meta AI / PyTorch Foundation" },
+      "purl": "pkg:pypi/torch",
+      "licenses": [{ "expression": "BSD-3-Clause" }],
+      "description": "Deep learning framework used as the base for OLMo-core training infrastructure."
+    },
+
+    {
+      "type": "library",
+      "bom-ref": "transformers-lib",
+      "name": "transformers",
+      "version": ">=4.57.0",
+      "supplier": { "name": "Hugging Face" },
+      "purl": "pkg:pypi/transformers@4.57.0",
+      "licenses": [{ "expression": "Apache-2.0" }],
+      "description": "Required for loading and running OLMo 3 models. Minimum version 4.57.0 required for OLMo3 architecture support."
+    }
+  ],
+
+  "services": [
+    {
+      "bom-ref": "olmo3-playground-api",
+      "provider": { "name": "Allen Institute for AI (Ai2)" },
+      "name": "Ai2 Playground (OLMo 3 Demo)",
+      "description": "Public interactive demo for OLMo 3 Think and Instruct variants, hosted by Ai2.",
+      "endpoints": [
+        { "uri": "https://playground.allenai.org/" }
+      ],
+      "authenticated": false,
+      "trustZone": "internet",
+      "data": [
+        { "flow": "inbound",  "classification": "public", "name": "User Prompts" },
+        { "flow": "outbound", "classification": "public", "name": "Model Completions" }
+      ]
+    },
+    {
+      "bom-ref": "huggingface-inference-api",
+      "provider": { "name": "Hugging Face" },
+      "name": "Hugging Face Inference API (OLMo 3)",
+      "description": "Hugging Face hosted inference endpoint for OLMo 3 models.",
+      "endpoints": [
+        { "uri": "https://api-inference.huggingface.co/models/allenai/Olmo-3-1025-7B" }
+      ],
+      "authenticated": true,
+      "trustZone": "internet",
+      "data": [
+        { "flow": "inbound",  "classification": "confidential", "name": "User Prompts" },
+        { "flow": "outbound", "classification": "confidential", "name": "Model Completions" }
+      ]
+    }
+  ],
+
+  "dependencies": [
+    {
+      "ref": "olmo3-7b-base",
+      "dependsOn": [
+        "dolma3-dataset",
+        "olmo-core-lib",
+        "open-instruct-lib",
+        "olmes-eval-lib",
+        "duplodocus-tool",
+        "olmocr-tool",
+        "pytorch-lib",
+        "transformers-lib"
+      ]
+    },
+    {
+      "ref": "dolma3-dataset",
+      "dependsOn": [
+        "duplodocus-tool",
+        "olmocr-tool"
+      ]
+    }
+  ],
+
+  "vulnerabilities": [
+    {
+      "bom-ref": "vuln-prompt-injection",
+      "id": "ATLAS-AML.T0051",
+      "source": {
+        "name": "MITRE ATLAS",
+        "url": "https://atlas.mitre.org/techniques/AML.T0051"
+      },
+      "ratings": [
+        {
+          "source": { "name": "Internal Risk Assessment" },
+          "severity": "high",
+          "method": "OWASP"
+        }
+      ],
+      "description": "Prompt injection — adversarial user inputs may override system instructions and elicit unintended model behavior, including bypassing safety guardrails in Instruct/Think variants.",
+      "recommendation": "Implement strict system prompt separation, input sanitization, and output validation layers. Use Ai2's recommended OLMo 3 Instruct/Think chat template format for prompt construction.",
+      "affects": [{ "ref": "olmo3-7b-base" }],
+      "analysis": {
+        "state": "in-triage",
+        "justification": "Inherent to all autoregressive LLMs. Mitigated in part by SFT + RLVR safety training in post-trained variants. No known OLMo-3-specific exploit as of BOM generation date.",
+        "responses": ["workaround_available"],
+        "detail": "Use OLMo 3 Instruct or Think variants (not Base) for user-facing applications. Apply structured chat templates and output content filters as recommended by Ai2."
+      }
+    },
+    {
+      "bom-ref": "vuln-hallucination",
+      "id": "ATLAS-AML.T0048",
+      "source": {
+        "name": "MITRE ATLAS",
+        "url": "https://atlas.mitre.org/techniques/AML.T0048"
+      },
+      "ratings": [
+        {
+          "source": { "name": "Internal Risk Assessment" },
+          "severity": "medium",
+          "method": "OWASP"
+        }
+      ],
+      "description": "Confident generation of factually incorrect content (hallucination). Explicitly flagged in OLMo 3 model card: 'many statements from OLMo or any LLM are often inaccurate, so facts should be verified.'",
+      "recommendation": "Implement retrieval-augmented generation (RAG) for factual queries. Add human review step for high-stakes outputs. Use GPQA and PopQA benchmarks to set expectations on knowledge reliability.",
+      "affects": [{ "ref": "olmo3-7b-base" }],
+      "analysis": {
+        "state": "not-affected",
+        "justification": "Inherent limitation of all current LLMs, not a security vulnerability per se. Documented and acknowledged by Ai2 in model card.",
+        "responses": ["will_not_fix"],
+        "detail": "Mitigate at application layer via RAG, grounding, and human-in-the-loop review rather than at model level."
+      }
+    },
+    {
+      "bom-ref": "vuln-training-data-bias",
+      "id": "ATLAS-AML.T0023",
+      "source": {
+        "name": "MITRE ATLAS",
+        "url": "https://atlas.mitre.org/techniques/AML.T0023"
+      },
+      "ratings": [
+        {
+          "source": { "name": "Internal Risk Assessment" },
+          "severity": "medium",
+          "method": "OWASP"
+        }
+      ],
+      "description": "Societal biases encoded in web-scraped training data may manifest as biased, stereotyped, or discriminatory model outputs, particularly for marginalized demographic groups.",
+      "recommendation": "Evaluate outputs with BBQ and Toxigen benchmarks. Apply bias mitigation fine-tuning for specific deployment contexts. Prefer Instruct/Think variants (RLHF-aligned). Enable community auditing via fully open Dolma 3 dataset.",
+      "affects": [{ "ref": "olmo3-7b-base" }],
+      "analysis": {
+        "state": "in-triage",
+        "justification": "Documented risk. Ai2 has conducted BBQ evaluations and applied RLVR safety training. Full data transparency allows community to independently audit bias sources in Dolma 3.",
+        "responses": ["workaround_available"],
+        "detail": "Use Instruct/Think variants with safety alignment. Monitor outputs for demographic bias in production. Leverage open Dolma 3 for independent bias audits."
+      }
+    }
+  ]
+}

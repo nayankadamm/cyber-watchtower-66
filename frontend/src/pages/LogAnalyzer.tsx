@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useState } from "react";
 import { FileSearch, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
+import { API_BASE_URL } from "@/lib/api";
 
 const LogAnalyzer = () => {
   const [serverType, setServerType] = useState<"ollama" | "lmstudio">("ollama");
@@ -37,7 +38,7 @@ const LogAnalyzer = () => {
     formData.append("model", selectedModel);
 
     try {
-      const response = await fetch("http://localhost:8000/api/v1/ai/analyze-logs", {
+      const response = await fetch(`${API_BASE_URL}/api/v1/ai/analyze-logs`, {
         method: "POST",
         body: formData,
       });

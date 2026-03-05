@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { API_BASE_URL } from "@/lib/api";
 import mermaid from "mermaid";
 import {
   parseMermaidToReactFlow,
@@ -229,7 +230,7 @@ const MermaidDiagram = ({ chart, fixConfig }: MermaidDiagramProps) => {
     setError(null);
 
     try {
-      const res = await fetch("http://localhost:8000/api/v1/ai/fix-diagram", {
+      const res = await fetch(`${API_BASE_URL}/api/v1/ai/fix-diagram`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -263,7 +264,7 @@ const MermaidDiagram = ({ chart, fixConfig }: MermaidDiagramProps) => {
     setError(null);
 
     try {
-      const res = await fetch("http://localhost:8000/api/v1/ai/fix-diagram", {
+      const res = await fetch(`${API_BASE_URL}/api/v1/ai/fix-diagram`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

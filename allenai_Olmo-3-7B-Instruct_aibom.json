@@ -1,0 +1,221 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "authors": [
+        {
+          "name": "allenai"
+        }
+      ],
+      "bom-ref": "pkg:huggingface/allenai/Olmo-3-7B-Instruct@1.0",
+      "copyright": "NOASSERTION",
+      "description": "No description available",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://huggingface.co/allenai/Olmo-3-7B-Instruct"
+        }
+      ],
+      "group": "allenai",
+      "licenses": [
+        {
+          "license": {
+            "id": "apache-2.0",
+            "url": "https://www.apache.org/licenses/LICENSE-2.0"
+          }
+        }
+      ],
+      "manufacturer": {
+        "name": "allenai",
+        "url": [
+          "https://huggingface.co/allenai"
+        ]
+      },
+      "modelCard": {
+        "modelParameters": {
+          "architectureFamily": "transformer",
+          "inputs": [
+            {
+              "format": "text"
+            }
+          ],
+          "modelArchitecture": "Olmo-3-7B-InstructForCausalLM",
+          "outputs": [
+            {
+              "format": "generated-text"
+            }
+          ],
+          "task": "text-generation"
+        },
+        "properties": [
+          {
+            "name": "bomFormat",
+            "value": "CycloneDX"
+          },
+          {
+            "name": "specVersion",
+            "value": "1.6"
+          },
+          {
+            "name": "serialNumber",
+            "value": "urn:uuid:allenai-Olmo-3-7B-Instruct"
+          },
+          {
+            "name": "version",
+            "value": "1.0.0"
+          },
+          {
+            "name": "primaryPurpose",
+            "value": "text-generation"
+          },
+          {
+            "name": "suppliedBy",
+            "value": "allenai"
+          },
+          {
+            "name": "licenses",
+            "value": "apache-2.0"
+          },
+          {
+            "name": "limitation",
+            "value": "Like any base language model or fine-tuned model without safety filtering, these models can easily be prompted by users to generate harmful and sensitive content"
+          },
+          {
+            "name": "safetyRiskAssessment",
+            "value": "| 89, when applying this technology, filtering, these models can easily be prompted by users to generate harmful and sensitive content"
+          },
+          {
+            "name": "typeOfModel",
+            "value": "olmo3"
+          },
+          {
+            "name": "downloadLocation",
+            "value": "https://huggingface.co/allenai/Olmo-3-7B-Instruct/tree/main"
+          },
+          {
+            "name": "external_references",
+            "value": "[{\"type\": \"website\", \"url\": \"https://huggingface.co/allenai/Olmo-3-7B-Instruct\", \"comment\": \"Model repository\"}, {\"type\": \"distribution\", \"url\": \"https://huggingface.co/allenai/Olmo-3-7B-Instruct/tree/main\", \"comment\": \"Model files\"}]"
+          }
+        ],
+        "quantitativeAnalysis": {
+          "graphics": {}
+        }
+      },
+      "name": "Olmo-3-7B-Instruct",
+      "publisher": "allenai",
+      "purl": "pkg:huggingface/allenai/Olmo-3-7B-Instruct@1.0",
+      "supplier": {
+        "name": "allenai",
+        "url": [
+          "https://huggingface.co/allenai"
+        ]
+      },
+      "type": "machine-learning-model",
+      "version": "1.0"
+    }
+  ],
+  "dependencies": [
+    {
+      "dependsOn": [
+        "pkg:huggingface/allenai/Olmo-3-7B-Instruct@1.0"
+      ],
+      "ref": "pkg:generic/allenai%2FOlmo-3-7B-Instruct@1.0"
+    }
+  ],
+  "externalReferences": [
+    {
+      "type": "distribution",
+      "url": "https://huggingface.co/allenai/Olmo-3-7B-Instruct"
+    }
+  ],
+  "metadata": {
+    "component": {
+      "bom-ref": "pkg:generic/allenai%2FOlmo-3-7B-Instruct@1.0",
+      "copyright": "NOASSERTION",
+      "description": "No description available",
+      "name": "Olmo-3-7B-Instruct",
+      "purl": "pkg:generic/allenai%2FOlmo-3-7B-Instruct@1.0",
+      "type": "application",
+      "version": "1.0"
+    },
+    "properties": [
+      {
+        "name": "primaryPurpose",
+        "value": "text-generation"
+      },
+      {
+        "name": "suppliedBy",
+        "value": "allenai"
+      },
+      {
+        "name": "typeOfModel",
+        "value": "olmo3"
+      },
+      {
+        "name": "bomFormat",
+        "value": "CycloneDX"
+      },
+      {
+        "name": "specVersion",
+        "value": "1.6"
+      },
+      {
+        "name": "serialNumber",
+        "value": "urn:uuid:allenai-Olmo-3-7B-Instruct"
+      },
+      {
+        "name": "version",
+        "value": "1.0.0"
+      },
+      {
+        "name": "primaryPurpose",
+        "value": "text-generation"
+      },
+      {
+        "name": "suppliedBy",
+        "value": "allenai"
+      },
+      {
+        "name": "licenses",
+        "value": "apache-2.0"
+      },
+      {
+        "name": "limitation",
+        "value": "Like any base language model or fine-tuned model without safety filtering, these models can easily be prompted by users to generate harmful and sensitive content"
+      },
+      {
+        "name": "safetyRiskAssessment",
+        "value": "| 89, when applying this technology, filtering, these models can easily be prompted by users to generate harmful and sensitive content"
+      },
+      {
+        "name": "typeOfModel",
+        "value": "olmo3"
+      },
+      {
+        "name": "downloadLocation",
+        "value": "https://huggingface.co/allenai/Olmo-3-7B-Instruct/tree/main"
+      },
+      {
+        "name": "external_references",
+        "value": "[{\"type\": \"website\", \"url\": \"https://huggingface.co/allenai/Olmo-3-7B-Instruct\", \"comment\": \"Model repository\"}, {\"type\": \"distribution\", \"url\": \"https://huggingface.co/allenai/Olmo-3-7B-Instruct/tree/main\", \"comment\": \"Model files\"}]"
+      }
+    ],
+    "timestamp": "2026-02-24T14:49:05.851053Z",
+    "tools": {
+      "components": [
+        {
+          "bom-ref": "pkg:generic/owasp-genai/owasp-aibom-generator@1.0.0",
+          "manufacturer": {
+            "name": "OWASP GenAI Security Project"
+          },
+          "name": "OWASP AIBOM Generator",
+          "type": "application",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  },
+  "serialNumber": "urn:uuid:dbaf4d83-1170-4830-9ef8-cd3ea486d136",
+  "specVersion": "1.6",
+  "version": 1
+}

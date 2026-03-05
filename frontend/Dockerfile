@@ -14,6 +14,11 @@ RUN npm ci
 # Copy source code
 COPY . .
 
+# Empty string = use nginx reverse proxy (/api/ → backend:8000)
+# Override at build time: docker build --build-arg VITE_API_URL=http://myhost:8000
+ARG VITE_API_URL=""
+ENV VITE_API_URL=$VITE_API_URL
+
 # Build the application
 RUN npm run build
 

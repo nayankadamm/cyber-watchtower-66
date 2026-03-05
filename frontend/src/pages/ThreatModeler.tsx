@@ -1,4 +1,5 @@
 import Header from "@/components/Header";
+import { API_BASE_URL } from "@/lib/api";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -235,7 +236,7 @@ const ThreatModeler = () => {
         setSelectedModel(list[0].id);
         toast.success(`${serverType} models loaded`);
       } else {
-        const response = await fetch(`http://localhost:8000/api/v1/ai/models/${serverType}`);
+        const response = await fetch(`${API_BASE_URL}/api/v1/ai/models/${serverType}`);
         if (response.ok) {
           const data = await response.json();
           setModels(data.models || []);
@@ -263,7 +264,7 @@ const ThreatModeler = () => {
       formData.append("file", file);
       
       try {
-        const response = await fetch("http://localhost:8000/api/v1/ai/validate-architecture", {
+        const response = await fetch(`${API_BASE_URL}/api/v1/ai/validate-architecture`, {
           method: "POST",
           body: formData,
         });
@@ -309,7 +310,7 @@ const ThreatModeler = () => {
     formData.append("server_url", serverUrl);
 
     try {
-      const response = await fetch("http://localhost:8000/api/v1/ai/threat-model/stream", {
+      const response = await fetch(`${API_BASE_URL}/api/v1/ai/threat-model/stream`, {
         method: "POST",
         body: formData,
       });
