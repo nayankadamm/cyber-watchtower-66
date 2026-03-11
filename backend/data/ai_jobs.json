@@ -1,0 +1,748 @@
+{
+  "tm_5bbf6c69": {
+    "id": "tm_5bbf6c69",
+    "type": "threat_model",
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "success": true,
+      "threat_model": "# Comprehensive Threat Analysis Report\n\n**Model:** olmo-3-7b-instruct\n**Service:** lmstudio\n**Generated:** 2026-03-10T19:30:33.329147\n\n---\n\nCertainly! Below is a **comprehensive threat model** for your described *Simple Blog Application Architecture* using STRIDE methodology.\n\n---\n\n## \ud83c\udfd7\ufe0f ARCHITECTURE OVERVIEW\n\nThe system under analysis is a basic blog application deployed as a React Single-Page Application (SPA) served over HTTPS via NGINX on port 443. The frontend SPA interacts with an Express.js backend API, which handles authentication (using JWT), user/post/comment management and database operations against PostgreSQL. Redis serves as session/cache storage for the app's components.\n\nKey architectural elements:\n- **Public-facing**: Web App (React) over HTTPS\n- **Internal services**: Node/Express API server; Auth service using JWT & bcrypt hashing; Database (PostgreSQL); Cache layer (Redis)\n- All data flows either directly to/from database or are cached after validation.\n- Authentication is performed in the backend, not at the web proxy/firewall.\n\n---\n\n## \ud83d\udee1\ufe0f STRIDE THREAT ANALYSIS\n\n### 1. SPOOFING THREATS\n**Scenario:** Attackers impersonate legitimate users or system components (e.g., hijack session via cookie theft).\n\n#### Threat Scenarios:\n- An attacker intercepts a user\u2019s JWT from the browser network traffic (via MITM) and reuses it for unauthorized requests.\n- If sessions are not tied strictly to per-user tokens in Redis, an attacker with access to Redis or memory could potentially enumerate active sessions.\n\n**Attack Vectors:**\n  - Network eavesdropping/Man-in-the-Middle on HTTPS/TLS traffic (sniffing JWTs).\n  - Exploiting misconfiguration of cookie flags (`SameSite`, `HttpOnly`) in the SPA.\n  \n**Affected Components:** Web App, API Server, Auth Service.\n\n**Risk Level: Medium-High**\n\n---\n\n### 2. TAMPERING THREATS\n**Scenario:** Unauthorized modification of data or behavior (e.g., tampering with posts, comments, user accounts).\n\n#### Threat Scenarios:\n- SQL Injection via unparameterized queries in the Express API.\n- Manipulation of POST requests to create fake blog posts/comments as an authorized user.\n\n**Attack Vectors:**\n  - Untrusted input on any HTTP endpoint (POST/PUT/PATCH) is directly inserted into PostgreSQL without proper parameterization or validation.\n  \n**Affected Components:** API Server endpoints for creating, updating users/posts/comments.\n\n**Risk Level: High**\n\n---\n\n### 3. REPUDIATION THREATS\n**Scenario:** Legitimate actions are denied due to user error or malicious intent (e.g., a user claims they didn\u2019t create the post).\n\n#### Threat Scenarios:\n- While rare in this context, if audit logs can be tampered with by an attacker with DB access, users could repudiate their own actions.\n  \n**Attack Vectors:**\n  - Direct database modification by compromised admin or overeager privileged user.\n\n**Affected Components:** Database (PostgreSQL), potentially the API and Auth Service if they log activities without integrity controls.\n\n**Risk Level: Low-Medium**\n\n---\n\n### 4. INFORMATION DISCLOSURE THREATS\n**Scenario:** Sensitive data is accessed unauthorized due to exposure of database or cache contents.\n\n#### Threat Scenarios:\n- Exposed Redis keys (e.g., user sessions, cached posts) via misconfiguration.\n- Leaked PostgreSQL credentials allowing access to sensitive tables like `users`, `posts`.\n  \n**Attack Vectors:**\n  - Poorly configured network security for DB/Redis services (no firewalling).\n  - Insider or external compromise of database server.\n\n**Affected Components:** Database (PostgreSQL), Redis cache, API Server if logs are stored insecurely.\n\n**Risk Level: High**\n\n---\n\n### 5. DENIAL OF SERVICE THREATS\n**Scenario:** System resources are intentionally or accidentally made unavailable to users.\n\n#### Threat Scenarios:\n- Brute-force attacks on the login endpoint using automated bots.\n- Overloading the Express API with excessive requests (DoS via comment spamming).\n\n**Attack Vectors:**\n  - Unrate-limited attack against public-facing endpoints, especially `/login` and `/posts`.\n  \n**Affected Components:** Web App frontend (React), API Server.\n\n**Risk Level: Medium**\n\n---\n\n### 6. ELEVATION OF PRIVILEGE THREATS\n**Scenario:** An attacker gains higher privileges than intended within the application layers or database.\n\n#### Threat Scenarios:\n- Privilege escalation in Express/Node.js app if user roles are not strictly enforced (e.g., admin can be created via weak registration).\n- PostgreSQL privilege mismanagement\u2014non-admin users gaining access to sensitive schemas/databases.\n  \n**Attack Vectors:**\n  - Exploiting role-based access control flaws or default credentials on DB/server.\n  \n**Affected Components:** Database, API Server processes.\n\n**Risk Level: Medium (depends heavily on RBAC implementation)**\n\n---\n\n## \ud83c\udfaf TOP PRIORITY THREATS *(Ranked by Risk)*\n1. **Tampering via SQL Injection**: High impact if data integrity is compromised; easy to exploit with unpatched libraries.\n2. **Information Disclosure through misconfigured DB/Redis**: Direct exposure of sensitive user or session information leads immediately to data breaches and compliance violations.\n3. **JWT Token Spoofing (via Man-in-the-Middle)**: Allows unauthorized actions as a legitimate user, especially if cookie flags are not correctly set on the SPA.\n4. **Overloading API via DoS attacks**: Can degrade service availability but less immediate impact than integrity or disclosure breaches.\n5. **Repudiation due to Log Manipulation (if logs aren\u2019t tamper-proof)**: Secondary risk post-exploitation, lower priority unless combined with others.\n\n---\n\n## \ud83d\udee0\ufe0f MITIGATION STRATEGIES FOR HIGH-PRIORITY THREATS\n\n### 1. SQL Injection on API Endpoints\n- **Mandatory Use of Parameterized Queries:** Enforce prepared statements across all user input\u2013driven database operations in Express.js/Node.\n    - Example: `pg.query()` with parameter binding for ALL CRUD endpoints (users, posts, comments).\n- **Input Validation as Layer Below Parametrization**: Still apply strict allow-list validation on incoming data before it reaches DB calls.\n\n### 2. JWT Token Spoofing / Cookie Theft\n- **HTTPOnly Flag and Secure/Samesite Cookies:** In the web app's cookie settings for JWT (or session cookies), set `HttpOnly: true` and use either `SameSite=None` with strict browser restrictions *and* Cross-Origin Resource Sharing (CORS) policies to block same-origin only if necessary.\n    - **Implementation**: Configure Express CORS middleware (`app.use(cors({ ..., secure: true, // for HTTPS only }, ...)))`) AND set cookies via `res.cookie()` in the SPA with appropriate flags:\n      ```js\n      res.setCookie('jwt', token, { httpOnly: true, sameSite: 'none' or 'strict', Secure: true });\n      ```\n- **Short Token Expiry & Just-in-Time Issue Removal:** Ensure tokens are expired after 1 hour (already implemented) and invalidate them promptly when sessions end.\n\n### 3. Database/Redis Exposure\n- **Network Segmentation/Firewalling:** Place DB and Redis behind a firewall or at least restrict access to internal IPs only.\n    - Use PostgreSQL\u2019s `listen_addresses` limited to localhost; configure Redis to require authentication if possible (e.g., using auth password).\n    - Enable SSL for database connections.\n- **No Sensitive Data in Cache by Default**: Do not cache sensitive user data. Only session IDs or non-sensitive metadata should be cached.\n\n### 4. API Rate Limiting\n- Enforce strict rate limiting on login and high-value endpoints (e.g., `/create-post`, `/comments/post`).\n    - Use packages like `express-rate-limit`. Set limits e.g.: \u201c100 requests per minute from a single IP.\u201d\n    - Implement CAPTCHA or challenge mechanisms for excessive attempts.\n\n---\n\n## \ud83d\udccb SECURITY REQUIREMENTS TO IMPLEMENT *SPECIFICALLY FOR THIS ARCHITECTURE*\n\n### 1. **Input Validation & Output Encoding**\n   - All user input to the backend must be strictly validated (whitelist where possible, reject unknown patterns).\n   - Outputs from database are HTML-escaped or JSON-encoded as appropriate for frontend consumption.\n\n### 2. **JWT Token Security Hardening**\n   - Use HTTPOnly cookies and set `SameSite=strict` in browser cookie settings.\n   - Short token lifetimes (<1 hour), auto-renewal disabled unless intended, and immediate invalidation after logout/logout events (if implemented).\n   \n    ```js\n    // In Express middleware handling JWT verification:\n    res.setCookie('auth_token', jwtToken, { httpOnly: true, sameSite: 'strict' });\n    ```\n\n### 3. **Database Access Controls**\n   - Only backend services with minimal privileges to necessary tables (segregation of duties).\n   - Database users should have the principle of least privilege\u2014e.g., one user for public posts, another for admin/users.\n   \n    ```sql\n    -- Example: User table access restricted by a dedicated DB role\n    GRANT SELECT ON TABLE users TO blog_read;\n    ```\n\n### 4. **Redis Configuration**\n   - Use authentication (if possible) and restrict keys to only necessary data (e.g., session IDs, not full user profiles).\n   - Enable password protection for Redis instances.\n\n### 5. **Logging & Auditing with Integrity**\n   - All critical actions (login, post creation, comment submission etc.) must be logged in an immutable format.\n   - Logs should be stored off-system or at least protected from tampering\u2014consider writing to a secure storage service rather than local disk if possible.\n\n### 6. **HTTPS Hardening & Certificate Management**\n    - Enforce HSTS (HTTP Strict Transport Security) on the NGINX reverse proxy:\n      ```\n      add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;\n      ```\n\n### 7. **Frontend CORS and CSRF Protection**\n   - Configure Express CORS to only allow requests from your SPA\u2019s origin, with proper Content Security Policy headers.\n   - Implement anti-CSRF tokens on all state-changing API endpoints (e.g., using packages like `express-csrf` or custom validation).\n\n---\n\n## \u2696\ufe0f COMPLIANCE & REGULATORY CONSIDERATIONS\n\n### Data Protection and Privacy\n- **PII Handling**: Do not store unnecessary personal data in posts/comments. If user info is stored, it must be encrypted at rest (especially for users\u2019 passwords).\n    - Enforce encryption of sensitive fields using PostgreSQL\u2019s `pg_encrypt_text` or external key management solution.\n    \n### Audit & Logging Requirements\n  - Mandatory logging of all authentication attempts and any privileged actions (e.g., admin/post creation/modification).\n- **Log Integrity**: Ensure logs cannot be altered post generation\u2014consider storing them in a write-once storage, e.g., cloud object storage with immutability features.\n\n### Access Control & Authentication\n  - Enforce multi-factor authentication for administrative access if possible.\n  - All users must authenticate via JWT; backend should not store raw credentials except as hashed and salted passwords (already done).\n  \n### Encryption Requirements\n- **In-transit**: Use TLS/SSL (HTTPS) enforced everywhere. NGINX proxy must require valid certs.\n- **At rest**:\n    - Passwords: bcrypt hashing + salting in Auth Service before DB storage.\n    - Sensitive data in PostgreSQL and Redis should be encrypted where feasible.\n\n### Incident Response & Breach Notification\n  - Maintain an incident response plan for detecting breaches (e.g., unexpected database access alerts, JWT token misuse).\n  - Automatically notify relevant authorities or users if a breach of PII is detected per legal requirements.\n  \n---\n\n## \ud83e\udde0 SUMMARY TABLE OF KEY MITIGATION AND CONTROL MEASURES\n\n| Threat Category | Attack Vector | Affected Component(s) | Control/Mitigation |\n|-----------------|--------------|-----------------------|--------------------|\n| Tampering (SQLI)| Unpar. Queries in API endpoints \u2192 DB | Express.js/API + PostgreSQL | Use prepared statements, input whitelist validation |\n| Information Disclosure | Leaked DB or Redis keys; exposed tables | DB & Redis, API logs | Firewalling/segmentation, SSL/TLS on all comms, store secrets securely|\n| Spoofing (JWT)   | Man-in-the-Middle stealing cookies/JWT tokens         | Web App + API       | Set HTTPOnly flags, Secure/Samesite cookie config |\n| Rate Limit Denial| Attackers flood endpoints with requests          | Express.js/API      | Imposing strict rate limits via middleware|\n| Privilege Elevation  | Misconfigured DB roles or default admin creds   | PostgreSQL         | Enforce principle of least privilege in DB design|\n\n---\n\n## \u2705 FINAL REMARKS\n\nThe most critical threats are **SQL Injection** (high risk to data integrity), **Information Disclosure due to misconfiguration**, and **JWT Token Spoofing via network eavesdropping.**\n\nMitigations must be tightly enforced on the backend code side\u2014parameterized queries, strict input validation\u2014and at the infrastructure level\u2014firewalling DB/Redis, HTTPS hardening for cookies/JWT tokens.\n\nCompliance demands include immutable logging of critical actions and rapid breach detection/response mechanisms tailored to this architecture\u2019s trust boundaries. \n\nAdhering strictly to these specific technical controls will significantly reduce risk in your blog application's environment.\n\n---\n\n## Threat Matrix Analysis\n\n## \ud83d\udcca THREAT MATRIX (STRIDE vs Components)\n\n| Component | S | T | R | I | D | E | Risk |\n|-----------|---|---|---|---|---|---|------|\n| Frontend (Web App) | \u00b7 | \u2713 | \u2713 | \u2713 | \u2713 | \u2713 | High |\n| Database | \u00b7 | \u2713 | \u00b7 | \u2713 | \u2713 | \u00b7 | High |\n| Redis Cache | \u00b7 | \u00b7 | \u00b7 | \u2713 | \u00b7 | \u00b7 | Medium |\n\n**Legend:** S=Spoofing, T=Tampering, R=Repudiation, I=Info Disclosure, D=DoS, E=Elevation\n\n---\n\n## \ud83c\udfd7\ufe0f SECURITY ARCHITECTURE DIAGRAM\n\n```mermaid\n```mermaid\ngraph TD\n\n%% Trust Boundaries (colors)\nsubgraph \"External / Internet\" \n  style User fill:#ff9900  \n  style WebApp fill:#ffe066  \nend  \n\nsubgraph \"DMZ Network Boundary\" \n  style NGINX[(\"NGINX reverse proxy\")]\n\n  style API fills #c1e085\nend\n\nsubgraph \"Internal Services Cluster\" \n  style Auth[\"Auth Service\"] fill:#99ffd3\n  style DB[(\"PostgreSQL Database\")] fill:#ffcc00  \n  style Redis[(\"Redis Cache\")] fill:#ee8800  \n\n  classDef internal fill: #d9ffe1;\n  User -->|HTTPS| WebApp -.-> NGINX .->|\"Auth Required\"| API \n  WebApp --> \"HTTP/HTTPS\" NGINX\n  NGINX -->\"DMZ Boundary\"*--> Internal Services Cluster\n\n  Auth -> DB . label style=\"red\" SQLInjectionPrevention\n  Auth -.|> Redis label style=\"orange\" SessionInvalidate  \nend\n\n%% Data Flows with Security Annotations on Arrows\nWebApp -->|\"JWT Token Validation\"| API \nAPI -.->|PostCreation| DB[(\"Posts Table\")]\nDB --. \"Query Protection\"*--> Auth .->*\"Password Check\"* Auth\nAuth -> Redis label style=\"yellow\" SessionStorage \n\nUser -.|> WebApp  (HTTPS enforced)  \nUser ..\u2192 WebApp -->|\"Authorizes\"| NGINX \nWebApp -.\u2192 API .|>\"Token Required\"|  \n\n%% Security Controls as Annotations on Nodes or Edges where critical\n\nDB[(\"PostgreSQL\")](SQLInjectionPrevention)\nAuth[\"JWT + bcrypt\"](1HourExpiry | RateLimit100RPM)\n\n%% Summary Trust Boundaries (colors represent zones):\n external/internet: #ff9900\n dmz boundary: #c1e085 \n internal cluster: #99ffd3 for Auth, #ccff00 for DB/Redis\n\n``\n```\n\n**Trust Boundaries:**\n- \ud83d\udd34 External (Internet-facing)\n- \ud83d\udfe1 DMZ (Demilitarized Zone)\n- \ud83d\udfe2 Internal (Protected Network)\n- \ud83d\udd35 Data Tier (Databases & Storage)\n",
+      "service_used": "lmstudio",
+      "model_used": "olmo-3-7b-instruct",
+      "timestamp": "2026-03-10T19:30:33.329147"
+    },
+    "error": null,
+    "metadata": {
+      "filename": "simple_architecture.md",
+      "model": "olmo-3-7b-instruct",
+      "service": "lmstudio",
+      "analysis_mode": "comprehensive",
+      "framework": "stride",
+      "validation": {
+        "score": 100.0,
+        "found_sections": [
+          "\u2705 System components and services",
+          "\u2705 Data flows and communication patterns",
+          "\u2705 Authentication and authorization mechanisms",
+          "\u2705 Data storage and persistence layer",
+          "\u2705 Network architecture and boundaries",
+          "\u2705 External services and integrations",
+          "\u2705 Existing security controls",
+          "\ud83d\udca1 User types and roles (recommended)"
+        ],
+        "missing_sections": [],
+        "recommendations": [
+          "\ud83c\udf89 Excellent! Architecture description is comprehensive.",
+          "Consider adding: Deployment architecture - Helps identify threats related to deploy, hosting, cloud",
+          "Consider adding: Monitoring and logging - Helps identify threats related to monitoring, logging, audit",
+          "Consider adding: Compliance requirements - Helps identify threats related to compliance, gdpr, hipaa"
+        ]
+      }
+    },
+    "created_at": 1773170820.7072403,
+    "updated_at": 1773171073.1919603
+  },
+  "tc_c70ea94b": {
+    "id": "tc_c70ea94b",
+    "type": "test_cases",
+    "status": "failed",
+    "progress": 0,
+    "result": null,
+    "error": "Server error: 'dict' object has no attribute 'success'",
+    "metadata": {
+      "sourceLabel": "threat_model.txt",
+      "model": "qwen2.5:0.5b",
+      "service": "ollama"
+    },
+    "created_at": 1773171156.9080856,
+    "updated_at": 1773171180.3347423
+  },
+  "tc_457f8169": {
+    "id": "tc_457f8169",
+    "type": "test_cases",
+    "status": "failed",
+    "progress": 0,
+    "result": null,
+    "error": "Server error: 'dict' object has no attribute 'success'",
+    "metadata": {
+      "sourceLabel": "threat_model.txt",
+      "model": "qwen2.5:0.5b",
+      "service": "ollama"
+    },
+    "created_at": 1773171292.3693495,
+    "updated_at": 1773171348.521688
+  },
+  "tc_608b6d23": {
+    "id": "tc_608b6d23",
+    "type": "test_cases",
+    "status": "failed",
+    "progress": 0,
+    "result": null,
+    "error": "Error: Test case generation failed: LM Studio API returned 400: {\"error\":\"Cannot truncate prompt with n_keep (4267) >= n_ctx (4096)\"}",
+    "metadata": {
+      "sourceLabel": "threat_model.txt",
+      "model": "olmo-3-7b-instruct",
+      "service": "lmstudio"
+    },
+    "created_at": 1773171375.1443172,
+    "updated_at": 1773171375.2182963
+  },
+  "tm_50c179c3": {
+    "id": "tm_50c179c3",
+    "type": "threat_model",
+    "status": "failed",
+    "progress": 0,
+    "result": null,
+    "error": "Request failed: HTTPConnectionPool(host='localhost', port=1234): Read timed out. (read timeout=300)",
+    "metadata": {
+      "filename": "simple_architecture.md",
+      "model": "olmo-3-7b-instruct",
+      "service": "lmstudio",
+      "analysis_mode": "component_wise",
+      "framework": "stride",
+      "validation": {
+        "score": 100.0,
+        "found_sections": [
+          "\u2705 System components and services",
+          "\u2705 Data flows and communication patterns",
+          "\u2705 Authentication and authorization mechanisms",
+          "\u2705 Data storage and persistence layer",
+          "\u2705 Network architecture and boundaries",
+          "\u2705 External services and integrations",
+          "\u2705 Existing security controls",
+          "\ud83d\udca1 User types and roles (recommended)"
+        ],
+        "missing_sections": [],
+        "recommendations": [
+          "\ud83c\udf89 Excellent! Architecture description is comprehensive.",
+          "Consider adding: Deployment architecture - Helps identify threats related to deploy, hosting, cloud",
+          "Consider adding: Monitoring and logging - Helps identify threats related to monitoring, logging, audit",
+          "Consider adding: Compliance requirements - Helps identify threats related to compliance, gdpr, hipaa"
+        ]
+      }
+    },
+    "created_at": 1773171421.268723,
+    "updated_at": 1773171721.2736166
+  },
+  "tm_e8cebe2d": {
+    "id": "tm_e8cebe2d",
+    "type": "threat_model",
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "success": true,
+      "threat_model": "---\n\n## \ud83d\udd37 COMPONENT: Frontend (Web App)\n\n**Description:** Web application interface for users to interact with the blog platform. Serves as a front-end layer between user and backend services.\n\n**Asset Classification:** High  \n*Reason: Central point of interaction, sensitive UI data, heavy reliance on secure API calls.*\n\n### STRIDE Threats for Frontend (Web App):\n\n#### \ud83c\udfad Spoofing\n- **Threat:** Session hijacking via man-in-the-middle attack or XSS exploitation.\n- **Attack Vector:** Malicious actor injects malicious scripts to steal session tokens.\n- **Impact:** Unauthorized access, data theft, account takeover\n- **Risk Level:** High  \n- **Mitigation:** Enforce HTTPS only; use secure cookies with SameSite attribute.\n\n#### \ud83d\udd27 Tampering\n- **Threat:** Malicious modification of UI elements or API responses.\n- **Attack Vector:** Server-side script injection (e.g., via compromised node.js server).\n- **Impact:** Display tampered content, loss of data integrity\n- **Risk Level:** Medium  \n- **Mitigation:** Input validation; use secure APIs with proper authentication.\n\n#### \ud83d\udcdd Repudiation\n- **Threat:** Users can repudiate actions by altering or removing comments/captions.\n- **Attack Vector:** Deletion of posts post-hoc, bypassing moderation systems.\n- **Impact:** Legal and reputational damage to the platform\n- **Risk Level:** High  \n- **Mitigation:** Audit logs; enforce immutable storage for critical data.\n\n#### \ud83d\udcca Information Disclosure\n- **Threat:** Exposure of internal API endpoints or sensitive backend logic via client-side leaks.\n- **Attack Vector:** Poorly sanitized JSON responses in the UI.\n- **Impact:** Internal audit failures, regulatory issues\n- **Risk Level:** Medium  \n- **Mitigation:** Avoid exposing system internals; use proxy for internal APIs.\n\n#### \ud83d\udeab Denial of Service (DoS)\n- **Threat:** Overloading client with excessive API requests leading to slowdown or crash.\n- **Attack Vector:** Flooding the frontend server via repeated failed login attempts.\n- **Impact:** User frustration, potential service degradation\n- **Risk Level:** Medium  \n- **Mitigation:** Implement rate limiting and CAPTCHA on endpoints.\n\n---\n\n## \ud83d\udd37 COMPONENT: API Server (Node.js Express)\n\n**Description:** RESTful backend that handles authentication, post creation, retrieval, etc., communicating with the database via PostgreSQL.\n\n### STRIDE Threats for API Server:\n\n#### Spoofing\n- **Threat:** Session token spoofing or injection of malicious requests.\n- **Attack Vector:** Attackers inject payload in headers/body to impersonate users.\n- **Impact:** Unauthorized access, data manipulation\n- **Risk Level:** High  \n- **Mitigation:** Validate and sanitize all incoming request bodies.\n\n#### Tampering\n- **Threat:** Modifying or altering API responses without authorization.\n- **Attack Vector:** Inject malicious logic into the backend code path.\n- **Impact:** Data corruption, incorrect post retrieval\n- **Risk Level:** High  \n- **Mitigation:** Code signing; input validation and output encoding.\n\n#### Repudiation\n- **Threat:** Users can deny performing actions (e.g., deleting posts).\n- **Attack Vector:** Tamper with logs or manipulate transaction records.\n- **Impact:** Legal non-compliance, loss of trust\n- **Risk Level:** Medium  \n- **Mitigation:** Maintain immutable audit trails.\n\n#### Information Disclosure\n- **Threat:** Exposing sensitive data in API responses (e.g., database errors).\n- **Attack Vector:** Improper error handling.\n- **Impact:** Data leakage, system abuse\n- **Risk Level:** Medium  \n- **Mitigation:** Generic error messages; use logging instead of exposing details.\n\n#### Elevation of Privilege\n- **Threat:** Unauthorized access to admin or backend administrative endpoints.\n- **Attack Vector:** Weak authentication bypass in API gateway.\n- **Impact:** Full system compromise, data theft\n- **Risk Level:** High  \n- **Mitigation:** Implement multi-factor authentication; use role-based access control.\n\n---\n\n## \ud83d\udd37 COMPONENT: Auth Service (JWT Handling)\n\n**Description:** Manages user authentication and session management using JSON Web Tokens for secure API communication.\n\n### STRIDE Threats for Auth Service:\n\n#### Spoofing\n- **Threat:** Forgery of JWT tokens to impersonate users.\n- **Attack Vector:** Attackers intercept or modify token in transit.\n- **Impact:** Unauthorized access, session hijacking\n- **Risk Level:** High  \n- **Mitigation:** Use HTTPS; validate signature on every request.\n\n#### Tampering\n- **Threat:** Modifying JWT payloads during transmission or storage.\n- **Attack Vector:** Man-in-the-middle attack to alter token signatures.\n- **Impact:** Token forgery, session compromise\n- **Risk Level:** High  \n- **Mitigation:** Enforce strong key rotation and use cryptographic hashing.\n\n#### Repudiation\n- **Threat:** User can deny their actions by altering or deleting log entries.\n- **Attack Vector:** Tamper with audit logs post-facto.\n- **Impact:** Legal liability, loss of accountability\n- **Risk Level:** High  \n- **Mitigation:** Immutable logging solutions; use write-once storage.\n\n#### Information Disclosure\n- **Threat:** Sensitive user data exposed in JWT or database during decoding.\n- **Attack Vector:** Poor handling of sensitive fields (e.g., passwords, tokens).\n- **Impact:** Data breach, identity theft\n- **Risk Level:** Medium  \n- **Mitigation:** Encrypt PII before storage; limit token scope.\n\n#### Elevation of Privilege\n- **Threat:** Unauthorized modification or deletion of user accounts.\n- **Attack Vector:** Exploiting backend service permissions mismanagement.\n- **Impact:** Account takeover, data corruption\n- **Risk Level:** High  \n- **Mitigation:** Regular audit of access logs and permissions.\n\n---\n\n## \ud83d\udcca COMPONENT RISK SUMMARY TABLE:\n\n| Component           | Risk Level   |\n|---------------------|--------------|\n| Frontend Web App    | High         |\n| API Server (Node.js)| High         |\n| Auth Service        | Medium       |\n| Database            | Low          |\n| Cache               | Low          |\n| Trust Boundaries    | None         |\n\n---\n\n## \ud83c\udfaf CROSS-COMPONENT THREATS:\n\n- **Session Hijacking** across frontend and API services via weak token handling.\n- **Data Tampering** risks when sensitive user data is exposed in logs or unencrypted APIs.\n- **Authentication Bypass Attacks** targeting JWT validation mechanisms.\n\n---\n\n## \ud83d\udee1\ufe0f RECOMMENDED MITIGATION STRATEGIES:\n\n1. Implement end-to-end encryption for all client-server communications (HTTPS/TLS).\n2. Use strict input/output sanitization to prevent injection attacks.\n3. Regularly rotate and audit JWT secrets and keys.\n4. Enforce multi-factor authentication across services.\n5. Deploy a centralized logging system with immutable storage for security events.\n6. Conduct periodic penetration testing on all external interfaces (frontend, API).",
+      "service_used": "lmstudio",
+      "model_used": "liquid/lfm2.5-1.2b",
+      "timestamp": "2026-03-10T19:44:44.546251"
+    },
+    "error": null,
+    "metadata": {
+      "filename": "simple_architecture.md",
+      "model": "liquid/lfm2.5-1.2b",
+      "service": "lmstudio",
+      "analysis_mode": "component_wise",
+      "framework": "stride",
+      "validation": {
+        "score": 100.0,
+        "found_sections": [
+          "\u2705 System components and services",
+          "\u2705 Data flows and communication patterns",
+          "\u2705 Authentication and authorization mechanisms",
+          "\u2705 Data storage and persistence layer",
+          "\u2705 Network architecture and boundaries",
+          "\u2705 External services and integrations",
+          "\u2705 Existing security controls",
+          "\ud83d\udca1 User types and roles (recommended)"
+        ],
+        "missing_sections": [],
+        "recommendations": [
+          "\ud83c\udf89 Excellent! Architecture description is comprehensive.",
+          "Consider adding: Deployment architecture - Helps identify threats related to deploy, hosting, cloud",
+          "Consider adding: Monitoring and logging - Helps identify threats related to monitoring, logging, audit",
+          "Consider adding: Compliance requirements - Helps identify threats related to compliance, gdpr, hipaa"
+        ]
+      }
+    },
+    "created_at": 1773171851.6473556,
+    "updated_at": 1773171884.546308
+  },
+  "tc_d23babf1": {
+    "id": "tc_d23babf1",
+    "type": "test_cases",
+    "status": "failed",
+    "progress": 0,
+    "result": null,
+    "error": "Server error: 'dict' object has no attribute 'success'",
+    "metadata": {
+      "sourceLabel": "threat_model.txt",
+      "model": "liquid/lfm2.5-1.2b",
+      "service": "lmstudio"
+    },
+    "created_at": 1773172463.623046,
+    "updated_at": 1773172484.1049118
+  },
+  "tm_0ca7f38b": {
+    "id": "tm_0ca7f38b",
+    "type": "threat_model",
+    "status": "failed",
+    "progress": 0,
+    "result": null,
+    "error": "Server error: cannot access local variable 'result' where it is not associated with a value",
+    "metadata": {
+      "filename": "simple_architecture.md",
+      "model": "liquid/lfm2.5-1.2b",
+      "service": "lmstudio",
+      "analysis_mode": "basic",
+      "framework": "stride",
+      "validation": {
+        "score": 100.0,
+        "found_sections": [
+          "\u2705 System components and services",
+          "\u2705 Data flows and communication patterns",
+          "\u2705 Authentication and authorization mechanisms",
+          "\u2705 Data storage and persistence layer",
+          "\u2705 Network architecture and boundaries",
+          "\u2705 External services and integrations",
+          "\u2705 Existing security controls",
+          "\ud83d\udca1 User types and roles (recommended)"
+        ],
+        "missing_sections": [],
+        "recommendations": [
+          "\ud83c\udf89 Excellent! Architecture description is comprehensive.",
+          "Consider adding: Deployment architecture - Helps identify threats related to deploy, hosting, cloud",
+          "Consider adding: Monitoring and logging - Helps identify threats related to monitoring, logging, audit",
+          "Consider adding: Compliance requirements - Helps identify threats related to compliance, gdpr, hipaa"
+        ]
+      }
+    },
+    "created_at": 1773172512.8290436,
+    "updated_at": 1773172538.662557
+  },
+  "tc_4d59f5a5": {
+    "id": "tc_4d59f5a5",
+    "type": "test_cases",
+    "status": "failed",
+    "progress": 0,
+    "result": null,
+    "error": "Error: Test case generation failed: Unbalanced JSON braces in model output. Preview: ```json\n{\n  \"meta\": {\n    \"schema_version\": \"2.0\",\n    \"execution\": {\n      \"parallel\": false,\n      \"timeout_per_test_seconds\": 120,\n      \"network\": \"isolated\"\n    }\n  },\n  \"test_cases\": [\n    {\n      \"id\": \"TC-001\",\n      \"title\": \"Automated Exploitation of SQL Injection\",\n      \"threat_id\": \"T1\"",
+    "metadata": {
+      "sourceLabel": "threat_model.txt",
+      "model": "liquid/lfm2.5-1.2b",
+      "service": "lmstudio"
+    },
+    "created_at": 1773172750.6432047,
+    "updated_at": 1773172794.7828555
+  },
+  "tc_83cce3cd": {
+    "id": "tc_83cce3cd",
+    "type": "test_cases",
+    "status": "failed",
+    "progress": 0,
+    "result": null,
+    "error": "JSON parse failed: Unbalanced JSON braces in model output. Preview: ```json\n{\n  \"meta\": {\n    \"schema_version\": \"2.0\",\n    \"execution\": {\n      \"parallel\": false,\n      \"timeout_per_test_seconds\": 120,\n      \"network\": \"isolated\"\n    }\n  },\n  \"test_cases\": [\n    {\n      \"id\": \"TC-001\",\n      \"title\": \"Automated Exploitation of SQL Injection\",\n      \"threat_id\": \"T1\". Raw preview: ```json\n{\n  \"meta\": {\n    \"schema_version\": \"2.0\",\n    \"execution\": {\n      \"parallel\": false,\n      \"timeout_per_test_seconds\": 120,\n      \"network\": \"isolated\"\n    }\n  },\n  \"test_cases\": [\n    {\n      \"id\": \"TC-001\",\n      \"title\": \"Automated Exploitation of SQL Injection\",\n      \"threat_id\": \"T1\"",
+    "metadata": {
+      "sourceLabel": "threat_model.txt",
+      "model": "liquid/lfm2.5-1.2b",
+      "service": "lmstudio"
+    },
+    "created_at": 1773172902.1292164,
+    "updated_at": 1773172946.0443277
+  },
+  "tc_6a262691": {
+    "id": "tc_6a262691",
+    "type": "test_cases",
+    "status": "failed",
+    "progress": 0,
+    "result": null,
+    "error": "JSON parse failed: Unbalanced JSON braces in model output. Preview: ```json\n{\n  \"meta\": {\n    \"schema_version\": \"2.0\",\n    \"execution\": {\n      \"parallel\": false,\n      \"timeout_per_test_seconds\": 120,\n      \"network\": \"isolated\"\n    }\n  },\n  \"test_cases\": [\n    {\n      \"id\": \"TC-001\",\n      \"title\": \"Automated SQL Injection Test\",\n      \"threat_id\": \"T1\",\n      \"ca. Raw preview: ```json\n{\n  \"meta\": {\n    \"schema_version\": \"2.0\",\n    \"execution\": {\n      \"parallel\": false,\n      \"timeout_per_test_seconds\": 120,\n      \"network\": \"isolated\"\n    }\n  },\n  \"test_cases\": [\n    {\n      \"id\": \"TC-001\",\n      \"title\": \"Automated SQL Injection Test\",\n      \"threat_id\": \"T1\",\n      \"ca",
+    "metadata": {
+      "sourceLabel": "threat_model.txt",
+      "model": "liquid/lfm2.5-1.2b",
+      "service": "lmstudio"
+    },
+    "created_at": 1773173031.2048495,
+    "updated_at": 1773173057.8155687
+  },
+  "tc_28ccaf33": {
+    "id": "tc_28ccaf33",
+    "type": "test_cases",
+    "status": "failed",
+    "progress": 0,
+    "result": null,
+    "error": "JSON parse failed: Unbalanced JSON braces in model output. Preview: ```json\n{\n  \"meta\": {\n    \"schema_version\": \"2.0\",\n    \"execution\": {\n      \"parallel\": false,\n      \"timeout_per_test_seconds\": 120,\n      \"network\": \"isolated\"\n    }\n  },\n  \"test_cases\": [\n    {\n      \"id\": \"TC-001\",\n      \"title\": \"Automated Exploitation of SQL Injection\",\n      \"threat_id\": \"T1\". Raw preview: ```json\n{\n  \"meta\": {\n    \"schema_version\": \"2.0\",\n    \"execution\": {\n      \"parallel\": false,\n      \"timeout_per_test_seconds\": 120,\n      \"network\": \"isolated\"\n    }\n  },\n  \"test_cases\": [\n    {\n      \"id\": \"TC-001\",\n      \"title\": \"Automated Exploitation of SQL Injection\",\n      \"threat_id\": \"T1\"",
+    "metadata": {
+      "sourceLabel": "threat_model.txt",
+      "model": "liquid/lfm2.5-1.2b",
+      "service": "lmstudio"
+    },
+    "created_at": 1773173644.4999065,
+    "updated_at": 1773173699.531458
+  },
+  "tc_e8f884a2": {
+    "id": "tc_e8f884a2",
+    "type": "test_cases",
+    "status": "failed",
+    "progress": 0,
+    "result": null,
+    "error": "JSON parse failed: Unbalanced JSON braces in model output. Preview: ```json\n{\n  \"meta\": {\n    \"schema_version\": \"2.0\",\n    \"execution\": {\n      \"parallel\": false,\n      \"timeout_per_test_seconds\": 120,\n      \"network\": \"isolated\"\n    }\n  },\n  \"test_cases\": [\n    {\n      \"id\": \"TC-001\",\n      \"title\": \"Automated Exploitation of SQL Injection\",\n      \"threat_id\": \"T1\". Raw preview: ```json\n{\n  \"meta\": {\n    \"schema_version\": \"2.0\",\n    \"execution\": {\n      \"parallel\": false,\n      \"timeout_per_test_seconds\": 120,\n      \"network\": \"isolated\"\n    }\n  },\n  \"test_cases\": [\n    {\n      \"id\": \"TC-001\",\n      \"title\": \"Automated Exploitation of SQL Injection\",\n      \"threat_id\": \"T1\"",
+    "metadata": {
+      "sourceLabel": "threat_model.txt",
+      "model": "liquid/lfm2.5-1.2b",
+      "service": "lmstudio"
+    },
+    "created_at": 1773173699.5341384,
+    "updated_at": 1773173755.4451885
+  },
+  "tm_5587f51a": {
+    "id": "tm_5587f51a",
+    "type": "threat_model",
+    "status": "failed",
+    "progress": 0,
+    "result": null,
+    "error": "Server error: cannot access local variable 'result' where it is not associated with a value",
+    "metadata": {
+      "filename": "simple_architecture.md",
+      "model": "liquid/lfm2.5-1.2b",
+      "service": "lmstudio",
+      "analysis_mode": "basic",
+      "framework": "stride",
+      "validation": {
+        "score": 0.0,
+        "found_sections": [],
+        "missing_sections": [
+          "\u274c System components and services",
+          "\u274c Data flows and communication patterns",
+          "\u274c Authentication and authorization mechanisms",
+          "\u274c Data storage and persistence layer",
+          "\u274c Network architecture and boundaries",
+          "\u274c External services and integrations",
+          "\u274c Existing security controls"
+        ],
+        "recommendations": [
+          "\u26a0\ufe0f Architecture description is minimal. Add more details about system components, data flows, and security controls.",
+          "Consider adding: User types and roles - Helps identify threats related to user, role, admin",
+          "Consider adding: Deployment architecture - Helps identify threats related to deploy, hosting, cloud",
+          "Consider adding: Monitoring and logging - Helps identify threats related to monitoring, logging, audit",
+          "Consider adding: Compliance requirements - Helps identify threats related to compliance, gdpr, hipaa"
+        ]
+      }
+    },
+    "created_at": 1773173755.4501429,
+    "updated_at": 1773173788.2204497
+  },
+  "tm_d26b7ae0": {
+    "id": "tm_d26b7ae0",
+    "type": "threat_model",
+    "status": "failed",
+    "progress": 0,
+    "result": null,
+    "error": "Server error: cannot access local variable 'result' where it is not associated with a value",
+    "metadata": {
+      "filename": "simple_architecture.md",
+      "model": "liquid/lfm2.5-1.2b",
+      "service": "lmstudio",
+      "analysis_mode": "basic",
+      "framework": "stride",
+      "validation": {
+        "score": 0.0,
+        "found_sections": [],
+        "missing_sections": [
+          "\u274c System components and services",
+          "\u274c Data flows and communication patterns",
+          "\u274c Authentication and authorization mechanisms",
+          "\u274c Data storage and persistence layer",
+          "\u274c Network architecture and boundaries",
+          "\u274c External services and integrations",
+          "\u274c Existing security controls"
+        ],
+        "recommendations": [
+          "\u26a0\ufe0f Architecture description is minimal. Add more details about system components, data flows, and security controls.",
+          "Consider adding: User types and roles - Helps identify threats related to user, role, admin",
+          "Consider adding: Deployment architecture - Helps identify threats related to deploy, hosting, cloud",
+          "Consider adding: Monitoring and logging - Helps identify threats related to monitoring, logging, audit",
+          "Consider adding: Compliance requirements - Helps identify threats related to compliance, gdpr, hipaa"
+        ]
+      }
+    },
+    "created_at": 1773173755.4633114,
+    "updated_at": 1773173784.5819578
+  },
+  "tc_4db1c939": {
+    "id": "tc_4db1c939",
+    "type": "test_cases",
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "success": true,
+      "test_cases": [
+        {
+          "id": "TC-002",
+          "title": "Exploitation of Session Hijacking via Weak Token Handling",
+          "threat_id": "T3",
+          "category": "Authentication | Authorization | Input Validation",
+          "risk_level": "High",
+          "objective": "Identify and exploit session hijacking vulnerabilities in frontend web app.",
+          "execution": {
+            "mode": "automated",
+            "tool": {
+              "name": "sqlmap | curl | nmap | nikto | burpsuite | etc.",
+              "docker_image": "{{base_url}}/path",
+              "command": [
+                "{{base_url}}/health",
+                "--output-dir",
+                "/results"
+              ]
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "output_contains",
+                "value": "not injectable",
+                "fail_if_found": false
+              },
+              {
+                "type": "http_response_code",
+                "operator": "not_in",
+                "expected": [
+                  500
+                ]
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-89"
+            ]
+          },
+          "summary": {
+            "total_tests": 1,
+            "by_risk": {
+              "Critical": 1,
+              "High": 1,
+              "Medium": 0,
+              "Low": 0
+            },
+            "coverage": [
+              "Authentication",
+              "Authorization",
+              "Input Validation"
+            ]
+          }
+        },
+        {
+          "id": "TC-003",
+          "title": "Exploitation of Data Tampering via JWT Token Manipulation",
+          "threat_id": "T4",
+          "category": "Configuration | Input Validation",
+          "risk_level": "Medium",
+          "objective": "Identify and exploit data tampering vulnerabilities in API server.",
+          "execution": {
+            "mode": "automated",
+            "tool": {
+              "name": "{{base_url}}/path",
+              "docker_image": "tool/image:tag"
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "output_contains",
+                "value": "not injectable",
+                "fail_if_found": false
+              },
+              {
+                "type": "http_response_code",
+                "operator": "not_in",
+                "expected": [
+                  500
+                ]
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-89"
+            ]
+          },
+          "summary": {
+            "total_tests": 1,
+            "by_risk": {
+              "Critical": 1,
+              "High": 1,
+              "Medium": 0,
+              "Low": 0
+            },
+            "coverage": [
+              "Configuration",
+              "Input Validation"
+            ]
+          }
+        },
+        {
+          "id": "TC-004",
+          "title": "Exploitation of Repudiation via User Denial",
+          "threat_id": "T5",
+          "category": "Configuration | Input Validation",
+          "risk_level": "High",
+          "objective": "Identify and exploit user denials in frontend web app.",
+          "execution": {
+            "mode": "automated",
+            "tool": {
+              "name": "{{base_url}}/path",
+              "docker_image": "tool/image:tag"
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "output_contains",
+                "value": "not injectable",
+                "fail_if_found": false
+              },
+              {
+                "type": "http_response_code",
+                "operator": "not_in",
+                "expected": [
+                  500
+                ]
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-89"
+            ]
+          },
+          "summary": {
+            "total_tests": 1,
+            "by_risk": {
+              "Critical": 1,
+              "High": 1,
+              "Medium": 0,
+              "Low": 0
+            },
+            "coverage": [
+              "Configuration",
+              "Input Validation"
+            ]
+          }
+        },
+        {
+          "id": "TC-005",
+          "title": "Exploitation of Information Disclosure via User Deletion",
+          "threat_id": "T6",
+          "category": "Configuration | Input Validation",
+          "risk_level": "Medium",
+          "objective": "Identify and exploit user deletion vulnerabilities in frontend web app.",
+          "execution": {
+            "mode": "automated",
+            "tool": {
+              "name": "{{base_url}}/path",
+              "docker_image": "tool/image:tag"
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "output_contains",
+                "value": "not injectable",
+                "fail_if_found": false
+              },
+              {
+                "type": "http_response_code",
+                "operator": "not_in",
+                "expected": [
+                  500
+                ]
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-89"
+            ]
+          },
+          "summary": {
+            "total_tests": 1,
+            "by_risk": {
+              "Critical": 1,
+              "High": 1,
+              "Medium": 0,
+              "Low": 0
+            },
+            "coverage": [
+              "Configuration",
+              "Input Validation"
+            ]
+          }
+        },
+        {
+          "id": "TC-006",
+          "title": "Exploitation of Elevation of Privilege via User Denial",
+          "threat_id": "T7",
+          "category": "Configuration | Input Validation",
+          "risk_level": "High",
+          "objective": "Identify and exploit user denial vulnerabilities in frontend web app.",
+          "execution": {
+            "mode": "automated",
+            "tool": {
+              "name": "{{base_url}}/path",
+              "docker_image": "tool/image:tag"
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "output_contains",
+                "value": "not injectable",
+                "fail_if_found": false
+              },
+              {
+                "type": "http_response_code",
+                "operator": "not_in",
+                "expected": [
+                  500
+                ]
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-89"
+            ]
+          },
+          "summary": {
+            "total_tests": 1,
+            "by_risk": {
+              "Critical": 1,
+              "High": 1,
+              "Medium": 0,
+              "Low": 0
+            },
+            "coverage": [
+              "Configuration",
+              "Input Validation"
+            ]
+          }
+        },
+        {
+          "id": "TC-007",
+          "title": "Exploitation of Denial of Service via User Deletion",
+          "threat_id": "T8",
+          "category": "Configuration | Input Validation",
+          "risk_level": "Medium",
+          "objective": "Identify and exploit user deletion vulnerabilities in frontend web app.",
+          "execution": {
+            "mode": "automated",
+            "tool": {
+              "name": "{{base_url}}/path",
+              "docker_image": "tool/image:tag"
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "output_contains",
+                "value": "not injectable",
+                "fail_if_found": false
+              },
+              {
+                "type": "http_response_code",
+                "operator": "not_in",
+                "expected": [
+                  500
+                ]
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-89"
+            ]
+          },
+          "summary": {
+            "total_tests": 1,
+            "by_risk": {
+              "Critical": 1,
+              "High": 1,
+              "Medium": 0,
+              "Low": 0
+            },
+            "coverage": [
+              "Configuration",
+              "Input Validation"
+            ]
+          }
+        }
+      ],
+      "summary": null,
+      "service_used": "ollama",
+      "model_used": "qwen2.5:0.5b",
+      "timestamp": "2026-03-10T20:21:11.176592"
+    },
+    "error": null,
+    "metadata": {
+      "sourceLabel": "threat_model.txt",
+      "model": "qwen2.5:0.5b",
+      "service": "ollama"
+    },
+    "created_at": 1773174024.6570115,
+    "updated_at": 1773174071.1766114
+  }
+}

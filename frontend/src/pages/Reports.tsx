@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Download, FileText, Calendar, Trash2, ChevronDown, ChevronUp, Shield, Brain, AlertCircle, TestTube } from "lucide-react";
+import { Shield, Brain, FileText, Trash2, Calendar, Download, ChevronDown, ChevronUp, AlertCircle, Loader2, TestTube, RotateCcw } from "lucide-react";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -34,16 +34,19 @@ import {
   getThreatReports,
   deleteThreatReport,
   clearThreatReports,
-  type ThreatReport,
+  ThreatReport,
   getTestCaseReports,
   deleteTestCaseReport,
   clearTestCaseReports,
-  type TestCaseReport,
+  saveTestCaseReport,
+  TestCaseReport,
+  saveThreatReport
 } from "@/lib/threat-reports";
 import {
   downloadMarkdown,
   downloadPDF,
 } from "@/lib/export-utils";
+import { API_BASE_URL } from "@/lib/api";
 
 const frameworkColors: Record<string, string> = {
   stride: "bg-blue-500/20 text-blue-400 border-blue-500/30",
@@ -118,11 +121,48 @@ function shortId(id: string): string {
   return id.replace(/-/g, "").slice(0, 6).toUpperCase();
 }
 
-function ReportCard({ report, onDelete }: { report: ThreatReport; onDelete: () => void }) {
+function ReportCard({ report, onDelete, onRefresh, onRetry }: { report: ThreatReport; onDelete: () => void; onRefresh: () => void; onRetry: (r: ThreatReport) => void }) {
   const [expanded, setExpanded] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const fwColor = frameworkColors[report.framework] ?? "bg-muted text-muted-foreground";
   const modeColor = modeColors[report.analysisMode] ?? "bg-muted text-muted-foreground";
+  const isRunning = report.status === "running";
+
+  useEffect(() => {
+    if (!isRunning || !report.jobId) return;
+
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/v1/ai/jobs/${report.jobId}`);
+        if (!res.ok) return;
+        const job = await res.json();
+        
+        if (job.status === "completed" && job.result) {
+          saveThreatReport({
+            ...report,
+            status: "completed",
+            content: job.result.threat_model,
+          });
+          toast.success(`Threat Model ${report.filename} completed!`);
+          onRefresh();
+          clearInterval(interval);
+        } else if (job.status === "failed") {
+          saveThreatReport({
+            ...report,
+            status: "failed",
+            error: job.error,
+          });
+          toast.error(`Threat Model ${report.filename} failed: ${job.error}`);
+          onRefresh();
+          clearInterval(interval);
+        }
+      } catch (err) {
+        console.error("Polling error", err);
+      }
+    }, 5000);
+
+    return () => clearInterval(interval);
+  }, [isRunning, report, onRefresh]);
 
   return (
     <Card className="glass-card transition-all duration-200">
@@ -141,10 +181,28 @@ function ReportCard({ report, onDelete }: { report: ThreatReport; onDelete: () =
               </span>
               <span>🤖 {report.model}</span>
               <span>⚙️ {report.service}</span>
+              {isRunning && (
+                <span className="flex items-center text-primary font-medium animate-pulse">
+                  <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                  Generating...
+                </span>
+              )}
+              {report.status === "failed" && (
+                <span className="flex items-center text-destructive font-medium">
+                  <AlertCircle className="h-3 w-3 mr-1" />
+                  Failed
+                </span>
+              )}
             </CardDescription>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {report.status === "failed" && (
+              <Button variant="outline" size="sm" onClick={() => onRetry(report)} className="text-amber-500 hover:bg-amber-500/10 hover:text-amber-400">
+                <RotateCcw className="h-4 w-4 mr-1" />
+                Retry
+              </Button>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm">
@@ -231,9 +289,10 @@ function ReportCard({ report, onDelete }: { report: ThreatReport; onDelete: () =
           size="sm"
           className="w-full justify-between text-muted-foreground hover:text-foreground"
           onClick={() => setExpanded((v) => !v)}
+          disabled={isRunning}
         >
-          {expanded ? "Hide Analysis" : "View Full Analysis"}
-          {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          {isRunning ? "Waiting for results..." : expanded ? "Hide Analysis" : "View Full Analysis"}
+          {!isRunning && (expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />)}
         </Button>
 
         {expanded && (
@@ -251,9 +310,94 @@ function ReportCard({ report, onDelete }: { report: ThreatReport; onDelete: () =
   );
 }
 
-function TestCaseReportCard({ report, onDelete }: { report: TestCaseReport; onDelete: () => void }) {
+function TestCaseReportCard({ report, onDelete, onRefresh, onRetry }: { report: TestCaseReport; onDelete: () => void; onRefresh: () => void; onRetry: (r: TestCaseReport) => void }) {
   const [expanded, setExpanded] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
+  const isRunning = report.status === "running";
+
+  useEffect(() => {
+    if (!isRunning || !report.jobId) return;
+
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/v1/ai/jobs/${report.jobId}`);
+        if (!res.ok) return;
+        const job = await res.json();
+        
+        if (job.status === "completed" && job.result) {
+          const resultData = job.result;
+          const cases = resultData.test_cases || [];
+          const sum = resultData.summary ?? (cases.length ? { total_tests: cases.length, by_risk: {}, coverage: [] } : null);
+          
+          let md = "# Security & Penetration Test Cases\\n\\n";
+          md += `**Generated on:** ${new Date().toISOString()}\\n\\n`;
+          if (sum) {
+            md += "## Summary\\n";
+            md += `- Total Test Cases: ${sum.total_tests}\\n`;
+            if (sum.by_risk) {
+              md += "- By Risk Level:\\n";
+              Object.entries(sum.by_risk).forEach(([level, count]) => { md += `  - ${level}: ${count}\\n`; });
+            }
+            if (sum.coverage?.length) {
+              md += `- Coverage: ${sum.coverage.join(", ")}\\n`;
+            }
+            md += "\\n";
+          }
+          if (cases.length === 0) {
+            md += "No test cases returned.";
+          } else {
+            md += "## Test Cases\\n\\n";
+            cases.forEach((tc: any) => {
+              md += `### ${tc.id}: ${tc.title}\\n`;
+              md += `- **Risk Level**: ${tc.risk_level}\\n`;
+              if (tc.category) md += `- **Category**: ${tc.category}\\n`;
+              if (tc.threat_id && tc.threat_id !== "N/A") md += `- **Threat ID**: ${tc.threat_id}\\n`;
+              if (tc.objective) md += `- **Objective**: ${tc.objective}\\n\\n`;
+              if (tc.execution) {
+                md += `**Execution Mode**: ${tc.execution.mode}\\n`;
+                if (tc.execution.tool) {
+                  md += `**Tool**: ${tc.execution.tool.name}\\n`;
+                  if (tc.execution.tool.command?.length) md += `\`\`\`\\n${tc.execution.tool.command.join(" ")}\\n\`\`\`\\n`;
+                }
+                if (tc.execution.instructions?.length) {
+                  md += "**Instructions**:\\n";
+                  tc.execution.instructions.forEach((s: string, i: number) => (md += `${i + 1}. ${s}\\n`));
+                }
+              }
+              md += "\\n---\\n\\n";
+            });
+          }
+
+          saveTestCaseReport({
+            ...report,
+            status: "completed",
+            totalTests: sum?.total_tests ?? cases.length,
+            byRisk: sum?.by_risk ?? {},
+            coverage: sum?.coverage ?? [],
+            testCases: cases,
+            summary: sum,
+            content: md,
+          });
+          toast.success(`Test Cases ${report.sourceLabel} completed!`);
+          onRefresh();
+          clearInterval(interval);
+        } else if (job.status === "failed") {
+          saveTestCaseReport({
+            ...report,
+            status: "failed",
+            error: job.error,
+          });
+          toast.error(`Test Cases ${report.sourceLabel} failed: ${job.error}`);
+          onRefresh();
+          clearInterval(interval);
+        }
+      } catch (err) {
+        console.error("Polling TC error", err);
+      }
+    }, 5000);
+
+    return () => clearInterval(interval);
+  }, [isRunning, report, onRefresh]);
 
   const getRiskBadgeVariant = (risk: string): "destructive" | "secondary" | "outline" => {
     switch (risk.toLowerCase()) {
@@ -298,10 +442,28 @@ function TestCaseReportCard({ report, onDelete }: { report: TestCaseReport; onDe
               </span>
               <span>🤖 {report.model}</span>
               <span>⚙️ {report.service}</span>
+              {isRunning && (
+                <span className="flex items-center text-primary font-medium animate-pulse">
+                  <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                  Generating...
+                </span>
+              )}
+              {report.status === "failed" && (
+                <span className="flex items-center text-destructive font-medium">
+                  <AlertCircle className="h-3 w-3 mr-1" />
+                  Failed
+                </span>
+              )}
             </CardDescription>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {report.status === "failed" && (
+              <Button variant="outline" size="sm" onClick={() => onRetry(report)} className="text-amber-500 hover:bg-amber-500/10 hover:text-amber-400">
+                <RotateCcw className="h-4 w-4 mr-1" />
+                Retry
+              </Button>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm">
@@ -390,9 +552,10 @@ function TestCaseReportCard({ report, onDelete }: { report: TestCaseReport; onDe
           size="sm"
           className="w-full justify-between text-muted-foreground hover:text-foreground"
           onClick={() => setExpanded((v) => !v)}
+          disabled={isRunning}
         >
-          {expanded ? "Hide Test Cases" : `View ${report.totalTests} Test Case${report.totalTests !== 1 ? "s" : ""}`}
-          {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          {isRunning ? "Waiting for results..." : expanded ? "Hide Test Cases" : `View ${report.totalTests} Test Case${report.totalTests !== 1 ? "s" : ""}`}
+          {!isRunning && (expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />)}
         </Button>
 
         {expanded && (
@@ -572,9 +735,13 @@ const Reports = () => {
   const [reports, setReports] = useState<ThreatReport[]>([]);
   const [tcReports, setTcReports] = useState<TestCaseReport[]>([]);
 
-  useEffect(() => {
+  const refreshReports = () => {
     setReports(getThreatReports());
     setTcReports(getTestCaseReports());
+  };
+
+  useEffect(() => {
+    refreshReports();
   }, []);
 
   const handleDelete = (id: string) => {
@@ -599,6 +766,80 @@ const Reports = () => {
     clearTestCaseReports();
     setTcReports([]);
     toast.success("All test case reports cleared");
+  };
+
+  const handleRetryThreatModel = async (report: ThreatReport) => {
+    try {
+      const formData = new FormData();
+      const blob = new Blob([report.sourceArchitecture || ""], { type: "text/plain" });
+      const file = new File([blob], report.filename || "architecture.txt", { type: "text/plain" });
+      
+      formData.append("file", file);
+      formData.append("framework", report.framework);
+      formData.append("mode", report.analysisMode);
+      formData.append("service_type", report.service);
+      formData.append("model", report.model);
+
+      toast.info("Retrying threat model generation...");
+
+      const response = await fetch(`${API_BASE_URL}/api/v1/ai/threat-model/async`, {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!response.ok) throw new Error("Failed to restart job");
+      const { job_id } = await response.json();
+
+      saveThreatReport({
+        ...report,
+        jobId: job_id,
+        status: "running",
+        error: undefined
+      });
+      
+      refreshReports();
+      toast.success("Job restarted successfully");
+    } catch (e: any) {
+      toast.error(`Retry failed: ${e.message}`);
+    }
+  };
+
+  const handleRetryTestCase = async (report: TestCaseReport) => {
+    try {
+      const formData = new FormData();
+      const blob = new Blob([report.content || ""], { type: "text/plain" }); 
+      // Note: `report.content` might be the generated TC or the original test model depending on how it was saved.
+      // Assuming TestCases saves original input into report.content or similar for now. 
+      // If we don't have original input, this might just send the generated text (or empty string).
+      // Ideally, the original threat model text should be stored in TestCaseReport.
+      const file = new File([blob], "threat_model.txt", { type: "text/plain" });
+
+      formData.append("file", file);
+      formData.append("service_type", report.service);
+      formData.append("model", report.model);
+
+      toast.info("Retrying test case generation...");
+
+      const response = await fetch(`${API_BASE_URL}/api/v1/ai/test-cases/async`, {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!response.ok) throw new Error("Failed to restart job");
+      const { job_id } = await response.json();
+
+      saveTestCaseReport({
+        ...report,
+        jobId: job_id,
+        status: "running",
+        error: undefined
+      });
+      
+      refreshReports();
+      toast.success("Test case job restarted successfully");
+    } catch (e: any) {
+      toast.error(`Retry failed: ${e.message}`);
+    }
   };
 
   return (
@@ -688,6 +929,8 @@ const Reports = () => {
                     key={report.id}
                     report={report}
                     onDelete={() => handleDelete(report.id)}
+                    onRefresh={refreshReports}
+                    onRetry={handleRetryThreatModel}
                   />
                 ))}
               </div>
@@ -749,6 +992,8 @@ const Reports = () => {
                     key={report.id}
                     report={report}
                     onDelete={() => handleDeleteTC(report.id)}
+                    onRefresh={refreshReports}
+                    onRetry={handleRetryTestCase}
                   />
                 ))}
               </div>

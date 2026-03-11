@@ -1,0 +1,180 @@
+
+<mxfile host="app.diagrams.net">
+  <diagram name="Group Control Architecture" id="1">
+    <mxGraphModel dx="1500" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1200" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <!-- Azure DevOps Cloud -->
+        <mxCell id="2" value="Azure DevOps" style="ellipse;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="60" y="20" width="100" height="50" as="geometry"/>
+        </mxCell>
+        <!-- GCP Cloud -->
+        <mxCell id="3" value="GCP" style="ellipse;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="60" y="350" width="100" height="50" as="geometry"/>
+        </mxCell>
+        <!-- CMS -->
+        <mxCell id="4" value="CMS" style="shape=mxgraph.office.laptop;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="60" y="420" width="80" height="50" as="geometry"/>
+        </mxCell>
+        <!-- On-Prem HMI (top) -->
+        <mxCell id="5" value="On-Prem HMI" style="shape=mxgraph.office.laptop;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="60" y="100" width="80" height="50" as="geometry"/>
+        </mxCell>
+        <!-- On-Prem HMI (bottom) -->
+        <mxCell id="6" value="On-Prem HMI" style="shape=mxgraph.office.laptop;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="60" y="170" width="80" height="50" as="geometry"/>
+        </mxCell>
+        <!-- NG HMI -->
+        <mxCell id="7" value="NG HMI" style="shape=mxgraph.office.desktop;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="60" y="240" width="80" height="50" as="geometry"/>
+        </mxCell>
+        <!-- Firewall -->
+        <mxCell id="8" value="Firewall" style="shape=mxgraph.cisco.security.firewall;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="180" y="120" width="40" height="120" as="geometry"/>
+        </mxCell>
+        <!-- Main System Box -->
+        <mxCell id="9" value="" style="rounded=1;whiteSpace=wrap;html=1;strokeColor=#000000;fillColor=#f5f5f5;" vertex="1" parent="1">
+          <mxGeometry x="240" y="10" width="700" height="480" as="geometry"/>
+        </mxCell>
+        <!-- System Services (Host) -->
+        <mxCell id="10" value="System services (Host)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="9">
+          <mxGeometry x="20" y="10" width="660" height="60" as="geometry"/>
+        </mxCell>
+        <!-- Bind9 -->
+        <mxCell id="11" value="Bind9" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="10">
+          <mxGeometry x="10" y="20" width="80" height="30" as="geometry"/>
+        </mxCell>
+        <!-- Azure agent -->
+        <mxCell id="12" value="Azure agent" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="10">
+          <mxGeometry x="100" y="20" width="100" height="30" as="geometry"/>
+        </mxCell>
+        <!-- NTP -->
+        <mxCell id="13" value="NTP" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="10">
+          <mxGeometry x="210" y="20" width="80" height="30" as="geometry"/>
+        </mxCell>
+        <!-- Microk8s Box -->
+        <mxCell id="14" value="Microk8s" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#b7e1fc;strokeColor=#039be5;" vertex="1" parent="9">
+          <mxGeometry x="20" y="80" width="660" height="380" as="geometry"/>
+        </mxCell>
+        <!-- Ingress -->
+        <mxCell id="15" value="Ingress" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#039be5;" vertex="1" parent="14">
+          <mxGeometry x="10" y="10" width="80" height="30" as="geometry"/>
+        </mxCell>
+        <!-- Hashicorp Vault -->
+        <mxCell id="16" value="Hashicorp Vault" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#039be5;" vertex="1" parent="14">
+          <mxGeometry x="100" y="10" width="120" height="30" as="geometry"/>
+        </mxCell>
+        <!-- Keycloak -->
+        <mxCell id="17" value="Keycloak" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#039be5;" vertex="1" parent="14">
+          <mxGeometry x="10" y="50" width="80" height="30" as="geometry"/>
+        </mxCell>
+        <!-- NGINX web server (left) -->
+        <mxCell id="18" value="NGINX web server" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#039be5;" vertex="1" parent="14">
+          <mxGeometry x="10" y="90" width="120" height="30" as="geometry"/>
+        </mxCell>
+        <!-- NGINX web server (right) -->
+        <mxCell id="19" value="NGINX web server" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#039be5;" vertex="1" parent="14">
+          <mxGeometry x="140" y="90" width="120" height="30" as="geometry"/>
+        </mxCell>
+        <!-- Open search dashboard -->
+        <mxCell id="20" value="Open search dashboard" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#039be5;" vertex="1" parent="14">
+          <mxGeometry x="10" y="130" width="160" height="30" as="geometry"/>
+        </mxCell>
+        <!-- MQTT broker (secondary) -->
+        <mxCell id="21" value="MQTT broker (secondary)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#039be5;" vertex="1" parent="14">
+          <mxGeometry x="270" y="10" width="140" height="30" as="geometry"/>
+        </mxCell>
+        <!-- MQTT broker (primary) -->
+        <mxCell id="22" value="MQTT broker (primary)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#039be5;" vertex="1" parent="14">
+          <mxGeometry x="420" y="10" width="140" height="30" as="geometry"/>
+        </mxCell>
+        <!-- Telegraf -->
+        <mxCell id="23" value="Telegraf" style="rhombus;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#039be5;" vertex="1" parent="14">
+          <mxGeometry x="350" y="60" width="60" height="60" as="geometry"/>
+        </mxCell>
+        <!-- DB (InfluxDB) -->
+        <mxCell id="24" value="DB (InfluxDB)" style="shape=cylinder;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#039be5;" vertex="1" parent="14">
+          <mxGeometry x="350" y="130" width="80" height="40" as="geometry"/>
+        </mxCell>
+        <!-- Configuration Microservice -->
+        <mxCell id="25" value="Configuration Microservice" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#039be5;" vertex="1" parent="14">
+          <mxGeometry x="520" y="10" width="140" height="30" as="geometry"/>
+        </mxCell>
+        <!-- DB (right 1) -->
+        <mxCell id="26" value="DB" style="shape=cylinder;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#039be5;" vertex="1" parent="14">
+          <mxGeometry x="670" y="10" width="60" height="40" as="geometry"/>
+        </mxCell>
+        <!-- CSMS algorithm API Microservice -->
+        <mxCell id="27" value="CSMS algorithm API Microservice" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#039be5;" vertex="1" parent="14">
+          <mxGeometry x="520" y="60" width="180" height="30" as="geometry"/>
+        </mxCell>
+        <!-- DB (right 2) -->
+        <mxCell id="28" value="DB" style="shape=cylinder;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#039be5;" vertex="1" parent="14">
+          <mxGeometry x="710" y="60" width="60" height="40" as="geometry"/>
+        </mxCell>
+        <!-- Data processor Microservice -->
+        <mxCell id="29" value="Data processor Microservice" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#039be5;" vertex="1" parent="14">
+          <mxGeometry x="520" y="110" width="180" height="30" as="geometry"/>
+        </mxCell>
+        <!-- DB (right 3) -->
+        <mxCell id="30" value="DB" style="shape=cylinder;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#039be5;" vertex="1" parent="14">
+          <mxGeometry x="710" y="110" width="60" height="40" as="geometry"/>
+        </mxCell>
+        <!-- CSMS Algorithm -->
+        <mxCell id="31" value="CSMS Algorithm" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#039be5;" vertex="1" parent="14">
+          <mxGeometry x="520" y="170" width="140" height="30" as="geometry"/>
+        </mxCell>
+        <!-- OCPP server -->
+        <mxCell id="32" value="OCPP server" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#039be5;" vertex="1" parent="14">
+          <mxGeometry x="670" y="170" width="100" height="30" as="geometry"/>
+        </mxCell>
+        <!-- Logstash -->
+        <mxCell id="33" value="Logstash" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#039be5;" vertex="1" parent="14">
+          <mxGeometry x="520" y="220" width="100" height="30" as="geometry"/>
+        </mxCell>
+        <!-- DB (Opensearch) -->
+        <mxCell id="34" value="DB (Opensearch)" style="shape=cylinder;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#039be5;" vertex="1" parent="14">
+          <mxGeometry x="630" y="220" width="100" height="40" as="geometry"/>
+        </mxCell>
+        <!-- PECC -->
+        <mxCell id="35" value="PECC" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="320" y="520" width="100" height="50" as="geometry"/>
+        </mxCell>
+        <!-- vSECC -->
+        <mxCell id="36" value="vSECC" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="520" y="520" width="100" height="50" as="geometry"/>
+        </mxCell>
+        <!-- Connectors (examples, not all for brevity) -->
+        <mxCell id="37" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=blockThin;endFill=1;" edge="1" parent="1" source="2" target="9">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="38" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=blockThin;endFill=1;" edge="1" parent="1" source="5" target="8">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="39" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=blockThin;endFill=1;" edge="1" parent="1" source="6" target="8">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="40" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=blockThin;endFill=1;" edge="1" parent="1" source="7" target="8">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="41" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=blockThin;endFill=1;" edge="1" parent="1" source="8" target="9">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="42" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=blockThin;endFill=1;" edge="1" parent="1" source="3" target="9">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="43" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=blockThin;endFill=1;" edge="1" parent="1" source="4" target="3">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="44" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=blockThin;endFill=1;" edge="1" parent="1" source="9" target="35">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="45" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=blockThin;endFill=1;" edge="1" parent="1" source="9" target="36">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
+

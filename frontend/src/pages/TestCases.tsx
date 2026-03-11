@@ -114,6 +114,8 @@ const TestCases = () => {
   const [models, setModels] = useState<Model[]>([]);
   const [isLoadingModels, setIsLoadingModels] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [currentPhase, setCurrentPhase] = useState("");
+  const [streamingText, setStreamingText] = useState("");
   const [testCases, setTestCases] = useState<TestCase[]>([]);
   const [summary, setSummary] = useState<TestCaseSummary | null>(null);
 
@@ -274,167 +276,224 @@ const TestCases = () => {
     }
 
     setIsGenerating(true);
+    setCurrentPhase("Initializing async job...");
     setTestCases([]);
     setSummary(null);
+    setStreamingText("");
+
+    const formData = new FormData();
+    // Re-use logic: if a file is selected, use it. Else convert text to a Blob and upload.
+    if (inputFile) {
+      formData.append("file", inputFile);
+    } else {
+      const blob = new Blob([threatModel], { type: "text/plain" });
+      const file = new File([blob], "threat_model.txt", { type: "text/plain" });
+      formData.append("file", file);
+    }
+    formData.append("service_type", serverType);
+    if (selectedModel) formData.append("model", selectedModel);
+    if (apiKey) formData.append("api_key", apiKey);
+    if (serverUrl) formData.append("server_url", serverUrl);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/v1/ai/generate-test-cases`, {
+      const response = await fetch(`${API_BASE_URL}/api/v1/ai/test-cases/async`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          threat_model: threatModel,
-          service_type: serverType,
-          model: selectedModel,
-          api_key: apiKey || undefined,
-          server_url: serverUrl || undefined,
-        }),
+        body: formData,
       });
 
-      if (response.ok) {
-        const data = await response.json();
-        const cases = data.test_cases || [];
-        // Use server-provided summary, or derive one from the test cases so the
-        // stats panel never disappears just because the model omitted the field.
-        const sum: TestCaseSummary | null = data.summary ?? (
-          cases.length
-            ? {
-                total_tests: cases.length,
-                by_risk: cases.reduce((acc: Record<string, number>, tc: any) => {
-                  const r = tc.risk_level || "Unknown";
-                  acc[r] = (acc[r] || 0) + 1;
-                  return acc;
-                }, {}),
-                coverage: [],
-              }
-            : null
-        );
-        setTestCases(cases);
-        setSummary(sum);
-
-        // Build markdown content (same as handleDownloadMarkdown)
-        let md = "# Security & Penetration Test Cases\n\n";
-        md += `**Generated on:** ${new Date().toISOString()}\n\n`;
-        if (sum) {
-          md += "## Summary\n";
-          md += `- Total Test Cases: ${sum.total_tests}\n`;
-          if (sum.by_risk) {
-            md += "- By Risk Level:\n";
-            Object.entries(sum.by_risk).forEach(([level, count]) => {
-              md += `  - ${level}: ${count}\n`;
-            });
-          }
-          if (sum.coverage?.length) {
-            md += `- Coverage: ${sum.coverage.join(", ")}\n`;
-          }
-          md += "\n";
-        }
-        if (cases.length === 0) {
-          toast.warning("The model returned 0 test cases. The output may have been malformed JSON — check backend logs for details.");
-          setIsGenerating(false);
-          return;
-        }
-
-        md += "## Test Cases\n\n";
-        cases.forEach((tc: any) => {
-          md += `### ${tc.id}: ${tc.title}\n`;
-          md += `- **Risk Level**: ${tc.risk_level}\n`;
-          if (tc.category) md += `- **Category**: ${tc.category}\n`;
-          if (tc.threat_id && tc.threat_id !== "N/A") md += `- **Threat ID**: ${tc.threat_id}\n`;
-          if (tc.objective) md += `- **Objective**: ${tc.objective}\n\n`;
-
-          // preconditions (v2 structured objects or legacy plain strings)
-          if (tc.preconditions?.length) {
-            md += "**Preconditions**:\n";
-            tc.preconditions.forEach((p: any) => {
-              md += typeof p === "string"
-                ? `- ${p}\n`
-                : `- [${p.type}] ${p.url ?? ""} → ${p.expected_status ?? ""}\n`;
-            });
-            md += "\n";
-          }
-
-          // v2 execution block
-          if (tc.execution) {
-            md += `**Execution Mode**: ${tc.execution.mode}\n`;
-            if (tc.execution.tool) {
-              md += `**Tool**: ${tc.execution.tool.name}`;
-              if (tc.execution.tool.docker_image) md += ` (${tc.execution.tool.docker_image})`;
-              md += "\n";
-              if (tc.execution.tool.command?.length)
-                md += `\`\`\`\n${tc.execution.tool.command.join(" ")}\n\`\`\`\n`;
-            }
-            if (tc.execution.instructions?.length) {
-              md += "**Instructions**:\n";
-              tc.execution.instructions.forEach((s: string, i: number) => (md += `${i + 1}. ${s}\n`));
-            }
-            if (tc.execution.checklist?.length) {
-              md += "**Checklist**:\n";
-              tc.execution.checklist.forEach((s: string) => (md += `- [ ] ${s}\n`));
-            }
-            md += "\n";
-          }
-
-          // v2 assertions
-          if (tc.assertions?.length) {
-            md += "**Assertions**:\n";
-            tc.assertions.forEach((a: any) => {
-              let line = `- [${a.type}]`;
-              if (a.operator) line += ` ${a.operator}`;
-              if (a.expected !== undefined) line += ` ${JSON.stringify(a.expected)}`;
-              if (a.value !== undefined) line += ` contains "${a.value}"`;
-              md += line + "\n";
-            });
-            md += "\n";
-          }
-
-          // v1 legacy fallback
-          if (!tc.execution && tc.steps?.length) {
-            md += "**Test Steps**:\n";
-            tc.steps.forEach((step: string) => (md += `${step}\n`));
-            md += `\n**Expected Result**: ${tc.expected_result ?? ""}\n`;
-            if (tc.tools?.length) md += `\n**Tools**: ${tc.tools.join(", ")}\n`;
-          }
-
-          if (tc.references?.length) md += `\n**References**: ${tc.references.join(", ")}\n`;
-          md += "\n---\n\n";
-        });
-
-        // Derive a human-readable source label
-        const srcLabel = selectedReport
-          ? `${selectedReport.filename} (${selectedReport.frameworkLabel})`
-          : inputFile
-          ? inputFile.name
-          : "Free Text";
-
-        saveTestCaseReport({
-          sourceLabel: srcLabel,
-          model: selectedModel,
-          service: serverType,
-          timestamp: new Date().toISOString(),
-          totalTests: sum?.total_tests ?? cases.length,
-          byRisk: sum?.by_risk ?? {},
-          coverage: sum?.coverage ?? [],
-          testCases: cases,
-          summary: sum,
-          meta: data.meta,
-          content: md,
-        });
-
-        toast.success(`Generated ${cases.length} test cases and saved to Reports!`);
-      } else {
+      if (!response.ok) {
         let detail = `HTTP ${response.status}`;
         try {
           const err = await response.json();
           detail = err.detail ?? detail;
         } catch { /* non-JSON body */ }
-        toast.error(`Generation failed: ${detail}`);
+        toast.error(`Analysis failed to start: ${detail}`);
+        setIsGenerating(false);
+        setCurrentPhase("");
+        return;
       }
+
+      const { job_id, status } = await response.json();
+      setCurrentPhase(`Job spawned. Job ID: ${job_id}`);
+
+      const srcLabel = selectedReport
+        ? `${selectedReport.filename} (${selectedReport.frameworkLabel})`
+        : inputFile
+        ? inputFile.name
+        : "Free Text";
+
+      // Save initial running report
+      const initialReport = saveTestCaseReport({
+        sourceLabel: srcLabel,
+        model: selectedModel,
+        service: serverType,
+        timestamp: new Date().toISOString(),
+        totalTests: 0,
+        byRisk: {},
+        coverage: [],
+        testCases: [],
+        summary: null,
+        content: "Generating test cases in the background. You can navigate away and check the Reports tab later...",
+        jobId: job_id,
+        status: "running"
+      });
+
+      // Polling mechanism
+      const pollInterval = setInterval(async () => {
+        try {
+          const pollRes = await fetch(`${API_BASE_URL}/api/v1/ai/jobs/${job_id}`);
+          if (!pollRes.ok) return;
+          const jobData = await pollRes.json();
+          
+          if (jobData.partial_content) {
+            setStreamingText(jobData.partial_content);
+          }
+          
+          if (jobData.status === "completed" && jobData.result) {
+            clearInterval(pollInterval);
+            setIsGenerating(false);
+            setCurrentPhase("Completed!");
+            
+            const resultData = jobData.result;
+            const cases = resultData.test_cases || [];
+            
+            const sum: TestCaseSummary | null = resultData.summary ?? (
+              cases.length
+                ? {
+                    total_tests: cases.length,
+                    by_risk: cases.reduce((acc: Record<string, number>, tc: any) => {
+                      const r = tc.risk_level || "Unknown";
+                      acc[r] = (acc[r] || 0) + 1;
+                      return acc;
+                    }, {}),
+                    coverage: [],
+                  }
+                : null
+            );
+            
+            setTestCases(cases);
+            setSummary(sum);
+
+            // Generate content
+            let md = "# Security & Penetration Test Cases\\n\\n";
+            md += `**Generated on:** ${new Date().toISOString()}\\n\\n`;
+            if (sum) {
+              md += "## Summary\\n";
+              md += `- Total Test Cases: ${sum.total_tests}\\n`;
+              if (sum.by_risk) {
+                md += "- By Risk Level:\\n";
+                Object.entries(sum.by_risk).forEach(([level, count]) => {
+                  md += `  - ${level}: ${count}\\n`;
+                });
+              }
+              if (sum.coverage?.length) {
+                md += `- Coverage: ${sum.coverage.join(", ")}\\n`;
+              }
+              md += "\\n";
+            }
+
+            if (cases.length === 0) {
+              toast.warning("The model returned 0 test cases.");
+            } else {
+              md += "## Test Cases\\n\\n";
+              cases.forEach((tc: any) => {
+                md += `### ${tc.id}: ${tc.title}\\n`;
+                md += `- **Risk Level**: ${tc.risk_level}\\n`;
+                if (tc.category) md += `- **Category**: ${tc.category}\\n`;
+                if (tc.threat_id && tc.threat_id !== "N/A") md += `- **Threat ID**: ${tc.threat_id}\\n`;
+                if (tc.objective) md += `- **Objective**: ${tc.objective}\\n\\n`;
+
+                if (tc.preconditions?.length) {
+                  md += "**Preconditions**:\\n";
+                  tc.preconditions.forEach((p: any) => {
+                    md += typeof p === "string"
+                      ? `- ${p}\\n`
+                      : `- [${p.type}] ${p.url ?? ""} → ${p.expected_status ?? ""}\\n`;
+                  });
+                  md += "\\n";
+                }
+
+                if (tc.execution) {
+                  md += `**Execution Mode**: ${tc.execution.mode}\\n`;
+                  if (tc.execution.tool) {
+                    md += `**Tool**: ${tc.execution.tool.name}`;
+                    if (tc.execution.tool.docker_image) md += ` (${tc.execution.tool.docker_image})`;
+                    md += "\\n";
+                    if (tc.execution.tool.command?.length)
+                      md += `\`\`\`\\n${tc.execution.tool.command.join(" ")}\\n\`\`\`\\n`;
+                  }
+                  if (tc.execution.instructions?.length) {
+                    md += "**Instructions**:\\n";
+                    tc.execution.instructions.forEach((s: string, i: number) => (md += `${i + 1}. ${s}\\n`));
+                  }
+                  if (tc.execution.checklist?.length) {
+                    md += "**Checklist**:\\n";
+                    tc.execution.checklist.forEach((s: string) => (md += `- [ ] ${s}\\n`));
+                  }
+                  md += "\\n";
+                }
+
+                if (tc.assertions?.length) {
+                  md += "**Assertions**:\\n";
+                  tc.assertions.forEach((a: any) => {
+                    let line = `- [${a.type}]`;
+                    if (a.operator) line += ` ${a.operator}`;
+                    if (a.expected !== undefined) line += ` ${JSON.stringify(a.expected)}`;
+                    if (a.value !== undefined) line += ` contains "${a.value}"`;
+                    md += line + "\\n";
+                  });
+                  md += "\\n";
+                }
+
+                if (!tc.execution && tc.steps?.length) {
+                  md += "**Test Steps**:\\n";
+                  tc.steps.forEach((step: string) => (md += `${step}\\n`));
+                  md += `\\n**Expected Result**: ${tc.expected_result ?? ""}\\n`;
+                  if (tc.tools?.length) md += `\\n**Tools**: ${tc.tools.join(", ")}\\n`;
+                }
+
+                if (tc.references?.length) md += `\\n**References**: ${tc.references.join(", ")}\\n`;
+                md += "\\n---\\n\\n";
+              });
+            }
+
+            // Update Report
+            saveTestCaseReport({
+              ...initialReport,
+              status: "completed",
+              totalTests: sum?.total_tests ?? cases.length,
+              byRisk: sum?.by_risk ?? {},
+              coverage: sum?.coverage ?? [],
+              testCases: cases,
+              summary: sum,
+              content: md,
+            });
+
+            toast.success(`Generated ${cases.length} test cases and saved to Reports!`);
+
+          } else if (jobData.status === "failed") {
+            clearInterval(pollInterval);
+            setIsGenerating(false);
+            setCurrentPhase("Job Failed");
+            
+            saveTestCaseReport({
+              ...initialReport,
+              status: "failed",
+              error: jobData.error
+            });
+            toast.error(`Job failed: ${jobData.error}`);
+          } else {
+            setCurrentPhase(`Job is running... (${jobData.progress}%)`);
+          }
+        } catch (err) {
+          console.error("Poll error", err);
+        }
+      }, 1000);
+
     } catch (error) {
       toast.error(`Network error: ${error}`);
-    } finally {
       setIsGenerating(false);
+      setCurrentPhase("");
     }
   };
 
@@ -811,17 +870,34 @@ const TestCases = () => {
                 )}
               </div>
 
+              {currentPhase && (
+                <div className="mt-4 text-sm font-medium text-muted-foreground bg-muted p-2 rounded text-center animate-pulse">
+                  {currentPhase}
+                </div>
+              )}
+
+              {isGenerating && streamingText && (
+                <Card className="mt-6 border-dashed border-primary bg-primary/5">
+                  <CardContent className="pt-6">
+                    <pre className="text-xs font-mono bg-muted/50 p-4 rounded-md overflow-hidden text-muted-foreground whitespace-pre-wrap max-h-96 overflow-y-auto">
+                      {streamingText}
+                      <span className="animate-pulse">_</span>
+                    </pre>
+                  </CardContent>
+                </Card>
+              )}
+
               {/* Generate Button */}
               <Button
                 onClick={handleGenerate}
                 disabled={!threatModel.trim() || !selectedModel || isGenerating}
-                className="w-full"
+                className="w-full mt-4"
                 size="lg"
               >
                 {isGenerating ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Generating Test Cases...
+                    Generating in Background...
                   </>
                 ) : (
                   <>

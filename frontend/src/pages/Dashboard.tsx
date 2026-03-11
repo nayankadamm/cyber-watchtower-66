@@ -3,6 +3,7 @@ import ScanInput from "@/components/ScanInput";
 import ActiveScans from "@/components/ActiveScans";
 import VulnerabilitySummary from "@/components/VulnerabilitySummary";
 import VulnerabilityChart from "@/components/VulnerabilityChart";
+import AIStats from "@/components/AIStats";
 
 const Dashboard = () => {
   return (
@@ -15,6 +16,8 @@ const Dashboard = () => {
             Automated penetration testing and vulnerability management
           </p>
         </div>
+
+        <AIStats />
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">

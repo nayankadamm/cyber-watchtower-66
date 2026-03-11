@@ -66,20 +66,6 @@ const Header = () => {
                 Dashboard
               </NavLink>
               <NavLink
-                to="/scans"
-                className="px-4 py-2 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-                activeClassName="text-primary bg-primary/10"
-              >
-                Scans
-              </NavLink>
-              <NavLink
-                to="/reports"
-                className="px-4 py-2 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-                activeClassName="text-primary bg-primary/10"
-              >
-                Reports
-              </NavLink>
-              <NavLink
                 to="/threat-model"
                 className="px-4 py-2 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
                 activeClassName="text-primary bg-primary/10"
@@ -92,6 +78,20 @@ const Header = () => {
                 activeClassName="text-primary bg-primary/10"
               >
                 🧪 Test Cases
+              </NavLink>
+              <NavLink
+                to="/scans"
+                className="px-4 py-2 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                activeClassName="text-primary bg-primary/10"
+              >
+                Scans
+              </NavLink>
+              <NavLink
+                to="/reports"
+                className="px-4 py-2 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                activeClassName="text-primary bg-primary/10"
+              >
+                Reports
               </NavLink>
               <NavLink
                 to="/settings"

@@ -64,6 +64,13 @@ export async function downloadPDF(
     const margin = 10;
     const contentWidth = pageWidth - margin * 2;
 
+    // Fill page with dark background to match the captured content
+    const fillPageBg = () => {
+      pdf.setFillColor(26, 26, 46); // #1a1a2e
+      pdf.rect(0, 0, pageWidth, pageHeight, "F");
+    };
+    fillPageBg();
+
     // Calculate image dimensions to fit page width
     const imgWidth = contentWidth;
     const imgHeight = (canvas.height * imgWidth) / canvas.width;
@@ -119,6 +126,7 @@ export async function downloadPDF(
 
         if (remainingHeight > 0) {
           pdf.addPage();
+          fillPageBg();
           yOffset = margin;
         }
       }

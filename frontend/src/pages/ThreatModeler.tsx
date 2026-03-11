@@ -31,7 +31,7 @@ import {
   downloadThreatDragonJSON,
   extractMermaidFromMarkdown,
 } from "@/lib/export-utils";
-import { saveThreatReport } from "@/lib/threat-reports";
+import { saveThreatReport, getThreatReports } from "@/lib/threat-reports";
 
 type ServerType = "ollama" | "lmstudio" | "huggingface" | "copilot" | "openai" | "anthropic" | "gemini" | "azure" | "openrouter";
 
@@ -295,7 +295,7 @@ const ThreatModeler = () => {
     setIsStreaming(true);
     setAnalysisResult(null);
     setStreamingText("");
-    setCurrentPhase("");
+    setCurrentPhase("Initializing async job...");
     setValidation(null);
 
     const formData = new FormData();
@@ -310,98 +310,102 @@ const ThreatModeler = () => {
     formData.append("server_url", serverUrl);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/v1/ai/threat-model/stream`, {
+      const response = await fetch(`${API_BASE_URL}/api/v1/ai/threat-model/async`, {
         method: "POST",
         body: formData,
       });
 
       if (!response.ok) {
         const error = await response.json();
-        toast.error(`Analysis failed: ${error.detail}`);
+        toast.error(`Analysis failed to start: ${error.detail}`);
         setIsAnalyzing(false);
         setIsStreaming(false);
         return;
       }
 
-      const reader = response.body?.getReader();
-      if (!reader) {
-        toast.error("Streaming not supported");
-        setIsAnalyzing(false);
-        setIsStreaming(false);
-        return;
+      const { job_id, status } = await response.json();
+      setCurrentPhase(`Job spawned. Job ID: ${job_id}`);
+      
+      const fw = threatFrameworks.find((f) => f.value === framework);
+      
+      // Save original architecture file content for potential retries
+      let architectureContent = "";
+      try {
+        architectureContent = await selectedFile.text();
+      } catch (e) {
+        console.error("Failed to read architecture file for retry data:", e);
       }
 
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let accumulated = "";
+      // Save initial running report
+      const initialReport = saveThreatReport({
+        filename: selectedFile.name,
+        framework,
+        frameworkLabel: fw?.label ?? framework.toUpperCase(),
+        analysisMode,
+        domain,
+        compliance,
+        model: selectedModel,
+        service: serverType,
+        timestamp: new Date().toISOString(),
+        content: "Generating your threat model in the background. You can navigate away and check the Reports tab later...",
+        jobId: job_id,
+        status: "running",
+        sourceArchitecture: architectureContent
+      });
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-
-        for (const line of lines) {
-          if (!line.startsWith("data: ")) continue;
-          try {
-            const event = JSON.parse(line.slice(6));
-
-            switch (event.type) {
-              case "chunk":
-                accumulated += event.content;
-                setStreamingText(accumulated);
-                // Auto-scroll to bottom
-                if (resultRef.current) {
-                  resultRef.current.scrollTop = resultRef.current.scrollHeight;
-                }
-                break;
-              case "phase":
-                setCurrentPhase(event.phase);
-                break;
-              case "validation":
-                setValidation(event);
-                break;
-              case "done": {
-                const result = {
-                  threat_model: accumulated,
-                  service_used: event.service_used,
-                  model_used: event.model_used,
-                  timestamp: event.timestamp,
-                };
-                setAnalysisResult(result);
-                setIsStreaming(false);
-                // Persist to Reports history
-                const fw = threatFrameworks.find((f) => f.value === framework);
-                saveThreatReport({
-                  filename: selectedFile?.name ?? "unknown",
-                  framework,
-                  frameworkLabel: fw?.label ?? framework.toUpperCase(),
-                  analysisMode,
-                  domain,
-                  compliance,
-                  model: event.model_used ?? selectedModel,
-                  service: event.service_used ?? serverType,
-                  timestamp: event.timestamp ?? new Date().toISOString(),
-                  content: accumulated,
-                });
-                toast.success("Threat analysis completed and saved to Reports!");
-                break;
-              }
-              case "error":
-                toast.error(`Analysis error: ${event.message}`);
-                setIsStreaming(false);
-                break;
+      // Rapid polling mechanism for active streaming view
+      const pollInterval = setInterval(async () => {
+        try {
+          const pollRes = await fetch(`${API_BASE_URL}/api/v1/ai/jobs/${job_id}`);
+          if (!pollRes.ok) return;
+          const jobData = await pollRes.json();
+          
+          if (jobData.status === "completed" && jobData.result) {
+            clearInterval(pollInterval);
+            setIsStreaming(false);
+            setIsAnalyzing(false);
+            setStreamingText("");
+            setAnalysisResult({
+              threat_model: jobData.result.threat_model,
+              service_used: jobData.result.service_used,
+              model_used: jobData.result.model_used,
+              timestamp: jobData.result.timestamp,
+            });
+            setCurrentPhase("Completed!");
+            
+            // Re-fetch report by ID to merge updates
+            saveThreatReport({
+              ...initialReport,
+              status: "completed",
+              content: jobData.result.threat_model
+            });
+            toast.success("Threat analysis completed and saved to Reports!");
+          } else if (jobData.status === "failed") {
+            clearInterval(pollInterval);
+            setIsStreaming(false);
+            setIsAnalyzing(false);
+            setCurrentPhase("Job Failed");
+            
+            saveThreatReport({
+              ...initialReport,
+              status: "failed",
+              error: jobData.error
+            });
+            toast.error(`Job failed: ${jobData.error}`);
+          } else {
+            // Still running 
+            if (jobData.partial_content) {
+              setStreamingText(jobData.partial_content);
             }
-          } catch {
-            // skip malformed SSE lines
+            setCurrentPhase(`Job is running... (${jobData.progress}%)`);
           }
+        } catch (err) {
+          console.error("Poll error", err);
         }
-      }
+      }, 1000);
+
     } catch (error) {
       toast.error(`Error: ${error}`);
-    } finally {
       setIsAnalyzing(false);
       setIsStreaming(false);
     }

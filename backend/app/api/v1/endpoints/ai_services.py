@@ -17,6 +17,9 @@ from app.services.ai_service import ai_service
 from app.ai_modules.threat_modeler.threat_modeler_universal import UniversalThreatModeler
 from app.ai_modules.threat_modeler.architecture_validator import ArchitectureValidator
 from app.ai_modules.threat_modeler.diagram_parser import DiagramConverter
+import uuid
+import asyncio
+from app.services.ai_job_manager import ai_job_manager
 
 # Check for Hugging Face dependencies
 HAS_HUGGINGFACE = False
@@ -107,6 +110,15 @@ class ThreatModelResponse(BaseModel):
     service_used: Optional[str] = None
     model_used: Optional[str] = None
     timestamp: Optional[str] = None
+
+
+class JobStatusResponse(BaseModel):
+    job_id: str
+    status: str
+    progress: int
+    result: Optional[Dict[str, Any]] = None
+    error: Optional[str] = None
+    partial_content: Optional[str] = None
 
 
 # Endpoints
@@ -798,6 +810,352 @@ async def generate_threat_model(
         import traceback
         error_traceback = traceback.format_exc()
         print(f"DEBUG: Threat modeling error: {error_traceback}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/jobs/{job_id}", response_model=JobStatusResponse)
+async def get_ai_job_status(job_id: str):
+    """
+    Check the status of an async AI job.
+    """
+    job = ai_job_manager.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+        
+    return {
+        "job_id": job["id"],
+        "status": job["status"],
+        "progress": job.get("progress", 0),
+        "result": job.get("result"),
+        "error": job.get("error"),
+        "partial_content": job.get("partial_content")
+    }
+
+
+def _process_threat_model_background(
+    job_id: str,
+    architecture_content: str,
+    service_type: str,
+    model: str,
+    analysis_mode: str,
+    framework: str,
+    domain: str,
+    compliance_list: list,
+    api_key: str,
+    server_url: str
+):
+    """Background task to generate threat model and update job status."""
+    print(f"[{job_id}] Starting async background threat modeling with {model} via {service_type}", flush=True)
+    try:
+        # Initialize threat modeler based on service type
+        if service_type == "huggingface":
+            threat_modeler = UniversalThreatModeler(model=model, backend="huggingface")
+            if not threat_modeler.load_model():
+                ai_job_manager.update_job_error(job_id, "Failed to load Hugging Face model")
+                return
+        elif service_type == "copilot":
+            threat_modeler = UniversalThreatModeler(
+                model=model, backend="copilot",
+                copilot_token=COPILOT_TOKEN,
+                api_key=api_key or COPILOT_TOKEN
+            )
+            if not threat_modeler.load_model():
+                ai_job_manager.update_job_error(job_id, "Failed to initialize GitHub Models client.")
+                return
+        elif service_type in ("openai", "anthropic", "gemini", "openrouter"):
+            threat_modeler = UniversalThreatModeler(model=model, backend=service_type, api_key=api_key)
+            if not threat_modeler.load_model():
+                ai_job_manager.update_job_error(job_id, f"Failed to initialize {service_type} client.")
+                return
+        elif service_type == "azure":
+            threat_modeler = UniversalThreatModeler(
+                model=model, backend="azure",
+                api_key=api_key,
+                azure_url=server_url
+            )
+            if not threat_modeler.load_model():
+                ai_job_manager.update_job_error(job_id, "Failed to initialize Azure OpenAI client.")
+                return
+        else:
+            threat_modeler = UniversalThreatModeler(model=model, backend=service_type)
+
+        # Generate threat analysis
+        if analysis_mode == "matrix":
+            result = threat_modeler.generate_threat_matrix(architecture_content)
+            if result.get("success"):
+                threat_analysis = threat_modeler.format_threat_matrix(result, format_type="markdown")
+            else:
+                ai_job_manager.update_job_error(job_id, result.get("error"))
+                return
+                
+        elif analysis_mode == "diagram":
+            result = threat_modeler.generate_sdl_diagram(architecture_content)
+            if result.get("success"):
+                threat_analysis = threat_modeler.format_sdl_diagram(result)
+            else:
+                ai_job_manager.update_job_error(job_id, result.get("error", "Diagram generation failed"))
+                return
+                
+        elif analysis_mode == "component_wise":
+            # Use streaming to avoid timeout with slower models
+            prompt = threat_modeler.create_component_wise_prompt(
+                architecture_content,
+                domain=domain if domain != "general" else None,
+                compliance=compliance_list if compliance_list else None,
+            )
+            accumulated = ""
+            for item in threat_modeler.generate_analysis_stream(prompt):
+                if "chunk" in item:
+                    accumulated += item["chunk"]
+                    ai_job_manager.append_job_partial(job_id, item["chunk"])
+                elif "error" in item:
+                    ai_job_manager.update_job_error(job_id, item.get("error", "Component-wise analysis failed"))
+                    return
+            threat_analysis = accumulated
+
+        elif analysis_mode == "comprehensive":
+            prompt = threat_modeler.create_framework_prompt(
+                framework,
+                architecture_content,
+                focus_areas=None,
+                domain=domain if domain != "general" else None,
+                compliance=compliance_list if compliance_list else None
+            )
+            accumulated = ""
+            for item in threat_modeler.generate_analysis_stream(prompt):
+                if "chunk" in item:
+                    accumulated += item["chunk"]
+                    ai_job_manager.append_job_partial(job_id, item["chunk"])
+                elif "error" in item:
+                    ai_job_manager.update_job_error(job_id, item.get("error", "Threat modeling failed"))
+                    return
+            threat_analysis_text = accumulated
+            
+            matrix_result = threat_modeler.generate_threat_matrix(architecture_content)
+            matrix_output = threat_modeler.format_threat_matrix(matrix_result, format_type="markdown") if matrix_result.get("success") else ""
+            
+            diagram_result = threat_modeler.generate_sdl_diagram(architecture_content)
+            diagram_output = threat_modeler.format_sdl_diagram(diagram_result) if diagram_result.get("success") else ""
+            
+            gen_timestamp = datetime.now().isoformat()
+            comprehensive_sections = [
+                "# Comprehensive Threat Analysis Report", "",
+                f"**Model:** {model}",
+                f"**Service:** {service_type}",
+                f"**Generated:** {gen_timestamp}",
+                "", "---", "", threat_analysis_text,
+            ]
+            if matrix_output:
+                comprehensive_sections.extend(["", "---", "", "## Threat Matrix Analysis", "", matrix_output])
+            if diagram_output:
+                comprehensive_sections.extend(["", "---", "", diagram_output])
+            
+            threat_analysis = "\n".join(comprehensive_sections)
+        else:
+            prompt = threat_modeler.create_framework_prompt(
+                framework,
+                architecture_content,
+                focus_areas=None,
+                domain=domain if domain != "general" else None,
+                compliance=compliance_list if compliance_list else None
+            )
+            accumulated = ""
+            for item in threat_modeler.generate_analysis_stream(prompt):
+                if "chunk" in item:
+                    accumulated += item["chunk"]
+                    ai_job_manager.append_job_partial(job_id, item["chunk"])
+                elif "error" in item:
+                    ai_job_manager.update_job_error(job_id, item.get("error", "Threat modeling failed"))
+                    return
+            threat_analysis = accumulated
+
+        final_result = {
+            "success": True,
+            "threat_model": threat_analysis,
+            "service_used": service_type,
+            "model_used": model,
+            "timestamp": datetime.now().isoformat()
+        }
+        print(f"[{job_id}] Successfully generated async model", flush=True)
+        ai_job_manager.update_job_success(job_id, final_result)
+
+    except Exception as e:
+        import traceback
+        err_msg = str(e)
+        print(f"[{job_id}] Failed async generation: {err_msg}\n{traceback.format_exc()}", flush=True)
+        ai_job_manager.update_job_error(job_id, f"Server error: {err_msg}")
+
+
+@router.post("/threat-model/async")
+async def generate_threat_model_async(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    service_type: str = Form("ollama"),
+    model: str = Form(None),
+    analysis_mode: str = Form("basic"),
+    framework: str = Form("stride"),
+    domain: str = Form("general"),
+    compliance: str = Form(""),
+    api_key: str = Form(""),
+    server_url: str = Form(""),
+):
+    """
+    Generate threat model asynchronously in the background.
+    Returns a job_id immediately which can be polled.
+    """
+    job_id = f"tm_{uuid.uuid4().hex[:8]}"
+    
+    try:
+        # Save file to temp and convert architecture
+        suffix = Path(file.filename).suffix
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix, mode='wb') as tmp_file:
+            content = await file.read()
+            tmp_file.write(content)
+            temp_filename = tmp_file.name
+        
+        converter = DiagramConverter()
+        if converter.is_diagram_file(temp_filename):
+            architecture_content = converter.convert_to_markdown(temp_filename)
+        else:
+            architecture_content = content.decode('utf-8')
+            
+        try:
+            os.unlink(temp_filename)
+        except:
+            pass
+            
+        validator = ArchitectureValidator()
+        validation_result = validator.validate(architecture_content)
+        compliance_list = [c.strip() for c in compliance.split(",")] if compliance else []
+        
+        # Init job
+        ai_job_manager.create_job(job_id, "threat_model", metadata={
+            "filename": file.filename,
+            "model": model,
+            "service": service_type,
+            "analysis_mode": analysis_mode,
+            "framework": framework,
+            "validation": {
+                "score": validation_result.score,
+                "found_sections": validation_result.found_sections,
+                "missing_sections": validation_result.missing_sections,
+                "recommendations": validation_result.recommendations
+            }
+        })
+        
+        background_tasks.add_task(
+            _process_threat_model_background,
+            job_id,
+            architecture_content,
+            service_type,
+            model,
+            analysis_mode,
+            framework,
+            domain,
+            compliance_list,
+            api_key,
+            server_url
+        )
+        
+        # Periodic cleanup of old jobs
+        background_tasks.add_task(ai_job_manager.cleanup_old_jobs)
+        
+        return {"job_id": job_id, "status": "running"}
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to submit task: {str(e)}")
+
+
+async def _process_test_cases_background(
+    job_id: str,
+    threat_model_content: str,
+    service_type: str,
+    model: str,
+    api_key: str,
+    server_url: str
+):
+    print(f"[{job_id}] Starting async background test cases generation with {model} via {service_type}", flush=True)
+    try:
+        request = TestCaseRequest(
+            threat_model=threat_model_content,
+            service_type=service_type,
+            model=model,
+            api_key=api_key,
+            server_url=server_url
+        )
+        
+        # Stream output
+        for data in _test_case_event_stream(request):
+            if data["type"] == "chunk":
+                ai_job_manager.append_job_partial(job_id, data["content"])
+            elif data["type"] == "error":
+                ai_job_manager.update_job_error(job_id, data["message"])
+                return
+            elif data["type"] == "done":
+                final_result = {
+                    "success": True,
+                    "test_cases": data.get("test_cases", []),
+                    "summary": data.get("summary", {}),
+                    "service_used": data.get("service_used"),
+                    "model_used": data.get("model_used"),
+                    "timestamp": datetime.now().isoformat()
+                }
+                ai_job_manager.update_job_success(job_id, final_result)
+                return
+
+    except HTTPException as he:
+        err_msg = he.detail
+        print(f"[{job_id}] HTTP error in test cases generation: {err_msg}", flush=True)
+        ai_job_manager.update_job_error(job_id, f"Error: {err_msg}")
+    except Exception as e:
+        import traceback
+        err_msg = str(e)
+        print(f"[{job_id}] Failed async test cases generation: {err_msg}\n{traceback.format_exc()}", flush=True)
+        ai_job_manager.update_job_error(job_id, f"Server error: {err_msg}")
+
+
+@router.post("/test-cases/async")
+async def generate_test_cases_async(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    service_type: str = Form("ollama"),
+    model: str = Form(None),
+    api_key: str = Form(""),
+    server_url: str = Form(""),
+):
+    """
+    Generate test cases asynchronously from a threat model.
+    Returns a job_id immediately which can be polled.
+    """
+    job_id = f"tc_{uuid.uuid4().hex[:8]}"
+    
+    try:
+        content = await file.read()
+        threat_model_content = content.decode('utf-8')
+        
+        # Init job
+        ai_job_manager.create_job(job_id, "test_cases", metadata={
+            "sourceLabel": file.filename,
+            "model": model,
+            "service": service_type,
+        })
+        
+        background_tasks.add_task(
+            _process_test_cases_background,
+            job_id,
+            threat_model_content,
+            service_type,
+            model,
+            api_key,
+            server_url
+        )
+        
+        background_tasks.add_task(ai_job_manager.cleanup_old_jobs)
+        
+        return {"job_id": job_id, "status": "running"}
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to submit task: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Threat modeling failed: {str(e)} - {type(e).__name__}")
 
 
@@ -1220,73 +1578,70 @@ async def generate_test_cases_stream(request: TestCaseRequest):
     """
     import json as _json
 
-    def sse(data: dict) -> str:
-        return f"data: {_json.dumps(data)}\n\n"
+def _test_case_event_stream(request: TestCaseRequest):
+    try:
+        from app.ai_modules.test_case_generator.gen_tc_from_threatmodel import (
+            SYSTEM_PROMPT,
+            check_ollama_running,
+            check_lmstudio_running,
+            _parse_model_output,
+        )
+        import textwrap, requests as _req
 
-    def event_stream():
-        try:
-            from app.ai_modules.test_case_generator.gen_tc_from_threatmodel import (
-                SYSTEM_PROMPT,
-                check_ollama_running,
-                check_lmstudio_running,
-                _parse_model_output,
-            )
-            import textwrap, requests as _req
+        # --- service check ---
+        if request.service_type == "ollama":
+            if not check_ollama_running():
+                yield {"type": "error", "message": "Ollama is not running"}
+                return
+        elif request.service_type == "lmstudio":
+            if not check_lmstudio_running("http://localhost:1234"):
+                yield {"type": "error", "message": "LMStudio is not running"}
+                return
+        elif request.service_type == "copilot":
+            if not HAS_COPILOT:
+                yield {"type": "error", "message": "OpenAI SDK not available (pip install openai)"}
+                return
+            effective_key = request.api_key or COPILOT_TOKEN
+            if not effective_key:
+                yield {"type": "error", "message": "Copilot requires an API key or GITHUB_TOKEN env var"}
+                return
+        elif request.service_type == "openai":
+            if not HAS_COPILOT:
+                yield {"type": "error", "message": "OpenAI SDK not available (pip install openai)"}
+                return
+            if not request.api_key:
+                yield {"type": "error", "message": "OpenAI requires an API key"}
+                return
+        elif request.service_type == "anthropic":
+            if not HAS_ANTHROPIC:
+                yield {"type": "error", "message": "Anthropic SDK not available (pip install anthropic)"}
+                return
+            if not request.api_key:
+                yield {"type": "error", "message": "Anthropic requires an API key"}
+                return
+        elif request.service_type == "gemini":
+            if not HAS_GEMINI:
+                yield {"type": "error", "message": "google-generativeai not available (pip install google-generativeai)"}
+                return
+            if not request.api_key:
+                yield {"type": "error", "message": "Gemini requires an API key"}
+                return
+        elif request.service_type == "azure":
+            if not HAS_COPILOT:
+                yield {"type": "error", "message": "OpenAI SDK not available (pip install openai)"}
+                return
+            if not request.api_key:
+                yield {"type": "error", "message": "Azure OpenAI requires an API key"}
+                return
+        elif request.service_type == "openrouter":
+            if not HAS_COPILOT:
+                yield {"type": "error", "message": "OpenAI SDK not available (pip install openai)"}
+                return
+            if not request.api_key:
+                yield {"type": "error", "message": "OpenRouter requires an API key"}
+                return
 
-            # --- service check ---
-            if request.service_type == "ollama":
-                if not check_ollama_running():
-                    yield sse({"type": "error", "message": "Ollama is not running"})
-                    return
-            elif request.service_type == "lmstudio":
-                if not check_lmstudio_running("http://localhost:1234"):
-                    yield sse({"type": "error", "message": "LMStudio is not running"})
-                    return
-            elif request.service_type == "copilot":
-                if not HAS_COPILOT:
-                    yield sse({"type": "error", "message": "OpenAI SDK not available (pip install openai)"})
-                    return
-                effective_key = request.api_key or COPILOT_TOKEN
-                if not effective_key:
-                    yield sse({"type": "error", "message": "Copilot requires an API key or GITHUB_TOKEN env var"})
-                    return
-            elif request.service_type == "openai":
-                if not HAS_COPILOT:
-                    yield sse({"type": "error", "message": "OpenAI SDK not available (pip install openai)"})
-                    return
-                if not request.api_key:
-                    yield sse({"type": "error", "message": "OpenAI requires an API key"})
-                    return
-            elif request.service_type == "anthropic":
-                if not HAS_ANTHROPIC:
-                    yield sse({"type": "error", "message": "Anthropic SDK not available (pip install anthropic)"})
-                    return
-                if not request.api_key:
-                    yield sse({"type": "error", "message": "Anthropic requires an API key"})
-                    return
-            elif request.service_type == "gemini":
-                if not HAS_GEMINI:
-                    yield sse({"type": "error", "message": "google-generativeai not available (pip install google-generativeai)"})
-                    return
-                if not request.api_key:
-                    yield sse({"type": "error", "message": "Gemini requires an API key"})
-                    return
-            elif request.service_type == "azure":
-                if not HAS_COPILOT:
-                    yield sse({"type": "error", "message": "OpenAI SDK not available (pip install openai)"})
-                    return
-                if not request.api_key:
-                    yield sse({"type": "error", "message": "Azure OpenAI requires an API key"})
-                    return
-            elif request.service_type == "openrouter":
-                if not HAS_COPILOT:
-                    yield sse({"type": "error", "message": "OpenAI SDK not available (pip install openai)"})
-                    return
-                if not request.api_key:
-                    yield sse({"type": "error", "message": "OpenRouter requires an API key"})
-                    return
-
-            user_prompt = textwrap.dedent(f"""\
+        user_prompt = textwrap.dedent(f"""\
 Here is the complete threat model and security analysis in Markdown format:
 
 --- THREAT MODEL START ---
@@ -1300,177 +1655,194 @@ Be thorough, creative, and practical.
 Return ONLY valid JSON in the exact format specified in your system prompt. No explanations outside the JSON.
 """)
 
-            yield sse({"type": "phase", "phase": "Generating security test cases…"})
-            accumulated = ""
+        yield {"type": "phase", "phase": "Generating security test cases…"}
+        accumulated = ""
 
-            # --- Ollama streaming ---
-            if request.service_type == "ollama":
-                resp = _req.post(
-                    "http://localhost:11434/api/generate",
-                    json={
-                        "model": request.model,
-                        "prompt": f"{SYSTEM_PROMPT}\n\n{user_prompt}",
-                        "stream": True,
-                        "options": {"temperature": 0.3, "num_predict": 6000, "repeat_penalty": 1.1},
-                    },
-                    timeout=600,
-                    stream=True,
-                )
-                if resp.status_code != 200:
-                    yield sse({"type": "error", "message": f"Ollama API error {resp.status_code}"})
-                    return
-                for line in resp.iter_lines():
-                    if line:
+        # --- Ollama streaming ---
+        if request.service_type == "ollama":
+            resp = _req.post(
+                "http://localhost:11434/api/generate",
+                json={
+                    "model": request.model,
+                    "prompt": f"{SYSTEM_PROMPT}\n\n{user_prompt}",
+                    "stream": True,
+                    "options": {"temperature": 0.3, "num_predict": 6000, "repeat_penalty": 1.1},
+                },
+                timeout=600,
+                stream=True,
+            )
+            if resp.status_code != 200:
+                yield {"type": "error", "message": f"Ollama API error {resp.status_code}"}
+                return
+            for line in resp.iter_lines():
+                if line:
+                    try:
+                        import json as _json
+                        chunk = _json.loads(line)
+                        text = chunk.get("response", "")
+                        if text:
+                            accumulated += text
+                            yield {"type": "chunk", "content": text}
+                        if chunk.get("done", False):
+                            break
+                    except _json.JSONDecodeError:
+                        continue
+
+        # --- LMStudio streaming ---
+        elif request.service_type == "lmstudio":
+            resp = _req.post(
+                "http://localhost:1234/v1/chat/completions",
+                headers={"Content-Type": "application/json"},
+                json={
+                    "model": request.model,
+                    "messages": [
+                        {"role": "system", "content": SYSTEM_PROMPT},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    "temperature": 0.3,
+                    "max_tokens": 6000,
+                    "stream": True,
+                },
+                timeout=600,
+                stream=True,
+            )
+            if resp.status_code != 200:
+                yield {"type": "error", "message": f"LMStudio API error {resp.status_code}"}
+                return
+            for line in resp.iter_lines():
+                if line:
+                    ls = line.decode("utf-8") if isinstance(line, bytes) else line
+                    if ls.startswith("data: "):
+                        ds = ls[6:]
+                        if ds.strip() == "[DONE]":
+                            break
                         try:
-                            chunk = _json.loads(line)
-                            text = chunk.get("response", "")
+                            import json as _json
+                            chunk = _json.loads(ds)
+                            text = chunk["choices"][0]["delta"].get("content", "")
                             if text:
                                 accumulated += text
-                                yield sse({"type": "chunk", "content": text})
-                            if chunk.get("done", False):
-                                break
-                        except _json.JSONDecodeError:
+                                yield {"type": "chunk", "content": text}
+                        except (_json.JSONDecodeError, KeyError, IndexError):
                             continue
 
-            # --- LMStudio streaming ---
-            elif request.service_type == "lmstudio":
-                resp = _req.post(
-                    "http://localhost:1234/v1/chat/completions",
-                    headers={"Content-Type": "application/json"},
-                    json={
-                        "model": request.model,
-                        "messages": [
-                            {"role": "system", "content": SYSTEM_PROMPT},
-                            {"role": "user", "content": user_prompt},
-                        ],
-                        "temperature": 0.3,
-                        "max_tokens": 6000,
-                        "stream": True,
-                    },
-                    timeout=600,
-                    stream=True,
+        # --- Copilot streaming ---
+        elif request.service_type == "copilot":
+            import openai as _oa
+            _copilot_key = request.api_key or COPILOT_TOKEN
+            client = _oa.OpenAI(api_key=_copilot_key, base_url="https://models.github.ai/inference")
+            stream = client.chat.completions.create(
+                model=request.model,
+                messages=[
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0.3,
+                max_tokens=6000,
+                stream=True,
+            )
+            for chunk in stream:
+                if chunk.choices and chunk.choices[0].delta.content:
+                    text = chunk.choices[0].delta.content
+                    accumulated += text
+                    yield {"type": "chunk", "content": text}
+
+        # --- OpenAI / Azure / OpenRouter streaming (openai-compatible) ---
+        elif request.service_type in ("openai", "azure", "openrouter"):
+            import openai as _oa
+            if request.service_type == "openai":
+                _client = _oa.OpenAI(api_key=request.api_key, base_url="https://api.openai.com/v1")
+            elif request.service_type == "azure":
+                _client = _oa.AzureOpenAI(
+                    api_key=request.api_key,
+                    azure_endpoint=request.server_url or "",
+                    api_version="2024-02-01"
                 )
-                if resp.status_code != 200:
-                    yield sse({"type": "error", "message": f"LMStudio API error {resp.status_code}"})
-                    return
-                for line in resp.iter_lines():
-                    if line:
-                        ls = line.decode("utf-8") if isinstance(line, bytes) else line
-                        if ls.startswith("data: "):
-                            ds = ls[6:]
-                            if ds.strip() == "[DONE]":
-                                break
-                            try:
-                                chunk = _json.loads(ds)
-                                text = chunk["choices"][0]["delta"].get("content", "")
-                                if text:
-                                    accumulated += text
-                                    yield sse({"type": "chunk", "content": text})
-                            except (_json.JSONDecodeError, KeyError, IndexError):
-                                continue
+            else:  # openrouter
+                _client = _oa.OpenAI(api_key=request.api_key, base_url="https://openrouter.ai/api/v1")
+            stream = _client.chat.completions.create(
+                model=request.model,
+                messages=[
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0.3,
+                max_tokens=6000,
+                stream=True,
+            )
+            for chunk in stream:
+                if chunk.choices and chunk.choices[0].delta.content:
+                    text = chunk.choices[0].delta.content
+                    accumulated += text
+                    yield {"type": "chunk", "content": text}
 
-            # --- Copilot streaming ---
-            elif request.service_type == "copilot":
-                import openai as _oa
-                _copilot_key = request.api_key or COPILOT_TOKEN
-                client = _oa.OpenAI(api_key=_copilot_key, base_url="https://models.github.ai/inference")
-                stream = client.chat.completions.create(
-                    model=request.model,
-                    messages=[
-                        {"role": "system", "content": SYSTEM_PROMPT},
-                        {"role": "user", "content": user_prompt},
-                    ],
-                    temperature=0.3,
-                    max_tokens=6000,
-                    stream=True,
-                )
-                for chunk in stream:
-                    if chunk.choices and chunk.choices[0].delta.content:
-                        text = chunk.choices[0].delta.content
-                        accumulated += text
-                        yield sse({"type": "chunk", "content": text})
+        # --- Anthropic streaming ---
+        elif request.service_type == "anthropic":
+            import anthropic as _ant
+            _ant_client = _ant.Anthropic(api_key=request.api_key)
+            with _ant_client.messages.stream(
+                model=request.model,
+                max_tokens=6000,
+                system=SYSTEM_PROMPT,
+                messages=[{"role": "user", "content": user_prompt}]
+            ) as stream:
+                for text in stream.text_stream:
+                    accumulated += text
+                    yield {"type": "chunk", "content": text}
 
-            # --- OpenAI / Azure / OpenRouter streaming (openai-compatible) ---
-            elif request.service_type in ("openai", "azure", "openrouter"):
-                import openai as _oa
-                if request.service_type == "openai":
-                    _client = _oa.OpenAI(api_key=request.api_key, base_url="https://api.openai.com/v1")
-                elif request.service_type == "azure":
-                    _client = _oa.AzureOpenAI(
-                        api_key=request.api_key,
-                        azure_endpoint=request.server_url or "",
-                        api_version="2024-02-01"
-                    )
-                else:  # openrouter
-                    _client = _oa.OpenAI(api_key=request.api_key, base_url="https://openrouter.ai/api/v1")
-                stream = _client.chat.completions.create(
-                    model=request.model,
-                    messages=[
-                        {"role": "system", "content": SYSTEM_PROMPT},
-                        {"role": "user", "content": user_prompt},
-                    ],
-                    temperature=0.3,
-                    max_tokens=6000,
-                    stream=True,
-                )
-                for chunk in stream:
-                    if chunk.choices and chunk.choices[0].delta.content:
-                        text = chunk.choices[0].delta.content
-                        accumulated += text
-                        yield sse({"type": "chunk", "content": text})
+        # --- Gemini streaming ---
+        elif request.service_type == "gemini":
+            import google.generativeai as _genai
+            _genai.configure(api_key=request.api_key)
+            _gmodel = _genai.GenerativeModel(request.model)
+            response = _gmodel.generate_content(
+                f"{SYSTEM_PROMPT}\n\n{user_prompt}",
+                stream=True
+            )
+            for chunk in response:
+                if chunk.text:
+                    accumulated += chunk.text
+                    yield {"type": "chunk", "content": chunk.text}
 
-            # --- Anthropic streaming ---
-            elif request.service_type == "anthropic":
-                import anthropic as _ant
-                _ant_client = _ant.Anthropic(api_key=request.api_key)
-                with _ant_client.messages.stream(
-                    model=request.model,
-                    max_tokens=6000,
-                    system=SYSTEM_PROMPT,
-                    messages=[{"role": "user", "content": user_prompt}]
-                ) as stream:
-                    for text in stream.text_stream:
-                        accumulated += text
-                        yield sse({"type": "chunk", "content": text})
+        else:
+            yield {"type": "error", "message": f"Unsupported service: {request.service_type}"}
+            return
 
-            # --- Gemini streaming ---
-            elif request.service_type == "gemini":
-                import google.generativeai as _genai
-                _genai.configure(api_key=request.api_key)
-                _gmodel = _genai.GenerativeModel(request.model)
-                response = _gmodel.generate_content(
-                    f"{SYSTEM_PROMPT}\n\n{user_prompt}",
-                    stream=True
-                )
-                for chunk in response:
-                    if chunk.text:
-                        accumulated += chunk.text
-                        yield sse({"type": "chunk", "content": chunk.text})
+        # --- Parse accumulated JSON ---
+        yield {"type": "phase", "phase": "Parsing test cases…"}
+        try:
+            parsed = _parse_model_output(accumulated)
+        except Exception as parse_err:
+            yield {"type": "error", "message": f"JSON parse failed: {parse_err}. Raw preview: {accumulated[:300]}"}
+            return
 
-            else:
-                yield sse({"type": "error", "message": f"Unsupported service: {request.service_type}"})
-                return
+        yield {
+            "type": "done",
+            "test_cases": parsed.get("test_cases", []),
+            "summary": parsed.get("summary"),
+            "service_used": request.service_type,
+            "model_used": request.model,
+        }
 
-            # --- Parse accumulated JSON ---
-            yield sse({"type": "phase", "phase": "Parsing test cases…"})
-            try:
-                parsed = _parse_model_output(accumulated)
-            except Exception as parse_err:
-                yield sse({"type": "error", "message": f"JSON parse failed: {parse_err}. Raw preview: {accumulated[:300]}"})
-                return
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        yield {"type": "error", "message": str(e)}
 
-            yield sse({
-                "type": "done",
-                "test_cases": parsed.get("test_cases", []),
-                "summary": parsed.get("summary"),
-                "service_used": request.service_type,
-                "model_used": request.model,
-            })
 
-        except Exception as e:
-            import traceback
-            traceback.print_exc()
-            yield sse({"type": "error", "message": str(e)})
+@router.post("/generate-test-cases/stream")
+async def generate_test_cases_stream(request: TestCaseRequest):
+    """
+    Stream test case generation via SSE.
+    """
+    import json as _json
+
+    def sse(data: dict) -> str:
+        return f"data: {_json.dumps(data)}\n\n"
+
+    def event_stream():
+        for chunk in _test_case_event_stream(request):
+            yield sse(chunk)
 
     return StreamingResponse(
         event_stream(),
