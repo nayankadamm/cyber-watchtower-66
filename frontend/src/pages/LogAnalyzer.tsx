@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { API_BASE_URL } from "@/lib/api";
 
 const LogAnalyzer = () => {
-  const [serverType, setServerType] = useState<"ollama" | "lmstudio">("ollama");
+  const [serverType, setServerType] = useState<"ollama" | "lmstudio">("lmstudio");
   const [selectedModel, setSelectedModel] = useState("llama3.2:1b");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);

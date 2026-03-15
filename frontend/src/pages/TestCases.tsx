@@ -107,8 +107,8 @@ const TestCases = () => {
   const [selectedReport, setSelectedReport] = useState<ThreatReport | null>(null);
   const [inputFile, setInputFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [serverType, setServerType] = useState<ServerType>("ollama");
-  const [serverUrl, setServerUrl] = useState("http://localhost:11434");
+  const [serverType, setServerType] = useState<ServerType>("lmstudio");
+  const [serverUrl, setServerUrl] = useState("http://localhost:1234");
   const [apiKey, setApiKey] = useState("");
   const [selectedModel, setSelectedModel] = useState("");
   const [models, setModels] = useState<Model[]>([]);

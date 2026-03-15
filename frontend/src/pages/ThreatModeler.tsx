@@ -62,8 +62,8 @@ function getApiKeyHint(type: ServerType): string {
 }
 
 const ThreatModeler = () => {
-  const [serverType, setServerType] = useState<ServerType>("ollama");
-  const [serverUrl, setServerUrl] = useState("http://localhost:11434");
+  const [serverType, setServerType] = useState<ServerType>("lmstudio");
+  const [serverUrl, setServerUrl] = useState("http://localhost:1234");
   const [models, setModels] = useState<any[]>([]);
   const [selectedModel, setSelectedModel] = useState("");
   const [isLoadingModels, setIsLoadingModels] = useState(false);

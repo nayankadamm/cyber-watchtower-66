@@ -1,0 +1,878 @@
+#!/usr/bin/env python3
+"""
+tc_agent.py — Goal-oriented Reflexion Agent Pipeline for Security Test Case Generation
+
+Three independent agents following a generate → validate → repair loop:
+  ThreatModelAgent      — produces a validated Markdown threat model
+  TestCaseAgent         — produces validated JSON test cases from a threat model
+  ScanResultParserAgent — normalises raw scanner JSON to the common envelope schema
+
+Each agent integrates with AIJobManager so it can be tracked as an independent async job.
+Backend-agnostic: uses the same multi-backend LLM dispatch as UniversalThreatModeler.
+
+CLI usage:
+  python tc_agent.py threat-model architecture.md --backend ollama --model llama3.1:8b
+  python tc_agent.py test-cases threat_model.md   --backend ollama -o test_cases.json
+  python tc_agent.py parse-scan <scan_id>          --backend ollama
+"""
+
+import abc
+import json
+import re
+import textwrap
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+from pydantic import BaseModel, field_validator, model_validator
+from typing import Literal
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Optional cloud-SDK guards — same pattern as UniversalThreatModeler
+# ─────────────────────────────────────────────────────────────────────────────
+
+HAS_OPENAI = False
+try:
+    import openai as _openai_lib        # type: ignore
+    HAS_OPENAI = True
+except ImportError:
+    pass
+
+HAS_ANTHROPIC = False
+try:
+    import anthropic as _anthropic_lib  # type: ignore
+    HAS_ANTHROPIC = True
+except ImportError:
+    pass
+
+HAS_GEMINI = False
+try:
+    import google.generativeai as _genai_lib  # type: ignore
+    HAS_GEMINI = True
+except ImportError:
+    pass
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Pydantic validation schemas
+# ─────────────────────────────────────────────────────────────────────────────
+
+class _TCTool(BaseModel):
+    name: str
+    docker_image: Optional[str] = None
+    command: Optional[List[str]] = None
+
+
+class _TCExecution(BaseModel):
+    mode: Literal["automated", "manual"]
+    tool: Optional[_TCTool] = None
+    instructions: Optional[List[str]] = None
+    checklist: Optional[List[str]] = None
+
+
+class _TCAssertion(BaseModel):
+    type: str
+    operator: Optional[str] = None
+    expected: Optional[Any] = None
+    value: Optional[Any] = None
+    fail_if_found: Optional[bool] = None
+
+
+class _TCPrecondition(BaseModel):
+    type: str
+    url: Optional[str] = None
+    expected_status: Optional[int] = None
+
+
+class TestCaseSchema(BaseModel):
+    id: str
+    title: str
+    risk_level: Literal["Critical", "High", "Medium", "Low"]
+    execution: _TCExecution
+    assertions: List[_TCAssertion] = []
+    preconditions: List[_TCPrecondition] = []
+    category: str = "General"
+    objective: str = ""
+    threat_id: Optional[str] = None
+    references: List[str] = []
+
+    @model_validator(mode="after")
+    def automated_must_have_command(self) -> "TestCaseSchema":
+        if (
+            self.execution.mode == "automated"
+            and (
+                self.execution.tool is None
+                or not self.execution.tool.command
+            )
+        ):
+            raise ValueError(
+                f"Test case {self.id}: mode=automated must have execution.tool.command[]"
+            )
+        return self
+
+
+class _ScanVulnerability(BaseModel):
+    severity: Literal["critical", "high", "medium", "low", "info"]
+    title: str
+    description: str = ""
+    recommendation: str = ""
+    port: Optional[int] = None
+    service: Optional[str] = None
+    cve_id: Optional[str] = None
+
+    @field_validator("severity", mode="before")
+    @classmethod
+    def normalise_severity(cls, v: str) -> str:
+        return str(v).lower()
+
+    @field_validator("cve_id", mode="before")
+    @classmethod
+    def validate_cve(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        if re.match(r"CVE-\d{4}-\d{4,}", str(v)):
+            return v
+        return None  # clear malformed CVE IDs silently
+
+
+class ScanResultSchema(BaseModel):
+    scan_id: str
+    target: str
+    scan_type: str
+    status: str
+    vulnerabilities: List[_ScanVulnerability] = []
+    summary: Dict[str, Any] = {}
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BaseReflectionAgent
+# ─────────────────────────────────────────────────────────────────────────────
+
+class BaseReflectionAgent(abc.ABC):
+    """
+    Abstract base implementing the Reflexion loop:
+
+        generate → validate → (on errors) build_repair_prompt → generate → …
+
+    Up to max_retries attempts. Each retry posts a targeted repair prompt so
+    only the failing elements are addressed, keeping token cost low.
+    Backend-agnostic: delegates to _call_llm() which mirrors UniversalThreatModeler.
+    """
+
+    def __init__(
+        self,
+        backend: str = "ollama",
+        model: str = "llama3.1:8b",
+        ollama_url: str = "http://localhost:11434",
+        lmstudio_url: str = "http://localhost:1234",
+        api_key: str = "",
+        azure_url: str = "",
+        max_retries: int = 3,
+        temperature: float = 0.3,
+        max_tokens: int = 8000,
+        job_id: Optional[str] = None,
+    ):
+        self.backend = backend.lower()
+        self.model = model
+        self.ollama_url = ollama_url
+        self.lmstudio_url = lmstudio_url
+        self.api_key = api_key
+        self.azure_url = azure_url
+        self.max_retries = max_retries
+        self.temperature = temperature
+        self.max_tokens = max_tokens
+        self.job_id = job_id  # Optional — for AIJobManager progress updates
+
+        # Lazy-init cloud SDK clients
+        self._openai_client = None
+        self._anthropic_client = None
+        self._gemini_model_obj = None
+
+    # ── Abstract interface ─────────────────────────────────────────────────────
+
+    @abc.abstractmethod
+    def _generate(self, input_data: Any) -> str:
+        """Call the LLM and return raw string output."""
+
+    @abc.abstractmethod
+    def _validate(self, output: str) -> List[str]:
+        """
+        Validate the output. Returns a list of error strings.
+        An empty list means the output is valid.
+        """
+
+    @abc.abstractmethod
+    def _build_repair_prompt(self, previous_output: str, errors: List[str]) -> str:
+        """
+        Build a targeted repair prompt given the previous output and error list.
+        Should ask the LLM to fix ONLY the failing parts.
+        """
+
+    @abc.abstractmethod
+    def _parse_final(self, output: str) -> Any:
+        """Convert the validated raw string into the final structured result."""
+
+    # ── Reflexion loop ──────────────────────────────────────────────────────────
+
+    def run(self, input_data: Any) -> Dict[str, Any]:
+        """
+        Execute the reflexion loop. Returns:
+            { "success": bool, "result": <parsed>, "retries": int,
+              "errors": [...last_errors], "agent": str }
+
+        Posts retry diagnostics to AIJobManager partial_content if job_id is set.
+        """
+        last_output = ""
+        last_errors: List[str] = []
+
+        for attempt in range(1, self.max_retries + 1):
+            self._log(f"Attempt {attempt}/{self.max_retries}")
+
+            if attempt == 1:
+                raw = self._generate(input_data)
+            else:
+                repair_prompt = self._build_repair_prompt(last_output, last_errors)
+                self._progress(
+                    f"Retry {attempt - 1}/{self.max_retries - 1}: "
+                    + "; ".join(last_errors[:3])
+                    + (f" (+{len(last_errors) - 3} more)" if len(last_errors) > 3 else "")
+                )
+                raw = self._call_llm(repair_prompt)
+
+            last_output = raw
+            errors = self._validate(raw)
+
+            if not errors:
+                self._log(f"Validated on attempt {attempt}")
+                self._progress(f"Completed after {attempt} attempt(s)")
+                return {
+                    "success": True,
+                    "result": self._parse_final(raw),
+                    "retries": attempt - 1,
+                    "errors": [],
+                    "agent": self.__class__.__name__,
+                }
+
+            last_errors = errors
+            self._log(f"Validation failed ({len(errors)} errors): {errors[:3]}")
+
+        # All retries exhausted — return best-effort parse
+        self._progress("Max retries reached — returning best-effort result")
+        try:
+            best_effort = self._parse_final(last_output)
+        except Exception:
+            best_effort = None
+
+        return {
+            "success": False,
+            "result": best_effort,
+            "retries": self.max_retries,
+            "errors": last_errors,
+            "agent": self.__class__.__name__,
+        }
+
+    # ── Unified LLM caller ──────────────────────────────────────────────────────
+
+    def _call_llm(self, prompt: str, system_prompt: Optional[str] = None) -> str:
+        """
+        Backend-agnostic LLM call. Mirrors the dispatch of
+        UniversalThreatModeler.generate_analysis() so the same backends are
+        supported without duplicating configuration logic.
+        """
+        import requests  # noqa: PLC0415 — local import keeps module lightweight
+
+        if self.backend == "ollama":
+            full = f"{system_prompt}\n\n{prompt}" if system_prompt else prompt
+            resp = requests.post(
+                f"{self.ollama_url}/api/generate",
+                json={
+                    "model": self.model,
+                    "prompt": full,
+                    "stream": False,
+                    "format": "json",
+                    "options": {
+                        "temperature": self.temperature,
+                        "num_predict": self.max_tokens,
+                    },
+                },
+                timeout=600,
+            )
+            resp.raise_for_status()
+            return resp.json().get("response", "")
+
+        elif self.backend == "lmstudio":
+            messages = []
+            if system_prompt:
+                messages.append({"role": "system", "content": system_prompt})
+            messages.append({"role": "user", "content": prompt})
+            resp = requests.post(
+                f"{self.lmstudio_url}/v1/chat/completions",
+                json={
+                    "model": self.model,
+                    "messages": messages,
+                    "temperature": self.temperature,
+                    "max_tokens": self.max_tokens,
+                    "stream": False,
+                },
+                timeout=600,
+            )
+            resp.raise_for_status()
+            return resp.json()["choices"][0]["message"]["content"]
+
+        elif self.backend == "openai":
+            if not HAS_OPENAI:
+                raise RuntimeError("openai package not installed (pip install openai)")
+            if self._openai_client is None:
+                self._openai_client = _openai_lib.OpenAI(api_key=self.api_key)
+            messages = []
+            if system_prompt:
+                messages.append({"role": "system", "content": system_prompt})
+            messages.append({"role": "user", "content": prompt})
+            resp = self._openai_client.chat.completions.create(
+                model=self.model,
+                messages=messages,
+                temperature=self.temperature,
+                max_tokens=self.max_tokens,
+            )
+            return resp.choices[0].message.content
+
+        elif self.backend == "anthropic":
+            if not HAS_ANTHROPIC:
+                raise RuntimeError("anthropic package not installed (pip install anthropic)")
+            if self._anthropic_client is None:
+                self._anthropic_client = _anthropic_lib.Anthropic(api_key=self.api_key)
+            kwargs: Dict[str, Any] = {}
+            if system_prompt:
+                kwargs["system"] = system_prompt
+            resp = self._anthropic_client.messages.create(
+                model=self.model,
+                max_tokens=self.max_tokens,
+                messages=[{"role": "user", "content": prompt}],
+                **kwargs,
+            )
+            return resp.content[0].text
+
+        elif self.backend == "gemini":
+            if not HAS_GEMINI:
+                raise RuntimeError("google-generativeai package not installed")
+            if self._gemini_model_obj is None:
+                _genai_lib.configure(api_key=self.api_key)
+                self._gemini_model_obj = _genai_lib.GenerativeModel(self.model)
+            full = f"{system_prompt}\n\n{prompt}" if system_prompt else prompt
+            resp = self._gemini_model_obj.generate_content(full)
+            return resp.text
+
+        elif self.backend in ("azure", "openrouter", "copilot"):
+            if not HAS_OPENAI:
+                raise RuntimeError("openai package not installed (pip install openai)")
+            base_url_map = {
+                "openrouter": "https://openrouter.ai/api/v1",
+                "copilot": "https://models.inference.ai.azure.com",
+            }
+            base_url = (
+                self.azure_url
+                if self.backend == "azure"
+                else base_url_map.get(self.backend)
+            )
+            if self._openai_client is None:
+                self._openai_client = _openai_lib.OpenAI(
+                    api_key=self.api_key, base_url=base_url
+                )
+            messages = []
+            if system_prompt:
+                messages.append({"role": "system", "content": system_prompt})
+            messages.append({"role": "user", "content": prompt})
+            resp = self._openai_client.chat.completions.create(
+                model=self.model,
+                messages=messages,
+                temperature=self.temperature,
+                max_tokens=self.max_tokens,
+            )
+            return resp.choices[0].message.content
+
+        else:
+            raise ValueError(f"Unsupported backend: {self.backend!r}")
+
+    # ── Helpers ─────────────────────────────────────────────────────────────────
+
+    def _log(self, msg: str) -> None:
+        print(f"[{self.__class__.__name__}] {msg}", flush=True)
+
+    def _progress(self, msg: str) -> None:
+        """Post a progress note to AIJobManager if a job_id is set."""
+        try:
+            from app.services.ai_job_manager import ai_job_manager  # noqa: PLC0415
+            if self.job_id:
+                ai_job_manager.append_job_partial(self.job_id, f"\n[agent] {msg}")
+        except ImportError:
+            pass  # Running standalone outside the FastAPI application context
+        self._log(msg)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ThreatModelAgent  (Stage 1)
+# ─────────────────────────────────────────────────────────────────────────────
+
+_TM_REQUIRED_SECTIONS = [
+    "SPOOFING",
+    "TAMPERING",
+    "REPUDIATION",
+    "INFORMATION DISCLOSURE",
+    "DENIAL OF SERVICE",
+    "ELEVATION OF PRIVILEGE",
+    "MITIGATION",
+]
+
+_TM_SYSTEM_PROMPT = textwrap.dedent("""\
+    You are an expert cybersecurity architect and threat modeling specialist.
+    Produce a comprehensive STRIDE threat model in Markdown format.
+
+    Required sections:
+    ## ARCHITECTURE OVERVIEW
+    ## STRIDE THREAT ANALYSIS
+      ### SPOOFING THREATS
+      ### TAMPERING THREATS
+      ### REPUDIATION THREATS
+      ### INFORMATION DISCLOSURE THREATS
+      ### DENIAL OF SERVICE THREATS
+      ### ELEVATION OF PRIVILEGE THREATS
+    ## TOP PRIORITY THREATS
+    ## MITIGATION STRATEGIES
+    ## SECURITY REQUIREMENTS
+
+    Assign explicit risk levels (High / Medium / Low) to each threat.
+    Be specific to the provided architecture — no generic advice.
+""").strip()
+
+
+class ThreatModelAgent(BaseReflectionAgent):
+    """
+    Stage 1 — Generate and validate a STRIDE threat model Markdown report.
+
+    Input:  architecture description string
+    Output: validated Markdown threat model string
+    """
+
+    def _generate(self, input_data: str) -> str:
+        return self._call_llm(input_data, system_prompt=_TM_SYSTEM_PROMPT)
+
+    def _validate(self, output: str) -> List[str]:
+        errors = []
+        upper = output.upper()
+        for section in _TM_REQUIRED_SECTIONS:
+            if section not in upper:
+                errors.append(f"Missing section: {section}")
+
+        # Require at least 3 explicit risk-level mentions
+        risk_mentions = re.findall(r"\b(?:high|medium|low)\s+risk\b", output, re.IGNORECASE)
+        if len(risk_mentions) < 3:
+            errors.append(
+                f"Too few threats with risk levels (found {len(risk_mentions)}, need ≥ 3)"
+            )
+
+        return errors
+
+    def _build_repair_prompt(self, previous_output: str, errors: List[str]) -> str:
+        error_list = "\n".join(f"  - {e}" for e in errors)
+        return textwrap.dedent(f"""\
+            The following threat model is INCOMPLETE. Fix ONLY the listed issues and
+            return the full corrected Markdown document.
+
+            Issues to fix:
+            {error_list}
+
+            Previous (incomplete) threat model:
+            {previous_output}
+
+            Return the complete, corrected Markdown threat model.
+        """).strip()
+
+    def _parse_final(self, output: str) -> str:
+        return output.strip()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# TestCaseAgent  (Stage 2)
+# ─────────────────────────────────────────────────────────────────────────────
+
+_TC_SYSTEM_PROMPT = textwrap.dedent("""\
+    You are a senior penetration tester and application security expert with 15+ years of experience.
+    Your task is to generate a comprehensive, realistic, and machine-executable list of security and
+    penetration test cases based on the provided threat model.
+
+    Rules:
+    - Cover ALL identified threats and attack vectors
+    - Assign execution.mode: "automated" for tests that can run via a tool command, "manual" for others
+    - For automated tests include the tool name, docker_image, and command array
+      (use {{base_url}} as placeholder for target URL)
+    - For manual tests include step-by-step instructions and a checklist
+    - preconditions must be structured objects, not plain strings
+    - assertions must specify type, operator, and expected value — no free-text
+    - Use STRIDE, OWASP Top 10, MITRE ATT&CK where relevant
+
+    Output ONLY valid JSON matching this exact schema (no markdown, no explanations):
+    {
+      "meta": {
+        "schema_version": "2.0",
+        "execution": {"parallel": false, "timeout_per_test_seconds": 120, "network": "isolated"}
+      },
+      "test_cases": [
+        {
+          "id": "TC-001",
+          "title": "Short descriptive title",
+          "threat_id": "T1",
+          "category": "Authentication | Authorization | Input Validation | etc.",
+          "risk_level": "Critical | High | Medium | Low",
+          "objective": "What are we testing and why it matters",
+          "execution": {
+            "mode": "automated",
+            "tool": {
+              "name": "sqlmap",
+              "docker_image": "sqlmap/sqlmap:latest",
+              "command": ["sqlmap", "-u", "{{base_url}}", "--batch", "--output-dir", "/results"]
+            }
+          },
+          "preconditions": [
+            {"type": "http_check", "url": "{{base_url}}/health", "expected_status": 200}
+          ],
+          "assertions": [
+            {"type": "exit_code", "operator": "eq", "expected": 0}
+          ],
+          "references": ["OWASP ASVS 2.1.1", "CWE-89"]
+        }
+      ],
+      "summary": {
+        "total_tests": 1,
+        "by_risk": {"Critical": 0, "High": 1, "Medium": 0, "Low": 0},
+        "coverage": ["Authentication"]
+      }
+    }
+""").strip()
+
+
+class TestCaseAgent(BaseReflectionAgent):
+    """
+    Stage 2 — Generate and validate JSON test cases from a threat model.
+
+    Input:  threat model Markdown string
+    Output: validated test-cases dict (mirrors gen_tc_from_threatmodel schema v2.0)
+    """
+
+    def _generate(self, input_data: str) -> str:
+        user_prompt = textwrap.dedent(f"""\
+            Here is the complete threat model:
+
+            --- THREAT MODEL START ---
+            {input_data.strip()}
+            --- THREAT MODEL END ---
+
+            Generate a comprehensive set of penetration testing and security test cases.
+            Return ONLY valid JSON in the exact format specified. No explanations outside the JSON.
+        """)
+        return self._call_llm(user_prompt, system_prompt=_TC_SYSTEM_PROMPT)
+
+    def _validate(self, output: str) -> List[str]:
+        errors = []
+        try:
+            data = self._extract_json(output)
+        except (ValueError, json.JSONDecodeError) as exc:
+            return [f"JSON parse error: {exc}"]
+
+        test_cases = data.get("test_cases")
+        if not test_cases:
+            return ["test_cases array is missing or empty"]
+
+        for tc in test_cases:
+            tc_id = tc.get("id", "UNKNOWN")
+            try:
+                TestCaseSchema(**tc)
+            except Exception as exc:
+                errors.append(f"{tc_id}: {exc}")
+
+        return errors
+
+    def _build_repair_prompt(self, previous_output: str, errors: List[str]) -> str:
+        error_list = "\n".join(f"  - {e}" for e in errors)
+
+        # Extract the affected TC IDs so the LLM knows exactly what to fix
+        affected_ids = sorted(
+            {e.split(":")[0].strip() for e in errors if re.match(r"TC-", e)}
+        )
+        id_hint = (
+            f"Only fix test cases: {', '.join(affected_ids)}. "
+            "Keep all other test cases exactly as they are."
+            if affected_ids
+            else "Review and fix the entire test_cases array."
+        )
+
+        return textwrap.dedent(f"""\
+            The following JSON test cases have validation errors. {id_hint}
+
+            Errors:
+            {error_list}
+
+            Previous JSON output (may be truncated or partially invalid):
+            {previous_output}
+
+            Return ONLY the corrected, complete JSON object matching the schema.
+            Do not include any explanations outside the JSON.
+        """).strip()
+
+    def _parse_final(self, output: str) -> Dict[str, Any]:
+        return self._extract_json(output)
+
+    @staticmethod
+    def _extract_json(text: str) -> Dict[str, Any]:
+        """
+        Lightweight JSON extractor — strips <think> blocks, ``` fences,
+        then finds and parses the outermost JSON object.
+        """
+        # Strip <think>…</think> (Qwen-style reasoning traces)
+        text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
+        # Strip ```json … ``` fences
+        fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", text)
+        if fence:
+            text = fence.group(1).strip()
+        # Find outermost object
+        start = text.find("{")
+        if start == -1:
+            raise ValueError("No JSON object found in output")
+        return json.loads(text[start:])
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ScanResultParserAgent  (Stage 3)
+# ─────────────────────────────────────────────────────────────────────────────
+
+_SCAN_REPAIR_SYSTEM_PROMPT = textwrap.dedent("""\
+    You are a security data normalization engine.
+    Your task is to fix and normalize a JSON scan result to conform exactly to this schema:
+
+    Required top-level fields: scan_id, target, scan_type, status, vulnerabilities, summary
+    Each vulnerability must have:
+      - severity: one of critical | high | medium | low | info  (lowercase)
+      - title: non-empty string
+      - description: string (may be empty)
+      - recommendation: non-empty string
+      - cve_id: must match CVE-YYYY-NNNNN format or be null
+    summary must contain: total_ports_scanned, open_ports, vulnerabilities_found,
+      high, medium, low, critical, info  (all integers)
+
+    Return ONLY the corrected JSON object. No explanations.
+""").strip()
+
+
+class ScanResultParserAgent(BaseReflectionAgent):
+    """
+    Stage 3 — Validate and normalise a raw scanner result JSON.
+
+    Input:  Path to {scan_id}_results.json, or a dict already loaded from it
+    Output: validated and normalised scan result dict
+    """
+
+    def _generate(self, input_data: Any) -> str:
+        """Load the raw scan JSON and ask the LLM to normalise it."""
+        if isinstance(input_data, (str, Path)):
+            path = Path(input_data)
+            if not path.exists():
+                raise FileNotFoundError(f"Scan result file not found: {path}")
+            raw = path.read_text(encoding="utf-8")
+        elif isinstance(input_data, dict):
+            raw = json.dumps(input_data, indent=2)
+        else:
+            raise TypeError(f"Unsupported input type: {type(input_data)}")
+
+        prompt = f"Normalize this scan result JSON to the required schema:\n\n{raw}"
+        return self._call_llm(prompt, system_prompt=_SCAN_REPAIR_SYSTEM_PROMPT)
+
+    def _validate(self, output: str) -> List[str]:
+        errors = []
+        try:
+            data = json.loads(output) if isinstance(output, str) else output
+        except json.JSONDecodeError as exc:
+            return [f"JSON parse error: {exc}"]
+
+        # Required top-level fields
+        for field in ("scan_id", "target", "scan_type", "status", "vulnerabilities"):
+            if field not in data:
+                errors.append(f"Missing top-level field: {field}")
+
+        # Validate each vulnerability entry
+        for i, v in enumerate(data.get("vulnerabilities", [])):
+            label = f"vuln[{i}] '{v.get('title', '?')}'"
+            try:
+                _ScanVulnerability(**v)
+            except Exception as exc:
+                errors.append(f"{label}: {exc}")
+
+        # Summary completeness
+        summary = data.get("summary", {})
+        for key in ("total_ports_scanned", "open_ports", "vulnerabilities_found"):
+            if key not in summary:
+                errors.append(f"summary missing field: {key}")
+
+        return errors
+
+    def _build_repair_prompt(self, previous_output: str, errors: List[str]) -> str:
+        error_list = "\n".join(f"  - {e}" for e in errors)
+        return textwrap.dedent(f"""\
+            The following scan result JSON has validation errors.
+            Fix ONLY the listed issues and return the complete corrected JSON.
+
+            Errors:
+            {error_list}
+
+            Previous JSON:
+            {previous_output}
+
+            Return ONLY the corrected complete JSON object.
+        """).strip()
+
+    def _parse_final(self, output: str) -> Dict[str, Any]:
+        try:
+            data = json.loads(output)
+        except json.JSONDecodeError:
+            start = output.find("{")
+            if start == -1:
+                raise ValueError("No JSON object found in output")
+            data = json.loads(output[start:])
+
+        # Normalise severity lowercase in-place (no LLM call needed for this)
+        for v in data.get("vulnerabilities", []):
+            if "severity" in v:
+                v["severity"] = str(v["severity"]).lower()
+
+        return data
+
+    @classmethod
+    def from_scan_id(
+        cls,
+        scan_id: str,
+        output_base: str = "/tmp/scan_output",
+        **kwargs: Any,
+    ) -> Tuple["ScanResultParserAgent", Path]:
+        """
+        Convenience factory: creates the agent and resolves the results file path.
+
+        Usage:
+            agent, path = ScanResultParserAgent.from_scan_id("abc123", backend="ollama", ...)
+            result = agent.run(path)
+        """
+        results_file = Path(output_base) / scan_id / f"{scan_id}_results.json"
+        agent = cls(**kwargs)
+        return agent, results_file
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Standalone CLI
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _cli_run_agent(agent_class, input_arg: Any, label: str, **agent_kwargs: Any) -> Dict:
+    agent = agent_class(**agent_kwargs)
+    print(f"\n{'=' * 60}")
+    print(f"  {label}")
+    print(f"  Backend : {agent.backend} / Model: {agent.model}")
+    print(f"  Retries : up to {agent.max_retries}")
+    print("=" * 60)
+    result = agent.run(input_arg)
+    status = "✓  SUCCESS" if result["success"] else f"✗  BEST-EFFORT (after {result['retries']} retries)"
+    print(f"\n{status}")
+    if result.get("errors"):
+        print(f"Remaining validation errors:\n  " + "\n  ".join(result["errors"]))
+    return result
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        description="Reflexion agent pipeline for security test case generation",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=textwrap.dedent("""\
+            Examples:
+              python tc_agent.py threat-model architecture.md --backend ollama
+              python tc_agent.py test-cases threat_model.md   --backend lmstudio --model "llama-3.1-8b"
+              python tc_agent.py parse-scan abc123            --backend ollama
+              python tc_agent.py parse-scan /tmp/scan_output/abc123/abc123_results.json --backend ollama
+        """),
+    )
+    sub = parser.add_subparsers(dest="mode", required=True)
+
+    tm_p = sub.add_parser("threat-model", help="Validate/repair a STRIDE threat model")
+    tm_p.add_argument("input", help="Path to architecture .md/.txt file")
+    tm_p.add_argument("--output", "-o", help="Save output Markdown to file")
+
+    tc_p = sub.add_parser("test-cases", help="Generate validated JSON test cases from a threat model")
+    tc_p.add_argument("input", help="Path to threat model .md file")
+    tc_p.add_argument("--output", "-o", help="Save output JSON to file")
+
+    ps_p = sub.add_parser("parse-scan", help="Validate/normalise a scanner result JSON")
+    ps_p.add_argument("input", help="Path to {scan_id}_results.json or bare scan_id")
+    ps_p.add_argument("--scan-output-base", default="/tmp/scan_output",
+                      help="Base directory for scan outputs (default: /tmp/scan_output)")
+    ps_p.add_argument("--output", "-o", help="Save normalised JSON to file")
+
+    # Common LLM args applied to all sub-commands
+    for p in (tm_p, tc_p, ps_p):
+        p.add_argument("--backend", default="ollama",
+                       choices=["ollama", "lmstudio", "openai", "anthropic",
+                                "gemini", "azure", "openrouter", "copilot"])
+        p.add_argument("--model", default="llama3.1:8b")
+        p.add_argument("--ollama-url", default="http://localhost:11434")
+        p.add_argument("--lmstudio-url", default="http://localhost:1234")
+        p.add_argument("--api-key", default="")
+        p.add_argument("--azure-url", default="")
+        p.add_argument("--max-retries", type=int, default=3)
+        p.add_argument("--temperature", type=float, default=0.3)
+        p.add_argument("--max-tokens", type=int, default=8000)
+
+    args = parser.parse_args()
+
+    agent_kwargs: Dict[str, Any] = dict(
+        backend=args.backend,
+        model=args.model,
+        ollama_url=args.ollama_url,
+        lmstudio_url=args.lmstudio_url,
+        api_key=args.api_key,
+        azure_url=args.azure_url,
+        max_retries=args.max_retries,
+        temperature=args.temperature,
+        max_tokens=args.max_tokens,
+    )
+
+    input_path = Path(args.input)
+
+    if args.mode == "threat-model":
+        architecture_text = input_path.read_text(encoding="utf-8")
+        result = _cli_run_agent(ThreatModelAgent, architecture_text, "ThreatModelAgent", **agent_kwargs)
+        if args.output and result.get("result"):
+            Path(args.output).write_text(result["result"], encoding="utf-8")
+            print(f"Saved to {args.output}")
+
+    elif args.mode == "test-cases":
+        threat_model_text = input_path.read_text(encoding="utf-8")
+        result = _cli_run_agent(TestCaseAgent, threat_model_text, "TestCaseAgent", **agent_kwargs)
+        if args.output and result.get("result"):
+            Path(args.output).write_text(
+                json.dumps(result["result"], indent=2, ensure_ascii=False), encoding="utf-8"
+            )
+            print(f"Saved to {args.output}")
+
+    elif args.mode == "parse-scan":
+        if input_path.exists():
+            scan_input: Any = input_path
+        else:
+            scan_id = args.input
+            scan_input = Path(args.scan_output_base) / scan_id / f"{scan_id}_results.json"
+            if not scan_input.exists():
+                print(f"Error: {scan_input} not found", file=sys.stderr)
+                sys.exit(1)
+
+        result = _cli_run_agent(
+            ScanResultParserAgent, scan_input, "ScanResultParserAgent", **agent_kwargs
+        )
+        if args.output and result.get("result"):
+            Path(args.output).write_text(
+                json.dumps(result["result"], indent=2, ensure_ascii=False), encoding="utf-8"
+            )
+            print(f"Saved to {args.output}")

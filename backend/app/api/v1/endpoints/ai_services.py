@@ -20,6 +20,11 @@ from app.ai_modules.threat_modeler.diagram_parser import DiagramConverter
 import uuid
 import asyncio
 from app.services.ai_job_manager import ai_job_manager
+from app.ai_modules.test_case_generator.tc_agent import (
+    ThreatModelAgent,
+    TestCaseAgent,
+    ScanResultParserAgent,
+)
 
 # Check for Hugging Face dependencies
 HAS_HUGGINGFACE = False
@@ -1159,6 +1164,227 @@ async def generate_test_cases_async(
         raise HTTPException(status_code=500, detail=f"Threat modeling failed: {str(e)} - {type(e).__name__}")
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Agent pipeline endpoints  (Reflexion-loop: generate → validate → repair)
+# ─────────────────────────────────────────────────────────────────────────────
+
+class AgentRequest(BaseModel):
+    service_type: str = "ollama"          # backend name
+    model: str = "llama3.1:8b"
+    api_key: str = ""
+    server_url: str = ""                  # ollama_url / lmstudio_url / azure_url
+    max_retries: int = 3
+    temperature: float = 0.3
+    max_tokens: int = 8000
+
+
+class AgentThreatModelRequest(AgentRequest):
+    """POST body for /agent/threat-model — accepts raw architecture text."""
+    architecture: str
+
+
+class AgentTestCasesRequest(AgentRequest):
+    """POST body for /agent/test-cases — accepts threat model Markdown text."""
+    threat_model: str
+
+
+class AgentParseScanRequest(AgentRequest):
+    """POST body for /agent/parse-scan — references a completed scan by ID."""
+    scan_id: str
+    scan_output_base: str = "/tmp/scan_output"
+
+
+def _make_agent_kwargs(req: AgentRequest, job_id: str) -> dict:
+    """Build the common constructor kwargs for any agent from an AgentRequest."""
+    # Resolve url fields depending on backend
+    ollama_url = req.server_url if req.service_type == "ollama" else "http://localhost:11434"
+    lmstudio_url = req.server_url if req.service_type == "lmstudio" else "http://localhost:1234"
+    azure_url = req.server_url if req.service_type == "azure" else ""
+    return dict(
+        backend=req.service_type,
+        model=req.model,
+        ollama_url=ollama_url,
+        lmstudio_url=lmstudio_url,
+        api_key=req.api_key,
+        azure_url=azure_url,
+        max_retries=req.max_retries,
+        temperature=req.temperature,
+        max_tokens=req.max_tokens,
+        job_id=job_id,
+    )
+
+
+async def _run_agent_background(agent_class, input_data, job_id: str, agent_kwargs: dict):
+    """Generic background runner for any BaseReflectionAgent subclass."""
+    import asyncio
+    try:
+        loop = asyncio.get_event_loop()
+        agent = agent_class(**agent_kwargs)
+        result = await loop.run_in_executor(None, agent.run, input_data)
+        if result["success"] or result.get("result") is not None:
+            ai_job_manager.update_job_success(job_id, {
+                "success": result["success"],
+                "result": result["result"],
+                "retries": result["retries"],
+                "errors": result.get("errors", []),
+                "agent": result.get("agent"),
+                "timestamp": datetime.now().isoformat(),
+            })
+        else:
+            ai_job_manager.update_job_error(
+                job_id,
+                "Agent failed: " + "; ".join(result.get("errors", ["unknown error"]))
+            )
+    except Exception as exc:
+        import traceback
+        print(f"[agent:{job_id}] Unhandled error:\n{traceback.format_exc()}", flush=True)
+        ai_job_manager.update_job_error(job_id, f"Agent error: {exc}")
+
+
+@router.post("/agent/threat-model")
+async def agent_threat_model(
+    request: AgentThreatModelRequest,
+    background_tasks: BackgroundTasks,
+):
+    """
+    Stage-1 agent: generate and validate a STRIDE threat model.
+
+    Runs a Reflexion loop (generate → validate → repair) until the Markdown
+    threat model contains all required STRIDE sections, or max_retries is reached.
+
+    Returns a job_id immediately; poll GET /api/v1/ai/jobs/{job_id} for status.
+    The job partial_content stream carries retry diagnostics.
+    """
+    job_id = f"ag_tm_{uuid.uuid4().hex[:8]}"
+    ai_job_manager.create_job(job_id, "agent_threat_model", metadata={
+        "backend": request.service_type,
+        "model": request.model,
+        "arch_length": len(request.architecture),
+    })
+    background_tasks.add_task(
+        _run_agent_background,
+        ThreatModelAgent,
+        request.architecture,
+        job_id,
+        _make_agent_kwargs(request, job_id),
+    )
+    background_tasks.add_task(ai_job_manager.cleanup_old_jobs)
+    return {"job_id": job_id, "status": "running", "agent": "ThreatModelAgent"}
+
+
+@router.post("/agent/test-cases")
+async def agent_test_cases(
+    background_tasks: BackgroundTasks,
+    file: Optional[UploadFile] = File(None),
+    threat_model_text: Optional[str] = Form(None),
+    service_type: str = Form("ollama"),
+    model: str = Form("llama3.1:8b"),
+    api_key: str = Form(""),
+    server_url: str = Form(""),
+    max_retries: int = Form(3),
+    temperature: float = Form(0.3),
+    max_tokens: int = Form(8000),
+):
+    """
+    Stage-2 agent: generate and validate JSON test cases from a threat model.
+
+    Accepts the threat model as either a file upload or a raw text form field.
+    Each test case is validated against the v2.0 schema; failing entries are
+    repaired with a targeted prompt rather than full regeneration.
+
+    Returns a job_id immediately; poll GET /api/v1/ai/jobs/{job_id} for status.
+    """
+    if file is not None:
+        content = await file.read()
+        threat_model_content = content.decode("utf-8")
+        source_label = file.filename or "uploaded_file"
+    elif threat_model_text:
+        threat_model_content = threat_model_text
+        source_label = "inline_text"
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail="Provide either a file upload or threat_model_text form field"
+        )
+
+    job_id = f"ag_tc_{uuid.uuid4().hex[:8]}"
+    req = AgentRequest(
+        service_type=service_type, model=model, api_key=api_key,
+        server_url=server_url, max_retries=max_retries,
+        temperature=temperature, max_tokens=max_tokens,
+    )
+    ai_job_manager.create_job(job_id, "agent_test_cases", metadata={
+        "source": source_label,
+        "backend": service_type,
+        "model": model,
+    })
+    background_tasks.add_task(
+        _run_agent_background,
+        TestCaseAgent,
+        threat_model_content,
+        job_id,
+        _make_agent_kwargs(req, job_id),
+    )
+    background_tasks.add_task(ai_job_manager.cleanup_old_jobs)
+    return {"job_id": job_id, "status": "running", "agent": "TestCaseAgent"}
+
+
+@router.post("/agent/parse-scan")
+async def agent_parse_scan(
+    request: AgentParseScanRequest,
+    background_tasks: BackgroundTasks,
+):
+    """
+    Stage-3 agent: validate and normalise a completed scanner result.
+
+    Reads {scan_output_base}/{scan_id}/{scan_id}_results.json, validates it
+    against the common envelope schema (severity normalisation, required fields,
+    CVE-ID format), and repairs any issues via the Reflexion loop.
+
+    Returns a job_id immediately; poll GET /api/v1/ai/jobs/{job_id} for status.
+    """
+    from pathlib import Path as _Path
+    results_file = (
+        _Path(request.scan_output_base)
+        / request.scan_id
+        / f"{request.scan_id}_results.json"
+    )
+    if not results_file.exists():
+        raise HTTPException(
+            status_code=404,
+            detail=f"Scan result file not found: {results_file}"
+        )
+
+    job_id = f"ag_ps_{uuid.uuid4().hex[:8]}"
+    ai_job_manager.create_job(job_id, "agent_scan_parse", metadata={
+        "scan_id": request.scan_id,
+        "backend": request.service_type,
+        "model": request.model,
+        "results_file": str(results_file),
+    })
+    background_tasks.add_task(
+        _run_agent_background,
+        ScanResultParserAgent,
+        results_file,
+        job_id,
+        _make_agent_kwargs(request, job_id),
+    )
+    background_tasks.add_task(ai_job_manager.cleanup_old_jobs)
+    return {"job_id": job_id, "status": "running", "agent": "ScanResultParserAgent"}
+
+
+@router.get("/agent/jobs/{job_id}", response_model=JobStatusResponse)
+async def get_agent_job_status(job_id: str):
+    """
+    Alias of GET /jobs/{job_id} scoped to agent jobs.
+    Returns the same JobStatusResponse; partial_content carries per-retry diagnostics.
+    """
+    job = ai_job_manager.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Agent job {job_id!r} not found")
+    return job
+
+
 @router.post("/threat-model/stream")
 async def generate_threat_model_stream(
     file: UploadFile = File(...),
@@ -1666,9 +1892,9 @@ Return ONLY valid JSON in the exact format specified in your system prompt. No e
                     "model": request.model,
                     "prompt": f"{SYSTEM_PROMPT}\n\n{user_prompt}",
                     "stream": True,
-                    "options": {"temperature": 0.3, "num_predict": 6000, "repeat_penalty": 1.1},
+                    "options": {"temperature": 0.3, "num_predict": 8192, "repeat_penalty": 1.1},
                 },
-                timeout=600,
+                timeout=1800,
                 stream=True,
             )
             if resp.status_code != 200:
@@ -1700,7 +1926,7 @@ Return ONLY valid JSON in the exact format specified in your system prompt. No e
                         {"role": "user", "content": user_prompt},
                     ],
                     "temperature": 0.3,
-                    "max_tokens": 6000,
+                    "max_tokens": 8192,
                     "stream": True,
                 },
                 timeout=600,

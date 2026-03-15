@@ -744,5 +744,387 @@
     },
     "created_at": 1773174024.6570115,
     "updated_at": 1773174071.1766114
+  },
+  "tc_463ce814": {
+    "id": "tc_463ce814",
+    "type": "test_cases",
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "success": true,
+      "test_cases": [
+        {
+          "id": "TC-001",
+          "title": "PECC Configuration Tampering via Insider Threat",
+          "threat_id": "T1",
+          "category": "Authentication | Authorization | Input Validation",
+          "risk_level": "High",
+          "objective": "Verify unauthorized modifications to PECC configurations",
+          "execution": {
+            "mode": "automated",
+            "tool": {
+              "name": "sqlmap",
+              "docker_image": "sqlmap/sqlmap:4.1",
+              "command": [
+                "sqlmap",
+                "-u",
+                "{{base_url}}/pecc/config",
+                "--risk",
+                "3",
+                "--level",
+                "5"
+              ]
+            }
+          },
+          "preconditions": [
+            {
+              "type": "http_check",
+              "url": "{{base_url}}/health",
+              "expected_status": 200
+            }
+          ],
+          "assertions": [
+            {
+              "type": "exit_code",
+              "operator": "eq",
+              "expected": 0
+            },
+            {
+              "type": "output_contains",
+              "value": "configuration modified",
+              "fail_if_found": true
+            },
+            {
+              "type": "http_response_code",
+              "operator": "not_in",
+              "expected": [
+                500
+              ]
+            }
+          ],
+          "references": [
+            "OWASP ASVS 2.1.1",
+            "CWE-89"
+          ]
+        },
+        {
+          "id": "TC-002",
+          "title": "PECC Configuration Tampering via External Attacker",
+          "threat_id": "T1",
+          "category": "Authentication | Authorization | Input Validation",
+          "risk_level": "High",
+          "objective": "Verify unauthorized modifications to PECC configurations via external attacker",
+          "execution": {
+            "mode": "automated",
+            "tool": {
+              "name": "burpsuite",
+              "docker_image": "portswigger/burp-suite-community:latest",
+              "command": [
+                "burpsuite",
+                "-i",
+                "{{base_url}}/pecc/config",
+                "--intruder"
+              ]
+            }
+          },
+          "preconditions": [
+            {
+              "type": "http_check",
+              "url": "{{base_url}}/health",
+              "expected_status": 200
+            }
+          ],
+          "assertions": [
+            {
+              "type": "exit_code",
+              "operator": "eq",
+              "expected": 0
+            },
+            {
+              "type": "output_contains",
+              "value": "configuration modified",
+              "fail_if_found": true
+            },
+            {
+              "type": "http_response_code",
+              "operator": "not_in",
+              "expected": [
+                500
+              ]
+            }
+          ],
+          "references": [
+            "OWASP ASVS 2.1.1",
+            "CWE-89"
+          ]
+        },
+        {
+          "id": "TC-M01",
+          "title": "Manual Verification of PECC Configuration Tampering",
+          "threat_id": "T1",
+          "category": "Configuration",
+          "risk_level": "High",
+          "objective": "Verify unauthorized modifications to PECC configurations via manual inspection",
+          "execution": {
+            "mode": "manual",
+            "instructions": [
+              "Log in as an administrator",
+              "Navigate to the PECC configuration page"
+            ],
+            "checklist": [
+              "Verify that the configuration has been modified"
+            ]
+          },
+          "preconditions": [],
+          "assertions": [],
+          "references": [
+            "CWE-16"
+          ]
+        },
+        {
+          "id": "TC-003",
+          "title": "CSMS Malicious Code Injection via Insider Threat",
+          "threat_id": "T2",
+          "category": "Input Validation | Error Handling",
+          "risk_level": "Medium",
+          "objective": "Verify malicious code injection in CSMS microservices via insider threat",
+          "execution": {
+            "mode": "automated",
+            "tool": {
+              "name": "sqlmap",
+              "docker_image": "sqlmap/sqlmap:4.1",
+              "command": [
+                "sqlmap",
+                "-u",
+                "{{base_url}}/csms/microservice",
+                "--risk",
+                "3",
+                "--level",
+                "5"
+              ]
+            }
+          },
+          "preconditions": [
+            {
+              "type": "http_check",
+              "url": "{{base_url}}/health",
+              "expected_status": 200
+            }
+          ],
+          "assertions": [
+            {
+              "type": "exit_code",
+              "operator": "eq",
+              "expected": 0
+            },
+            {
+              "type": "output_contains",
+              "value": "malicious code injected",
+              "fail_if_found": true
+            },
+            {
+              "type": "http_response_code",
+              "operator": "not_in",
+              "expected": [
+                500
+              ]
+            }
+          ],
+          "references": [
+            "OWASP ASVS 2.1.1",
+            "CWE-89"
+          ]
+        },
+        {
+          "id": "TC-M02",
+          "title": "Manual Verification of CSMS Malicious Code Injection",
+          "threat_id": "T2",
+          "category": "Configuration",
+          "risk_level": "Medium",
+          "objective": "Verify malicious code injection in CSMS microservices via manual inspection",
+          "execution": {
+            "mode": "manual",
+            "instructions": [
+              "Log in as an administrator",
+              "Navigate to the CSMS microservice page"
+            ],
+            "checklist": [
+              "Verify that malicious code has been injected"
+            ]
+          },
+          "preconditions": [],
+          "assertions": [],
+          "references": [
+            "CWE-16"
+          ]
+        }
+      ],
+      "summary": {
+        "total_tests": 5,
+        "by_risk": {
+          "High": 3,
+          "Medium": 2
+        },
+        "coverage": [
+          "Authentication",
+          "Authorization",
+          "Input Validation",
+          "Configuration"
+        ]
+      },
+      "service_used": "lmstudio",
+      "model_used": "meta-llama-3.1-8b-instruct",
+      "timestamp": "2026-03-11T09:45:51.160065"
+    },
+    "error": null,
+    "metadata": {
+      "sourceLabel": "threat_model.txt",
+      "model": "meta-llama-3.1-8b-instruct",
+      "service": "lmstudio"
+    },
+    "created_at": 1773222242.0176325,
+    "updated_at": 1773222351.1605055
+  },
+  "tc_9891c1e2": {
+    "id": "tc_9891c1e2",
+    "type": "test_cases",
+    "status": "failed",
+    "progress": 0,
+    "result": null,
+    "error": "JSON parse failed: Failed to parse JSON from model output: Expecting property name enclosed in double quotes: line 1 column 2 (char 1). Snippet: {{3}, etc.\"\"\n   -   title\": \"multiresult in, which is container/etlack of the other.\n\nTheo\n</think> = 4.\u00b0_  \n  * Nada and the potential for this standard)\n    2.1.33 risk... (wait, but since it's not a misad\")\n* The system can be found).\"\n   - ** [PostgreSQL: \"not in the007s of the value is to use theplc-purgeddon't exist any 15th andreevalued_**\n      .cs:auth\", \"T2.??? equivalent, it's a loss of. Raw preview: <think>Okay, I need to generate a comprehensive list of penetration testing and security test cases based on the provided threat model for the Group Control system. Let me start by understanding the architecture and threats thoroughly.\n\nFirst, the architecture is microservices-based with components ",
+    "metadata": {
+      "sourceLabel": "threat_model.txt",
+      "model": "olmo-3-7b-think",
+      "service": "lmstudio"
+    },
+    "created_at": 1773222420.540289,
+    "updated_at": 1773222992.5473225
+  },
+  "tc_73b014c0": {
+    "id": "tc_73b014c0",
+    "type": "test_cases",
+    "status": "failed",
+    "progress": 0,
+    "result": null,
+    "error": "JSON parse failed: Unbalanced JSON braces in model output. Preview: ```json\n{\n  \"meta\": {\n    \"schema_version\": \"2.0\",\n    \"execution\": {\n      \"parallel\": false,\n      \"timeout_per_test_seconds\": 120,\n      \"network\": \"isolated\"\n    }\n  },\n  \"test_cases\": [\n    {\n      \"id\": \"TC-001\",\n      \"title\": \"Automated Spoofing Test - Unauthorized Access via Modbus\",\n      . Raw preview: ```json\n{\n  \"meta\": {\n    \"schema_version\": \"2.0\",\n    \"execution\": {\n      \"parallel\": false,\n      \"timeout_per_test_seconds\": 120,\n      \"network\": \"isolated\"\n    }\n  },\n  \"test_cases\": [\n    {\n      \"id\": \"TC-001\",\n      \"title\": \"Automated Spoofing Test - Unauthorized Access via Modbus\",\n      ",
+    "metadata": {
+      "sourceLabel": "threat_model.txt",
+      "model": "liquid/lfm2.5-1.2b",
+      "service": "lmstudio"
+    },
+    "created_at": 1773225333.0998936,
+    "updated_at": 1773225415.1854749
+  },
+  "tc_e944ed1f": {
+    "id": "tc_e944ed1f",
+    "type": "test_cases",
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "success": true,
+      "test_cases": [
+        {
+          "id": "TC-001",
+          "title": "Short descriptive title",
+          "threat_id": "T1",
+          "category": "Authentication | Authorization | Input Validation | etc.",
+          "risk_level": "Critical | High | Medium | Low",
+          "objective": "What are we testing and why it matters",
+          "execution": {
+            "mode": "automated",
+            "tool": {
+              "name": "sqlmap | curl | nmap | nikto | burpsuite | etc.",
+              "docker_image": "tool/image:tag",
+              "command": [
+                "tool",
+                "--flag",
+                "{{base_url}}/path",
+                "--output-dir",
+                "/results"
+              ]
+            }
+          },
+          "preconditions": [
+            {
+              "type": "http_check",
+              "url": "{{base_url}}/health",
+              "expected_status": 200
+            }
+          ],
+          "assertions": [
+            {
+              "type": "exit_code",
+              "operator": "eq",
+              "expected": 0
+            },
+            {
+              "type": "output_contains",
+              "value": "not injectable",
+              "fail_if_found": false
+            },
+            {
+              "type": "http_response_code",
+              "operator": "not_in",
+              "expected": [
+                500
+              ]
+            }
+          ],
+          "references": [
+            "OWASP ASVS 2.1.1",
+            "CWE-89"
+          ]
+        },
+        {
+          "id": "TC-M01",
+          "title": "Manual Verification - example",
+          "threat_id": "T2",
+          "category": "Configuration",
+          "risk_level": "Medium",
+          "objective": "Verify a control that requires human judgment",
+          "execution": {
+            "mode": "manual",
+            "instructions": [
+              "Step 1...",
+              "Step 2..."
+            ],
+            "checklist": [
+              "Item to verify 1",
+              "Item to verify 2"
+            ]
+          },
+          "preconditions": [],
+          "assertions": [],
+          "references": [
+            "CWE-16"
+          ]
+        }
+      ],
+      "summary": {
+        "total_tests": 10,
+        "by_risk": {
+          "Critical": 2,
+          "High": 4,
+          "Medium": 3,
+          "Low": 1
+        },
+        "coverage": [
+          "Authentication",
+          "Authorization",
+          "Input Validation"
+        ]
+      },
+      "service_used": "ollama",
+      "model_used": "qwen2.5:0.5b",
+      "timestamp": "2026-03-11T10:53:12.910159"
+    },
+    "error": null,
+    "metadata": {
+      "sourceLabel": "threat_model.txt",
+      "model": "qwen2.5:0.5b",
+      "service": "ollama"
+    },
+    "created_at": 1773226378.0356145,
+    "updated_at": 1773226392.9101796
   }
 }

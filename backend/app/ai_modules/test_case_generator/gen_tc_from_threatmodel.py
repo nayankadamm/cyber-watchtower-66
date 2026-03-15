@@ -311,12 +311,16 @@ def _parse_model_output(raw_output: str) -> Dict[Any, Any]:
                 break
 
     if end == -1:
-        print(f"[parse] Unbalanced JSON braces. Raw preview:\n{raw_output[:600]}")
-        raise ValueError(f"Unbalanced JSON braces in model output. Preview: {raw_output[:300]}")
+        # Truncated JSON — attempt repair instead of failing
+        print(f"[parse] Unbalanced JSON braces (truncated output). Attempting repair...")
+        json_str = text[start:]  # take everything from first '{' to end
+    else:
+        json_str = text[start:end]
 
-    json_str = text[start:end]
+    # 4. Strip control characters
+    json_str = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", json_str)
 
-    # 4. Attempt direct parse
+    # 5. Attempt direct parse
     try:
         parsed = json.loads(json_str)
         print(f"Successfully generated {len(parsed.get('test_cases', []))} test cases!")
@@ -324,33 +328,233 @@ def _parse_model_output(raw_output: str) -> Dict[Any, Any]:
     except json.JSONDecodeError:
         pass
 
-    # 5. Fallback: strip control characters and retry
-    clean = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", json_str)
-    try:
-        parsed = json.loads(clean)
-        print(f"Successfully generated {len(parsed.get('test_cases', []))} test cases (after cleanup)!")
-        return parsed
-    except json.JSONDecodeError:
-        pass
-
-    # 6. Fallback: repair unmatched brackets (LLMs often truncate closing ] or })
-    repaired = clean
-    open_sq = repaired.count("[") - repaired.count("]")
-    if open_sq > 0:
-        last_brace = repaired.rfind("}")
-        if last_brace != -1:
-            repaired = repaired[:last_brace] + "]" * open_sq + repaired[last_brace:]
+    # 6. Repair truncated JSON
+    repaired = _repair_truncated_json(json_str)
     try:
         parsed = json.loads(repaired)
-        print(f"Successfully generated {len(parsed.get('test_cases', []))} test cases (after bracket repair)!")
+        tc_count = len(parsed.get("test_cases", []))
+        print(f"Successfully generated {tc_count} test cases (after truncation repair)!")
         return parsed
     except json.JSONDecodeError as e:
         print(f"[parse] JSON decode failed after repair: {e}")
-        print(f"[parse] Attempted JSON snippet (first 800 chars):\n{json_str[:800]}")
-        raise ValueError(
-            f"Failed to parse JSON from model output: {e}. "
-            f"Snippet: {json_str[:400]}"
-        ) from e
+
+    # 7. Last resort: extract individual test case objects via regex
+    tc_objects = _extract_partial_test_cases(json_str)
+    if tc_objects:
+        print(f"Successfully extracted {len(tc_objects)} partial test cases via regex fallback!")
+        return {
+            "meta": {"schema_version": "2.0", "partial": True},
+            "test_cases": tc_objects,
+            "summary": {
+                "total_tests": len(tc_objects),
+                "by_risk": {},
+                "coverage": [],
+                "note": "Partial extraction — model output was truncated"
+            }
+        }
+
+    print(f"[parse] All parse attempts failed. Raw preview:\n{json_str[:800]}")
+    raise ValueError(
+        f"Failed to parse JSON from model output (even after repair). "
+        f"Preview: {json_str[:300]}"
+    )
+
+
+def _repair_truncated_json(s: str) -> str:
+    """
+    Attempt to repair truncated JSON by:
+    1. Closing any open string literal
+    2. Removing trailing incomplete key-value pairs
+    3. Removing trailing commas
+    4. Closing open brackets and braces in the correct order
+    """
+    import re as _re
+
+    # --- Step 1: close any dangling open string ---
+    # Count unescaped quotes
+    in_str = False
+    escape = False
+    last_quote_pos = -1
+    for i, ch in enumerate(s):
+        if escape:
+            escape = False
+            continue
+        if ch == '\\':
+            escape = True
+            continue
+        if ch == '"':
+            in_str = not in_str
+            last_quote_pos = i
+    if in_str:
+        # We're inside an unclosed string. Close it.
+        s += '"'
+
+    # --- Step 2: strip trailing partial key-value noise ---
+    # e.g.  ..."title": "Some incompl
+    # After closing the string above, we might have:  ..."title": "Some incompl"
+    # Remove any trailing pair that looks incomplete (a key without a value, etc.)
+    # A simple heuristic: strip trailing content after a trailing comma
+    stripped = s.rstrip()
+
+    # Remove trailing characters that aren't valid JSON closers
+    # Walk backwards and remove until we hit something structurally valid
+    while stripped and stripped[-1] not in ']}"0123456789truefalsn':
+        stripped = stripped[:-1].rstrip()
+
+    if stripped:
+        s = stripped
+
+    # --- Step 3: remove trailing commas ---
+    s = _re.sub(r',\s*([}\]])', r'\1', s)
+    # Also remove a trailing comma at the very end before we add closers
+    s = _re.sub(r',\s*$', '', s)
+
+    # --- Step 4: balance brackets and braces ---
+    stack = []
+    in_str2 = False
+    esc2 = False
+    for ch in s:
+        if esc2:
+            esc2 = False
+            continue
+        if ch == '\\' and in_str2:
+            esc2 = True
+            continue
+        if ch == '"':
+            in_str2 = not in_str2
+            continue
+        if in_str2:
+            continue
+        if ch == '{':
+            stack.append('}')
+        elif ch == '[':
+            stack.append(']')
+        elif ch in '}]':
+            if stack and stack[-1] == ch:
+                stack.pop()
+
+    # Close everything that's still open (in reverse order)
+    s += ''.join(reversed(stack))
+
+    return s
+
+
+def _extract_partial_test_cases(raw: str) -> list:
+    """
+    Last-resort extractor: use regex to find complete test-case JSON objects
+    even if the surrounding structure is broken.
+    """
+    import re as _re
+    results = []
+
+    # Find patterns like {"id": "TC-...", ... } that look like test case objects
+    # We look for objects that have at least 'id' and 'title' fields
+    pattern = _re.compile(r'\{[^{}]*"id"\s*:\s*"TC-\d+[^{}]*"title"\s*:[^{}]*\}', _re.DOTALL)
+
+    for match in pattern.finditer(raw):
+        try:
+            obj = json.loads(match.group())
+            if "id" in obj and "title" in obj:
+                # Ensure required fields
+                obj.setdefault("risk_level", "Medium")
+                obj.setdefault("category", "General")
+                obj.setdefault("objective", "")
+                results.append(obj)
+        except json.JSONDecodeError:
+            continue
+
+    # If simple regex didn't work, try a depth-aware approach for nested objects
+    if not results:
+        results = _extract_nested_test_cases(raw)
+
+    return results
+
+
+def _extract_nested_test_cases(raw: str) -> list:
+    """
+    Depth-aware extraction: find objects in the `test_cases` array
+    even when they contain nested objects/arrays.
+    """
+    results = []
+    # Find the start of the test_cases array
+    tc_start = raw.find('"test_cases"')
+    if tc_start == -1:
+        return results
+
+    arr_start = raw.find('[', tc_start)
+    if arr_start == -1:
+        return results
+
+    # Walk through and extract each top-level object in the array
+    i = arr_start + 1
+    while i < len(raw):
+        # Skip whitespace and commas
+        while i < len(raw) and raw[i] in ' \t\n\r,':
+            i += 1
+        if i >= len(raw) or raw[i] == ']':
+            break
+        if raw[i] != '{':
+            i += 1
+            continue
+
+        # Found start of an object — track depth
+        obj_start = i
+        depth = 0
+        in_s = False
+        esc = False
+        obj_end = -1
+        for j in range(i, len(raw)):
+            ch = raw[j]
+            if esc:
+                esc = False
+                continue
+            if ch == '\\' and in_s:
+                esc = True
+                continue
+            if ch == '"':
+                in_s = not in_s
+                continue
+            if in_s:
+                continue
+            if ch == '{':
+                depth += 1
+            elif ch == '}':
+                depth -= 1
+                if depth == 0:
+                    obj_end = j + 1
+                    break
+
+        if obj_end != -1:
+            obj_str = raw[obj_start:obj_end]
+            try:
+                obj = json.loads(obj_str)
+                if isinstance(obj, dict) and "id" in obj:
+                    obj.setdefault("risk_level", "Medium")
+                    obj.setdefault("category", "General")
+                    obj.setdefault("title", obj.get("id", "Unknown"))
+                    results.append(obj)
+            except json.JSONDecodeError:
+                pass
+            i = obj_end
+        else:
+            # This object was also truncated — try to repair just this one
+            obj_str = raw[obj_start:]
+            repaired_obj = _repair_truncated_json(obj_str)
+            # Only take the first object from repaired
+            try:
+                first_brace = repaired_obj.find('}')
+                # Actually re-parse with our repair
+                obj = json.loads(repaired_obj)
+                if isinstance(obj, dict) and "id" in obj:
+                    obj.setdefault("risk_level", "Medium")
+                    obj.setdefault("category", "General")
+                    obj.setdefault("title", obj.get("id", "Unknown"))
+                    results.append(obj)
+            except (json.JSONDecodeError, Exception):
+                pass
+            break  # No more complete objects after a truncated one
+
+    return results
 
 
 def generate_test_cases(
