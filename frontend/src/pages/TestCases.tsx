@@ -10,9 +10,9 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { TestTube, Loader2, Download, AlertCircle, CheckCircle, Info, RefreshCw, Brain, Clipboard, FileUp, History, FileText, X, Sparkles } from "lucide-react";
+import { TestTube, Loader2, Download, AlertCircle, CheckCircle, Info, RefreshCw, Brain, Clipboard, FileUp, History, FileText, X, Sparkles, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { getThreatReports, saveTestCaseReport, type ThreatReport } from "@/lib/threat-reports";
+import { getThreatReports, saveTestCaseReport, getTestCaseReports, deleteTestCaseReport, type ThreatReport, type TestCaseReport as TCReport } from "@/lib/threat-reports";
 import { API_BASE_URL } from "@/lib/api";
 
 interface TestCaseTool {
@@ -107,6 +107,7 @@ const TestCases = () => {
   const [selectedReport, setSelectedReport] = useState<ThreatReport | null>(null);
   const [inputFile, setInputFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const tcRawUploadRef = useRef<HTMLInputElement>(null);
   const [serverType, setServerType] = useState<ServerType>("lmstudio");
   const [serverUrl, setServerUrl] = useState("http://localhost:1234");
   const [apiKey, setApiKey] = useState("");
@@ -115,6 +116,9 @@ const TestCases = () => {
   const [isLoadingModels, setIsLoadingModels] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isGeneratingAgent, setIsGeneratingAgent] = useState(false);
+  const [rawOutput, setRawOutput] = useState<string>("");         // first-attempt LLM output from agent run
+  const [tcReports, setTcReports] = useState<TCReport[]>([]);    // saved TC generation history
+  const [isSubmittingFixed, setIsSubmittingFixed] = useState(false);
   const [currentPhase, setCurrentPhase] = useState("");
   const [streamingText, setStreamingText] = useState("");
   const [testCases, setTestCases] = useState<TestCase[]>([]);
@@ -234,9 +238,10 @@ const TestCases = () => {
     }
   };
 
-  // Load saved threat model reports on mount
+  // Load saved threat model reports and TC reports on mount
   useEffect(() => {
     setSavedReports(getThreatReports());
+    setTcReports(getTestCaseReports());
   }, []);
 
   const handleSelectReport = (report: ThreatReport) => {
@@ -606,6 +611,7 @@ const TestCases = () => {
 
             setTestCases(cases);
             setSummary(sum);
+            setRawOutput(jobData.result?.raw_output || "");
 
             let md = "# Security & Penetration Test Cases (Agent)\\n\\n";
             md += `**Generated on:** ${new Date().toISOString()}\\n`;
@@ -681,6 +687,85 @@ const TestCases = () => {
     a.click();
     URL.revokeObjectURL(url);
     toast.success("Downloaded JSON file!");
+  };
+
+  const handleDownloadRawJson = () => {
+    if (!rawOutput) return;
+    const blob = new Blob([rawOutput], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `raw_attempt_${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.info("Raw first-attempt JSON downloaded — edit and re-upload via TC History tab");
+  };
+
+  const handleSubmitFixedJson = async (fixedText: string) => {
+    if (!fixedText.trim()) { toast.error("No JSON content to submit"); return; }
+    setIsSubmittingFixed(true);
+    setCurrentPhase("Validating fixed JSON...");
+    setTestCases([]);
+    setSummary(null);
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/v1/ai/agent/test-cases/from-fixed-json`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fixed_json: fixedText }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) { toast.error(data.detail || "Validation failed"); setCurrentPhase(""); return; }
+      // The endpoint returns { result: <tc_json>, validation_errors: [...] }
+      const inner = data.result;
+      const cases: TestCase[] = (inner?.test_cases ?? []) as TestCase[];
+      const sum: TestCaseSummary | null = inner?.summary ?? (
+        cases.length ? {
+          total_tests: cases.length,
+          by_risk: cases.reduce((acc: Record<string, number>, tc) => {
+            const r = tc.risk_level || "Unknown";
+            acc[r] = (acc[r] || 0) + 1;
+            return acc;
+          }, {}),
+          coverage: [],
+        } : null
+      );
+      setTestCases(cases);
+      setSummary(sum);
+      setCurrentPhase("Fixed JSON loaded!");
+      const warns = data.validation_errors?.length ?? 0;
+      saveTestCaseReport({
+        sourceLabel: "Fixed JSON (manual repair)",
+        model: "manual",
+        service: "human",
+        timestamp: new Date().toISOString(),
+        totalTests: cases.length,
+        byRisk: sum?.by_risk ?? {},
+        coverage: sum?.coverage ?? [],
+        testCases: cases,
+        summary: sum,
+        content: fixedText,
+        status: "completed",
+      });
+      setTcReports(getTestCaseReports());
+      if (warns > 0) {
+        toast.warning(`Loaded ${cases.length} test cases with ${warns} validation warning(s)`);
+      } else {
+        toast.success(`Loaded ${cases.length} test cases from fixed JSON!`);
+      }
+    } catch (err) {
+      toast.error(`Upload failed: ${err}`);
+      setCurrentPhase("");
+    } finally {
+      setIsSubmittingFixed(false);
+    }
+  };
+
+  const handleTcRawUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    e.target.value = "";  // allow re-selecting the same file
+    await handleSubmitFixedJson(text);
   };
 
   const handleDownloadMarkdown = () => {
@@ -917,7 +1002,7 @@ const TestCases = () => {
                 <Label>📝 Threat Model Input</Label>
 
                 <Tabs value={inputTab} onValueChange={(v) => { setInputTab(v); clearInput(); }} className="w-full">
-                  <TabsList className="grid w-full grid-cols-3">
+                  <TabsList className="grid w-full grid-cols-4">
                     <TabsTrigger value="reports" className="text-xs">
                       <History className="h-3.5 w-3.5 mr-1" />
                       Reports
@@ -929,6 +1014,10 @@ const TestCases = () => {
                     <TabsTrigger value="text" className="text-xs">
                       <FileText className="h-3.5 w-3.5 mr-1" />
                       Free Text
+                    </TabsTrigger>
+                    <TabsTrigger value="tc-history" className="text-xs">
+                      <CheckCircle className="h-3.5 w-3.5 mr-1" />
+                      TC History
                     </TabsTrigger>
                   </TabsList>
 
@@ -1029,6 +1118,91 @@ const TestCases = () => {
                       {threatModel.length} characters
                     </p>
                   </TabsContent>
+
+                  {/* Tab 4 — TC generation history + re-upload fixed JSON */}
+                  <TabsContent value="tc-history" className="mt-2 space-y-2">
+                    <input
+                      ref={tcRawUploadRef}
+                      type="file"
+                      accept=".json"
+                      className="hidden"
+                      onChange={handleTcRawUpload}
+                    />
+                    {tcReports.length === 0 ? (
+                      <Alert>
+                        <AlertCircle className="h-4 w-4" />
+                        <AlertDescription className="text-xs">
+                          No saved TC reports yet. Generate test cases first — agent results
+                          are saved automatically and appear here with a "Raw JSON" download
+                          button for manual repair.
+                        </AlertDescription>
+                      </Alert>
+                    ) : (
+                      <div className="space-y-2 max-h-[280px] overflow-y-auto pr-1">
+                        {tcReports.map((report) => (
+                          <div
+                            key={report.id}
+                            className="rounded-lg border bg-card p-3 text-sm space-y-2 hover:bg-muted/40 transition-colors"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <p className="font-medium truncate">{report.sourceLabel}</p>
+                                <p className="text-xs text-muted-foreground">
+                                  {new Date(report.timestamp).toLocaleDateString()} &nbsp;&middot;&nbsp;
+                                  {report.totalTests} test{report.totalTests !== 1 ? "s" : ""} &nbsp;&middot;&nbsp;
+                                  {report.service}
+                                </p>
+                              </div>
+                              <Badge
+                                variant={
+                                  report.status === "completed"
+                                    ? "default"
+                                    : report.status === "failed"
+                                    ? "destructive"
+                                    : "secondary"
+                                }
+                                className="shrink-0 text-[10px]"
+                              >
+                                {report.status ?? "unknown"}
+                              </Badge>
+                            </div>
+                            {report.rawOutput && (
+                              <div className="flex flex-wrap gap-1.5">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="text-xs h-7 px-2"
+                                  onClick={() => {
+                                    const blob = new Blob([report.rawOutput!], { type: "application/json" });
+                                    const url = URL.createObjectURL(blob);
+                                    const a = document.createElement("a");
+                                    a.href = url;
+                                    a.download = `raw_attempt_${report.id.slice(0, 8)}.json`;
+                                    a.click();
+                                    URL.revokeObjectURL(url);
+                                    toast.info("Raw JSON downloaded — edit and re-upload to fix schema errors");
+                                  }}
+                                >
+                                  <Download className="h-3 w-3 mr-1" /> Raw JSON
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  className="text-xs h-7 px-2"
+                                  disabled={isSubmittingFixed}
+                                  onClick={() => tcRawUploadRef.current?.click()}
+                                  title="Upload your manually-fixed version of the raw JSON"
+                                >
+                                  <Upload className="h-3 w-3 mr-1" />
+                                  {isSubmittingFixed ? "Uploading..." : "Re-upload Fixed"}
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </TabsContent>
                 </Tabs>
 
                 {/* Loaded content indicator (for reports / file tabs) */}
@@ -1122,7 +1296,14 @@ const TestCases = () => {
                   </CardDescription>
                 </div>
                 {testCases.length > 0 && (
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 flex-wrap">
+                    {rawOutput && (
+                      <Button variant="outline" size="sm" onClick={handleDownloadRawJson}
+                        title="Download the raw first-attempt LLM output for manual repair">
+                        <Download className="h-4 w-4 mr-1" />
+                        Raw JSON
+                      </Button>
+                    )}
                     <Button variant="outline" size="sm" onClick={handleDownloadJSON}>
                       <Download className="h-4 w-4 mr-1" />
                       JSON

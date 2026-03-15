@@ -32,6 +32,7 @@ export interface TestCaseReport {
   jobId?: string;
   status?: "running" | "completed" | "failed";
   error?: string;
+  rawOutput?: string;  // raw first-attempt LLM output — stored for manual repair & re-upload
 }
 
 export interface TestCaseMeta {

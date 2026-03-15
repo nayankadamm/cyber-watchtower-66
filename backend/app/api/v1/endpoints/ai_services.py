@@ -1228,6 +1228,7 @@ async def _run_agent_background(agent_class, input_data, job_id: str, agent_kwar
                 "retries": result["retries"],
                 "errors": result.get("errors", []),
                 "agent": result.get("agent"),
+                "raw_output": result.get("raw_output", ""),
                 "timestamp": datetime.now().isoformat(),
             })
         else:
@@ -1371,6 +1372,53 @@ async def agent_parse_scan(
     )
     background_tasks.add_task(ai_job_manager.cleanup_old_jobs)
     return {"job_id": job_id, "status": "running", "agent": "ScanResultParserAgent"}
+
+
+class FixedJsonRequest(BaseModel):
+    fixed_json: str  # Raw JSON string the human manually corrected
+
+
+@router.post("/agent/test-cases/from-fixed-json")
+async def submit_fixed_test_cases(request: FixedJsonRequest):
+    """
+    Validate and accept a manually-corrected test cases JSON.
+
+    Accepts the raw JSON string (e.g. downloaded via the 'Raw JSON' button,
+    edited by a human), re-validates it against the v2.0 schema, and returns
+    the result immediately (synchronous — no async job needed).
+
+    Response:
+        { "success": bool, "result": {test_cases, meta, summary},
+          "validation_errors": [...], "test_cases_count": N }
+    """
+    try:
+        data = json.loads(request.fixed_json)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid JSON: {exc}")
+
+    test_cases = data.get("test_cases", [])
+    if not isinstance(test_cases, list):
+        raise HTTPException(status_code=400, detail="'test_cases' must be a list")
+
+    # Run Pydantic schema validation (same as the agent loop)
+    errors: list = []
+    try:
+        from app.ai_modules.test_case_generator.tc_agent import TestCaseSchema
+        for tc in test_cases:
+            tc_id = tc.get("id", "UNKNOWN") if isinstance(tc, dict) else "UNKNOWN"
+            try:
+                TestCaseSchema(**tc)
+            except Exception as exc:
+                errors.append(f"{tc_id}: {exc}")
+    except ImportError:
+        errors.append("Schema validation unavailable (tc_agent not importable)")
+
+    return {
+        "success": len(errors) == 0,
+        "result": data,
+        "validation_errors": errors,
+        "test_cases_count": len(test_cases),
+    }
 
 
 @router.get("/agent/jobs/{job_id}", response_model=JobStatusResponse)

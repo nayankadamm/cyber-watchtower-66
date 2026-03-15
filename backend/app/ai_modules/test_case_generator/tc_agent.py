@@ -224,12 +224,14 @@ class BaseReflectionAgent(abc.ABC):
         """
         last_output = ""
         last_errors: List[str] = []
+        first_attempt_raw: str = ""  # preserved for manual repair / re-upload
 
         for attempt in range(1, self.max_retries + 1):
             self._log(f"Attempt {attempt}/{self.max_retries}")
 
             if attempt == 1:
                 raw = self._generate(input_data)
+                first_attempt_raw = raw  # capture before any repair loop
             else:
                 repair_prompt = self._build_repair_prompt(last_output, last_errors)
                 self._progress(
@@ -251,6 +253,7 @@ class BaseReflectionAgent(abc.ABC):
                     "retries": attempt - 1,
                     "errors": [],
                     "agent": self.__class__.__name__,
+                    "raw_output": first_attempt_raw,
                 }
 
             last_errors = errors
@@ -269,6 +272,7 @@ class BaseReflectionAgent(abc.ABC):
             "retries": self.max_retries,
             "errors": last_errors,
             "agent": self.__class__.__name__,
+            "raw_output": first_attempt_raw,
         }
 
     # ── Unified LLM caller ──────────────────────────────────────────────────────
