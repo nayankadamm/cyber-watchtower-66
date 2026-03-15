@@ -305,15 +305,29 @@ class BaseReflectionAgent(abc.ABC):
             if system_prompt:
                 messages.append({"role": "system", "content": system_prompt})
             messages.append({"role": "user", "content": prompt})
+            payload: Dict[str, Any] = {
+                "model": self.model,
+                "messages": messages,
+                "temperature": self.temperature,
+                "max_tokens": self.max_tokens,
+                "stream": False,
+            }
+            # LMStudio uses json_schema (not json_object like OpenAI).
+            # We pass a permissive {"type":"object"} schema so the model
+            # is grammar-constrained to output a valid JSON object without
+            # needing to enumerate every property.
+            if getattr(self, "_json_mode", False):
+                payload["response_format"] = {
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": "result",
+                        "strict": False,
+                        "schema": {"type": "object"},
+                    },
+                }
             resp = requests.post(
                 f"{self.lmstudio_url}/v1/chat/completions",
-                json={
-                    "model": self.model,
-                    "messages": messages,
-                    "temperature": self.temperature,
-                    "max_tokens": self.max_tokens,
-                    "stream": False,
-                },
+                json=payload,
                 timeout=600,
             )
             resp.raise_for_status()
@@ -328,11 +342,15 @@ class BaseReflectionAgent(abc.ABC):
             if system_prompt:
                 messages.append({"role": "system", "content": system_prompt})
             messages.append({"role": "user", "content": prompt})
+            kwargs_extra: Dict[str, Any] = {}
+            if getattr(self, "_json_mode", False):
+                kwargs_extra["response_format"] = {"type": "json_object"}
             resp = self._openai_client.chat.completions.create(
                 model=self.model,
                 messages=messages,
                 temperature=self.temperature,
                 max_tokens=self.max_tokens,
+                **kwargs_extra,
             )
             return resp.choices[0].message.content
 
@@ -558,6 +576,9 @@ class TestCaseAgent(BaseReflectionAgent):
     Output: validated test-cases dict (mirrors gen_tc_from_threatmodel schema v2.0)
     """
 
+    # Signal to _call_llm that JSON-mode enforcement should be requested
+    _json_mode = True
+
     def _generate(self, input_data: str) -> str:
         user_prompt = textwrap.dedent(f"""\
             Here is the complete threat model:
@@ -624,20 +645,163 @@ class TestCaseAgent(BaseReflectionAgent):
     @staticmethod
     def _extract_json(text: str) -> Dict[str, Any]:
         """
-        Lightweight JSON extractor — strips <think> blocks, ``` fences,
-        then finds and parses the outermost JSON object.
+        Full 5-fallback JSON extraction pipeline (mirrors gen_tc_from_threatmodel):
+        1. Strip <think> blocks and ``` fences
+        2. Find + parse outermost JSON object
+        3. Try direct json.loads after stripping control chars
+        4. Attempt truncation repair (_repair_json)
+        5. Last resort: regex-based partial TC extraction (_extract_partial)
         """
-        # Strip <think>…</think> (Qwen-style reasoning traces)
+        # 1. Strip <think>…</think>
         text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
         # Strip ```json … ``` fences
         fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", text)
         if fence:
             text = fence.group(1).strip()
-        # Find outermost object
+
+        # 2. Find outermost { … }
         start = text.find("{")
         if start == -1:
             raise ValueError("No JSON object found in output")
-        return json.loads(text[start:])
+
+        depth = 0
+        end = -1
+        in_str = False
+        esc = False
+        for i, ch in enumerate(text[start:], start=start):
+            if esc:          esc = False;  continue
+            if ch == "\\" and in_str: esc = True; continue
+            if ch == '"':    in_str = not in_str; continue
+            if in_str:       continue
+            if ch == "{": depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0: end = i + 1; break
+
+        json_str = text[start:end] if end != -1 else text[start:]
+
+        # 3. Strip control chars + direct parse
+        json_str = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", json_str)
+        try:
+            return json.loads(json_str)
+        except json.JSONDecodeError:
+            pass
+
+        # 4. Truncation repair
+        repaired = TestCaseAgent._repair_json(json_str)
+        try:
+            return json.loads(repaired)
+        except json.JSONDecodeError:
+            pass
+
+        # 5. Partial extraction
+        partials = TestCaseAgent._extract_partial(json_str)
+        if partials:
+            return {
+                "meta": {"schema_version": "2.0", "partial": True},
+                "test_cases": partials,
+                "summary": {
+                    "total_tests": len(partials),
+                    "by_risk": {},
+                    "coverage": [],
+                    "note": "Partial extraction — model output was truncated",
+                },
+            }
+
+        raise ValueError(f"All JSON parse strategies failed. Preview: {json_str[:300]}")
+
+    @staticmethod
+    def _repair_json(s: str) -> str:
+        """Repair truncated JSON: close open strings, remove trailing noise, balance braces."""
+        # Close open string
+        in_str = False
+        esc = False
+        for ch in s:
+            if esc:      esc = False; continue
+            if ch == "\\": esc = True; continue
+            if ch == '"': in_str = not in_str
+        if in_str:
+            s += '"'
+
+        # Strip trailing partial key/value noise (walk back to last valid closer)
+        s = s.rstrip()
+        while s and s[-1] not in ']}"}0123456789truefalsn':
+            s = s[:-1].rstrip()
+
+        # Remove trailing commas
+        s = re.sub(r",\s*([}\]])", r"\1", s)
+        s = re.sub(r",\s*$", "", s)
+
+        # Balance brackets
+        stack: List[str] = []
+        in_str2 = esc2 = False
+        for ch in s:
+            if esc2:       esc2 = False; continue
+            if ch == "\\" and in_str2: esc2 = True; continue
+            if ch == '"':  in_str2 = not in_str2; continue
+            if in_str2:    continue
+            if ch == "{": stack.append("}")
+            elif ch == "[": stack.append("]")
+            elif ch in "}]":
+                if stack and stack[-1] == ch: stack.pop()
+        s += "".join(reversed(stack))
+        return s
+
+    @staticmethod
+    def _extract_partial(raw: str) -> List[Dict]:
+        """Depth-aware fallback: extract complete TC objects from corrupted JSON."""
+        results: List[Dict] = []
+        tc_start = raw.find('"test_cases"')
+        arr_start = raw.find("[", tc_start) if tc_start != -1 else -1
+        if arr_start == -1:
+            return results
+
+        i = arr_start + 1
+        while i < len(raw):
+            while i < len(raw) and raw[i] in " \t\n\r,": i += 1
+            if i >= len(raw) or raw[i] == "]":
+                break
+            if raw[i] != "{":
+                i += 1
+                continue
+            obj_start = i
+            depth2 = 0
+            in_s = esc3 = False
+            obj_end = -1
+            for j in range(i, len(raw)):
+                ch = raw[j]
+                if esc3:        esc3 = False; continue
+                if ch == "\\" and in_s: esc3 = True; continue
+                if ch == '"':   in_s = not in_s; continue
+                if in_s:        continue
+                if ch == "{": depth2 += 1
+                elif ch == "}":
+                    depth2 -= 1
+                    if depth2 == 0: obj_end = j + 1; break
+            if obj_end != -1:
+                try:
+                    obj = json.loads(raw[obj_start:obj_end])
+                    if isinstance(obj, dict) and "id" in obj:
+                        obj.setdefault("risk_level", "Medium")
+                        obj.setdefault("category", "General")
+                        obj.setdefault("title", obj.get("id", "Unknown"))
+                        results.append(obj)
+                except json.JSONDecodeError:
+                    pass
+                i = obj_end
+            else:
+                # truncated object — try to repair just this one
+                try:
+                    obj = json.loads(TestCaseAgent._repair_json(raw[obj_start:]))
+                    if isinstance(obj, dict) and "id" in obj:
+                        obj.setdefault("risk_level", "Medium")
+                        obj.setdefault("category", "General")
+                        obj.setdefault("title", obj.get("id", "Unknown"))
+                        results.append(obj)
+                except Exception:
+                    pass
+                break
+        return results
 
 
 # ─────────────────────────────────────────────────────────────────────────────
