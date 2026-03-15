@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { TestTube, Loader2, Download, AlertCircle, CheckCircle, Info, RefreshCw, Brain, Clipboard, FileUp, History, FileText, X } from "lucide-react";
+import { TestTube, Loader2, Download, AlertCircle, CheckCircle, Info, RefreshCw, Brain, Clipboard, FileUp, History, FileText, X, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { getThreatReports, saveTestCaseReport, type ThreatReport } from "@/lib/threat-reports";
 import { API_BASE_URL } from "@/lib/api";
@@ -114,6 +114,7 @@ const TestCases = () => {
   const [models, setModels] = useState<Model[]>([]);
   const [isLoadingModels, setIsLoadingModels] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isGeneratingAgent, setIsGeneratingAgent] = useState(false);
   const [currentPhase, setCurrentPhase] = useState("");
   const [streamingText, setStreamingText] = useState("");
   const [testCases, setTestCases] = useState<TestCase[]>([]);
@@ -493,6 +494,179 @@ const TestCases = () => {
     } catch (error) {
       toast.error(`Network error: ${error}`);
       setIsGenerating(false);
+      setCurrentPhase("");
+    }
+  };
+
+  const handleGenerateWithAgent = async () => {
+    if (!threatModel.trim()) {
+      toast.error("Please provide a threat model to generate test cases from");
+      return;
+    }
+    if (!selectedModel) {
+      toast.error("Please select an AI model");
+      return;
+    }
+
+    setIsGeneratingAgent(true);
+    setCurrentPhase("[Agent] Initialising reflexion loop...");
+    setTestCases([]);
+    setSummary(null);
+    setStreamingText("");
+
+    const formData = new FormData();
+    if (inputFile) {
+      formData.append("file", inputFile);
+    } else {
+      const blob = new Blob([threatModel], { type: "text/plain" });
+      const file = new File([blob], "threat_model.txt", { type: "text/plain" });
+      formData.append("file", file);
+    }
+    formData.append("service_type", serverType);
+    if (selectedModel) formData.append("model", selectedModel);
+    if (apiKey) formData.append("api_key", apiKey);
+    if (serverUrl) formData.append("server_url", serverUrl);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/ai/agent/test-cases`, {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!response.ok) {
+        let detail = `HTTP ${response.status}`;
+        try {
+          const err = await response.json();
+          detail = err.detail ?? detail;
+        } catch { /* non-JSON body */ }
+        toast.error(`Agent failed to start: ${detail}`);
+        setIsGeneratingAgent(false);
+        setCurrentPhase("");
+        return;
+      }
+
+      const { job_id } = await response.json();
+      setCurrentPhase(`[Agent] Job spawned: ${job_id}`);
+
+      const srcLabel = selectedReport
+        ? `${selectedReport.filename} (${selectedReport.frameworkLabel})`
+        : inputFile
+        ? inputFile.name
+        : "Free Text";
+
+      const initialReport = saveTestCaseReport({
+        sourceLabel: srcLabel,
+        model: selectedModel,
+        service: serverType,
+        timestamp: new Date().toISOString(),
+        totalTests: 0,
+        byRisk: {},
+        coverage: [],
+        testCases: [],
+        summary: null,
+        content: "Agent generating test cases with reflexion loop...",
+        jobId: job_id,
+        status: "running",
+      });
+
+      const pollInterval = setInterval(async () => {
+        try {
+          // Use the shared jobs endpoint — both agent and classic jobs live there
+          const pollRes = await fetch(`${API_BASE_URL}/api/v1/ai/jobs/${job_id}`);
+          if (!pollRes.ok) return;
+          const jobData = await pollRes.json();
+
+          if (jobData.partial_content) {
+            setStreamingText(jobData.partial_content);
+          }
+
+          if (jobData.status === "completed" && jobData.result) {
+            clearInterval(pollInterval);
+            setIsGeneratingAgent(false);
+            const retries: number = jobData.result.retries ?? 0;
+            setCurrentPhase(`[Agent] Completed! (${retries} repair ${retries === 1 ? "retry" : "retries"})`);
+
+            // Agent wraps the tc JSON inside an extra .result field
+            const tcData = jobData.result.result ?? jobData.result;
+            const cases = tcData.test_cases || [];
+
+            const sum: TestCaseSummary | null = tcData.summary ?? (
+              cases.length
+                ? {
+                    total_tests: cases.length,
+                    by_risk: cases.reduce((acc: Record<string, number>, tc: any) => {
+                      const r = tc.risk_level || "Unknown";
+                      acc[r] = (acc[r] || 0) + 1;
+                      return acc;
+                    }, {}),
+                    coverage: [],
+                  }
+                : null
+            );
+
+            setTestCases(cases);
+            setSummary(sum);
+
+            let md = "# Security & Penetration Test Cases (Agent)\\n\\n";
+            md += `**Generated on:** ${new Date().toISOString()}\\n`;
+            md += `**Repair retries:** ${retries}\\n\\n`;
+            if (sum) {
+              md += "## Summary\\n";
+              md += `- Total Test Cases: ${sum.total_tests}\\n`;
+              if (sum.by_risk) {
+                md += "- By Risk Level:\\n";
+                Object.entries(sum.by_risk).forEach(([level, count]) => {
+                  md += `  - ${level}: ${count}\\n`;
+                });
+              }
+              md += "\\n";
+            }
+            if (cases.length > 0) {
+              md += "## Test Cases\\n\\n";
+              cases.forEach((tc: any) => {
+                md += `### ${tc.id}: ${tc.title}\\n`;
+                md += `- **Risk Level**: ${tc.risk_level}\\n`;
+                if (tc.category) md += `- **Category**: ${tc.category}\\n`;
+                if (tc.objective) md += `- **Objective**: ${tc.objective}\\n\\n`;
+                md += "\\n---\\n\\n";
+              });
+            }
+
+            saveTestCaseReport({
+              ...initialReport,
+              status: "completed",
+              totalTests: sum?.total_tests ?? cases.length,
+              byRisk: sum?.by_risk ?? {},
+              coverage: sum?.coverage ?? [],
+              testCases: cases,
+              summary: sum,
+              content: md,
+            });
+
+            const retryNote = retries > 0 ? ` (fixed in ${retries} ${retries === 1 ? "retry" : "retries"})` : "";
+            if (cases.length === 0) {
+              toast.warning("Agent returned 0 test cases.");
+            } else {
+              toast.success(`Agent generated ${cases.length} test cases${retryNote}`);
+            }
+
+          } else if (jobData.status === "failed") {
+            clearInterval(pollInterval);
+            setIsGeneratingAgent(false);
+            setCurrentPhase("[Agent] Failed");
+            saveTestCaseReport({ ...initialReport, status: "failed", error: jobData.error });
+            toast.error(`Agent job failed: ${jobData.error}`);
+          } else {
+            setCurrentPhase(`[Agent] Running reflexion loop... (${jobData.progress ?? 0}%)`);
+          }
+        } catch (err) {
+          console.error("Agent poll error", err);
+        }
+      }, 1500);
+
+    } catch (error) {
+      toast.error(`Network error: ${error}`);
+      setIsGeneratingAgent(false);
       setCurrentPhase("");
     }
   };
@@ -887,25 +1061,48 @@ const TestCases = () => {
                 </Card>
               )}
 
-              {/* Generate Button */}
-              <Button
-                onClick={handleGenerate}
-                disabled={!threatModel.trim() || !selectedModel || isGenerating}
-                className="w-full mt-4"
-                size="lg"
-              >
-                {isGenerating ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Generating in Background...
-                  </>
-                ) : (
-                  <>
-                    <TestTube className="mr-2 h-4 w-4" />
-                    Generate Test Cases
-                  </>
-                )}
-              </Button>
+              {/* Generate Buttons */}
+              <div className="flex gap-2 mt-4">
+                <Button
+                  onClick={handleGenerate}
+                  disabled={!threatModel.trim() || !selectedModel || isGenerating || isGeneratingAgent}
+                  className="flex-1"
+                  size="lg"
+                >
+                  {isGenerating ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Generating...
+                    </>
+                  ) : (
+                    <>
+                      <TestTube className="mr-2 h-4 w-4" />
+                      Generate Test Cases
+                    </>
+                  )}
+                </Button>
+
+                <Button
+                  onClick={handleGenerateWithAgent}
+                  disabled={!threatModel.trim() || !selectedModel || isGenerating || isGeneratingAgent}
+                  className="flex-1"
+                  size="lg"
+                  variant="secondary"
+                  title="Uses a reflexion loop: generate → validate schema → repair failing test cases → retry (up to 3×)"
+                >
+                  {isGeneratingAgent ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Agent Running...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="mr-2 h-4 w-4" />
+                      Generate with Agent
+                    </>
+                  )}
+                </Button>
+              </div>
             </CardContent>
           </Card>
 
