@@ -241,7 +241,12 @@ const TestCases = () => {
   // Load saved threat model reports and TC reports on mount
   useEffect(() => {
     setSavedReports(getThreatReports());
-    setTcReports(getTestCaseReports());
+    const saved = getTestCaseReports();
+    setTcReports(saved);
+    // Restore rawOutput from the most recent completed agent TC report
+    // so the "Raw JSON" download button survives a page refresh.
+    const latestWithRaw = saved.find((r) => r.status === "completed" && r.rawOutput);
+    if (latestWithRaw?.rawOutput) setRawOutput(latestWithRaw.rawOutput);
   }, []);
 
   const handleSelectReport = (report: ThreatReport) => {
@@ -1132,9 +1137,9 @@ const TestCases = () => {
                       <Alert>
                         <AlertCircle className="h-4 w-4" />
                         <AlertDescription className="text-xs">
-                          No saved TC reports yet. Generate test cases first — agent results
-                          are saved automatically and appear here with a "Raw JSON" download
-                          button for manual repair.
+                          No saved TC reports yet. Use <strong>Generate with Agent</strong> to
+                          create a report — agent results are saved here with a Raw JSON
+                          download for manual repair and re-upload.
                         </AlertDescription>
                       </Alert>
                     ) : (
@@ -1166,7 +1171,7 @@ const TestCases = () => {
                                 {report.status ?? "unknown"}
                               </Badge>
                             </div>
-                            {report.rawOutput && (
+                            {report.rawOutput ? (
                               <div className="flex flex-wrap gap-1.5">
                                 <Button
                                   size="sm"
@@ -1197,6 +1202,11 @@ const TestCases = () => {
                                   {isSubmittingFixed ? "Uploading..." : "Re-upload Fixed"}
                                 </Button>
                               </div>
+                            ) : report.status === "completed" && (
+                              <p className="text-[10px] text-muted-foreground italic">
+                                Generated with classic method — no raw output saved.
+                                Run <strong>Generate with Agent</strong> to get a repaireable copy.
+                              </p>
                             )}
                           </div>
                         ))}
@@ -1235,12 +1245,12 @@ const TestCases = () => {
                 </Card>
               )}
 
-              {/* Generate Buttons */}
-              <div className="flex gap-2 mt-4">
+              {/* Generate Buttons — stacked vertically to avoid overflow in narrow column */}
+              <div className="flex flex-col gap-2 mt-4">
                 <Button
                   onClick={handleGenerate}
                   disabled={!threatModel.trim() || !selectedModel || isGenerating || isGeneratingAgent}
-                  className="flex-1"
+                  className="w-full"
                   size="lg"
                 >
                   {isGenerating ? (
@@ -1259,7 +1269,7 @@ const TestCases = () => {
                 <Button
                   onClick={handleGenerateWithAgent}
                   disabled={!threatModel.trim() || !selectedModel || isGenerating || isGeneratingAgent}
-                  className="flex-1"
+                  className="w-full"
                   size="lg"
                   variant="secondary"
                   title="Uses a reflexion loop: generate → validate schema → repair failing test cases → retry (up to 3×)"
