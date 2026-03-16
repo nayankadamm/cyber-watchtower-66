@@ -687,19 +687,23 @@ async def generate_threat_model(
             if not threat_modeler.load_model():
                 raise HTTPException(status_code=500, detail="Failed to initialize Azure OpenAI client. Check API key and endpoint.")
         else:
-            # Ollama or LMStudio
+            # Ollama or LMStudio — pass the user-supplied server_url
             threat_modeler = UniversalThreatModeler(
                 model=model,
                 backend=service_type,
                 ollama_url=server_url if service_type == "ollama" else "http://localhost:11434",
                 lmstudio_url=server_url if service_type == "lmstudio" else "http://localhost:1234",
             )
+
+        # Generate threat analysis based on analysis_mode
+        if analysis_mode == "matrix":
+            # Generate threat matrix only
             result = threat_modeler.generate_threat_matrix(architecture_content)
             if result.get("success"):
                 threat_analysis = threat_modeler.format_threat_matrix(result, format_type="markdown")
             else:
                 raise HTTPException(status_code=500, detail=result.get("error"))
-        
+
         elif analysis_mode == "diagram":
             # Generate SDL diagram only
             result = threat_modeler.generate_sdl_diagram(architecture_content)
