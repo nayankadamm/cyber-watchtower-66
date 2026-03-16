@@ -278,6 +278,10 @@ class BaseReflectionAgent(abc.ABC):
     # ── Unified LLM caller ──────────────────────────────────────────────────────
 
     def _call_llm(self, prompt: str, system_prompt: Optional[str] = None) -> str:
+        """Backend-agnostic LLM call with automatic <think> block stripping."""
+        return self._strip_think_blocks(self._dispatch_llm(prompt, system_prompt))
+
+    def _dispatch_llm(self, prompt: str, system_prompt: Optional[str] = None) -> str:
         """
         Backend-agnostic LLM call. Mirrors the dispatch of
         UniversalThreatModeler.generate_analysis() so the same backends are
@@ -332,7 +336,10 @@ class BaseReflectionAgent(abc.ABC):
             resp = requests.post(
                 f"{self.lmstudio_url}/v1/chat/completions",
                 json=payload,
-                timeout=600,
+                # Use a (connect, read) tuple — large read timeout prevents
+                # "Client disconnected" when LMStudio is still ingesting a big
+                # prompt before it starts generating tokens.
+                timeout=(30, 900),
             )
             resp.raise_for_status()
             return resp.json()["choices"][0]["message"]["content"]
@@ -416,6 +423,21 @@ class BaseReflectionAgent(abc.ABC):
             raise ValueError(f"Unsupported backend: {self.backend!r}")
 
     # ── Helpers ─────────────────────────────────────────────────────────────────
+
+    @staticmethod
+    def _strip_think_blocks(text: str) -> str:
+        """Remove <think>…</think> reasoning traces (Qwen/DeepSeek/etc.).
+
+        Handles:
+        - Complete pairs: <think>…</think>
+        - Orphaned opening tag (model output was cut off mid-thought)
+        - Case-insensitive tag names
+        """
+        # Complete blocks
+        text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL | re.IGNORECASE)
+        # Orphaned opening tag with no closing tag (truncated generation)
+        text = re.sub(r"<think>.*$", "", text, flags=re.DOTALL | re.IGNORECASE)
+        return text.strip()
 
     def _log(self, msg: str) -> None:
         print(f"[{self.__class__.__name__}] {msg}", flush=True)
