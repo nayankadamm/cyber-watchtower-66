@@ -128,7 +128,10 @@ class JobStatusResponse(BaseModel):
 
 # Endpoints
 @router.get("/health/{service_type}", response_model=AIServiceHealthResponse)
-async def check_ai_service_health(service_type: str):
+async def check_ai_service_health(
+    service_type: str,
+    server_url: Optional[str] = Query(None, description="Override URL for ollama/lmstudio"),
+):
     """
     Check if AI service is available
     """
@@ -184,7 +187,7 @@ async def check_ai_service_health(service_type: str):
             "url": None
         }
 
-    health = ai_service.check_service_health(service_type)
+    health = ai_service.check_service_health(service_type, server_url=server_url)
     return health
 
 
@@ -615,7 +618,7 @@ async def generate_threat_model(
             if not model:
                 model = "openai/gpt-4o"
         else:
-            health = ai_service.check_service_health(service_type)
+            health = ai_service.check_service_health(service_type, server_url=server_url)
             if not health.get("available"):
                 raise HTTPException(
                     status_code=503,
@@ -623,12 +626,12 @@ async def generate_threat_model(
                 )
 
             if not model:
-                models_response = ai_service.get_available_models(service_type)
+                models_response = ai_service.get_available_models(service_type, server_url=server_url)
                 if not models_response.get("success") or not models_response.get("models"):
                     raise HTTPException(status_code=503, detail=f"No models available for {service_type}")
                 model = models_response["models"][0]["id"]
 
-            model_check = ai_service.validate_model_availability(service_type, model)
+            model_check = ai_service.validate_model_availability(service_type, model, server_url=server_url)
             if not model_check.get("available"):
                 raise HTTPException(status_code=400, detail=model_check.get("message"))
         
@@ -1513,11 +1516,11 @@ async def generate_threat_model_stream(
             if not model:
                 model = "openai/gpt-4o"
         else:
-            health = ai_service.check_service_health(service_type)
+            health = ai_service.check_service_health(service_type, server_url=server_url)
             if not health.get("available"):
                 raise HTTPException(status_code=503, detail=f"{service_type} not available")
             if not model:
-                models_response = ai_service.get_available_models(service_type)
+                models_response = ai_service.get_available_models(service_type, server_url=server_url)
                 if models_response.get("success") and models_response.get("models"):
                     model = models_response["models"][0]["id"]
                 else:
@@ -1705,8 +1708,9 @@ async def generate_threat_model_stream(
 @router.post("/analyze-logs")
 async def analyze_logs(
     file: UploadFile = File(...),
-    service_type: str = "ollama",
-    model: str = "llama3.2:latest"
+    service_type: str = Form("ollama"),
+    model: str = Form("llama3.2:latest"),
+    server_url: str = Form(""),
 ):
     """
     Analyze log files using AI for pattern recognition and threat detection
@@ -1717,7 +1721,7 @@ async def analyze_logs(
     """
     try:
         # Check service health
-        health = ai_service.check_service_health(service_type)
+        health = ai_service.check_service_health(service_type, server_url=server_url or None)
         if not health.get("available"):
             raise HTTPException(
                 status_code=503,
@@ -1746,7 +1750,8 @@ Format your response in markdown."""
         result = ai_service.generate_completion(
             service_type=service_type,
             model=model,
-            prompt=prompt
+            prompt=prompt,
+            server_url=server_url or None,
         )
         
         if not result.get("success"):

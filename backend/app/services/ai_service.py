@@ -167,25 +167,18 @@ class AIServiceManager:
         model: str,
         prompt: str,
         max_tokens: int = 4000,
-        temperature: float = 0.7
+        temperature: float = 0.7,
+        server_url: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Generate AI completion using specified service and model
-        
-        Args:
-            service_type: "ollama" or "lmstudio"
-            model: Model name/ID
-            prompt: Input prompt for the AI
-            max_tokens: Maximum tokens to generate
-            temperature: Sampling temperature (0.0-1.0)
-            
-        Returns:
-            Dict with 'success' (bool), 'response' (str), and metadata
         """
+        ollama_url = server_url if (server_url and service_type == "ollama") else self.ollama_url
+        lmstudio_url = server_url if (server_url and service_type == "lmstudio") else self.lmstudio_url
         try:
             if service_type == "ollama":
                 response = requests.post(
-                    f"{self.ollama_url}/api/generate",
+                    f"{ollama_url}/api/generate",
                     json={
                         "model": model,
                         "prompt": prompt,
@@ -221,7 +214,7 @@ class AIServiceManager:
             elif service_type == "lmstudio":
                 # LMStudio uses OpenAI-compatible chat completions API
                 response = requests.post(
-                    f"{self.lmstudio_url}/v1/chat/completions",
+                    f"{lmstudio_url}/v1/chat/completions",
                     headers={"Content-Type": "application/json"},
                     json={
                         "model": model,
@@ -275,19 +268,13 @@ class AIServiceManager:
     def validate_model_availability(
         self,
         service_type: str,
-        model: str
+        model: str,
+        server_url: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Validate that a specific model is available in the service
-        
-        Args:
-            service_type: "ollama" or "lmstudio"
-            model: Model name to validate
-            
-        Returns:
-            Dict with 'available' (bool) and 'message' (str)
         """
-        models_result = self.get_available_models(service_type)
+        models_result = self.get_available_models(service_type, server_url=server_url)
         
         if not models_result.get("success"):
             return {
