@@ -688,11 +688,12 @@ async def generate_threat_model(
                 raise HTTPException(status_code=500, detail="Failed to initialize Azure OpenAI client. Check API key and endpoint.")
         else:
             # Ollama or LMStudio
-            threat_modeler = UniversalThreatModeler(model=model, backend=service_type)
-        
-        # Generate threat analysis based on analysis_mode
-        if analysis_mode == "matrix":
-            # Generate threat matrix only
+            threat_modeler = UniversalThreatModeler(
+                model=model,
+                backend=service_type,
+                ollama_url=server_url if service_type == "ollama" else "http://localhost:11434",
+                lmstudio_url=server_url if service_type == "lmstudio" else "http://localhost:1234",
+            )
             result = threat_modeler.generate_threat_matrix(architecture_content)
             if result.get("success"):
                 threat_analysis = threat_modeler.format_threat_matrix(result, format_type="markdown")
@@ -888,7 +889,13 @@ def _process_threat_model_background(
                 ai_job_manager.update_job_error(job_id, "Failed to initialize Azure OpenAI client.")
                 return
         else:
-            threat_modeler = UniversalThreatModeler(model=model, backend=service_type)
+            # ollama / lmstudio — pass the user-supplied server_url
+            threat_modeler = UniversalThreatModeler(
+                model=model,
+                backend=service_type,
+                ollama_url=server_url if service_type == "ollama" else "http://localhost:11434",
+                lmstudio_url=server_url if service_type == "lmstudio" else "http://localhost:1234",
+            )
 
         # Generate threat analysis
         if analysis_mode == "matrix":
@@ -1572,7 +1579,12 @@ async def generate_threat_model_stream(
             if not threat_modeler.load_model():
                 raise HTTPException(status_code=500, detail="Failed to initialize Azure OpenAI client. Check API key and endpoint.")
         else:
-            threat_modeler = UniversalThreatModeler(model=model, backend=service_type)
+            threat_modeler = UniversalThreatModeler(
+                model=model,
+                backend=service_type,
+                ollama_url=server_url if service_type == "ollama" else "http://localhost:11434",
+                lmstudio_url=server_url if service_type == "lmstudio" else "http://localhost:1234",
+            )
 
         def sse_event(data: dict) -> str:
             return f"data: {json.dumps(data)}\n\n"
