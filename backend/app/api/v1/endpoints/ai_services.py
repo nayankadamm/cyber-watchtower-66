@@ -2,7 +2,7 @@
 AI Services API Endpoints
 Handles threat modeling, log analysis, and test case generation
 """
-from fastapi import APIRouter, File, UploadFile, HTTPException, Depends, BackgroundTasks, Form
+from fastapi import APIRouter, File, UploadFile, HTTPException, Depends, BackgroundTasks, Form, Query
 from fastapi.responses import JSONResponse, StreamingResponse
 from typing import Optional, List, Dict, Any
 from pydantic import BaseModel
@@ -189,7 +189,10 @@ async def check_ai_service_health(service_type: str):
 
 
 @router.get("/models/{service_type}", response_model=ModelsResponse)
-async def get_available_models(service_type: str):
+async def get_available_models(
+    service_type: str,
+    server_url: Optional[str] = Query(None, description="Override URL for ollama/lmstudio"),
+):
     """
     Get list of available AI models
     """
@@ -277,7 +280,7 @@ async def get_available_models(service_type: str):
             "error": None
         }
     
-    models_result = ai_service.get_available_models(service_type)
+    models_result = ai_service.get_available_models(service_type, server_url=server_url)
     
     if not models_result.get("success"):
         raise HTTPException(status_code=503, detail=models_result.get("error", "Service unavailable"))
@@ -1868,7 +1871,7 @@ def _test_case_event_stream(request: TestCaseRequest):
                 yield {"type": "error", "message": "Ollama is not running"}
                 return
         elif request.service_type == "lmstudio":
-            if not check_lmstudio_running("http://localhost:1234"):
+            if not check_lmstudio_running(request.server_url or "http://localhost:1234"):
                 yield {"type": "error", "message": "LMStudio is not running"}
                 return
         elif request.service_type == "copilot":
@@ -1934,8 +1937,9 @@ Return ONLY valid JSON in the exact format specified in your system prompt. No e
 
         # --- Ollama streaming ---
         if request.service_type == "ollama":
+            _ollama_base = request.server_url or "http://localhost:11434"
             resp = _req.post(
-                "http://localhost:11434/api/generate",
+                f"{_ollama_base}/api/generate",
                 json={
                     "model": request.model,
                     "prompt": f"{SYSTEM_PROMPT}\n\n{user_prompt}",
@@ -1964,8 +1968,9 @@ Return ONLY valid JSON in the exact format specified in your system prompt. No e
 
         # --- LMStudio streaming ---
         elif request.service_type == "lmstudio":
+            _lmstudio_base = request.server_url or "http://localhost:1234"
             resp = _req.post(
-                "http://localhost:1234/v1/chat/completions",
+                f"{_lmstudio_base}/v1/chat/completions",
                 headers={"Content-Type": "application/json"},
                 json={
                     "model": request.model,
@@ -2168,7 +2173,7 @@ async def generate_test_cases(request: TestCaseRequest):
             if not check_ollama_running():
                 raise HTTPException(status_code=503, detail="Ollama is not running")
         elif request.service_type == "lmstudio":
-            if not check_lmstudio_running("http://localhost:1234"):
+            if not check_lmstudio_running(request.server_url or "http://localhost:1234"):
                 raise HTTPException(status_code=503, detail="LMStudio is not running")
         elif request.service_type == "huggingface":
             if not HAS_HUGGINGFACE:

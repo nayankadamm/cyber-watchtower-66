@@ -21,27 +21,30 @@ class AIServiceManager:
         self.lmstudio_url = lmstudio_url
         self.timeout = 600  # 5 minutes for AI generation
     
-    def check_service_health(self, service_type: str) -> Dict[str, Any]:
+    def check_service_health(self, service_type: str, server_url: Optional[str] = None) -> Dict[str, Any]:
         """
         Check if the specified AI service is running and accessible
-        
+
         Args:
             service_type: "ollama" or "lmstudio"
-            
+            server_url: Optional URL override; falls back to instance default.
+
         Returns:
             Dict with 'available' (bool) and 'message' (str)
         """
+        ollama_url = server_url if (server_url and service_type == "ollama") else self.ollama_url
+        lmstudio_url = server_url if (server_url and service_type == "lmstudio") else self.lmstudio_url
         try:
             if service_type == "ollama":
                 response = requests.get(
-                    f"{self.ollama_url}/api/tags", 
+                    f"{ollama_url}/api/tags",
                     timeout=5
                 )
                 if response.status_code == 200:
                     return {
                         "available": True,
                         "message": "Ollama service is running",
-                        "url": self.ollama_url
+                        "url": ollama_url
                     }
                 else:
                     return {
@@ -51,14 +54,14 @@ class AIServiceManager:
                     
             elif service_type == "lmstudio":
                 response = requests.get(
-                    f"{self.lmstudio_url}/v1/models",
+                    f"{lmstudio_url}/v1/models",
                     timeout=5
                 )
                 if response.status_code == 200:
                     return {
                         "available": True,
                         "message": "LMStudio service is running",
-                        "url": self.lmstudio_url
+                        "url": lmstudio_url
                     }
                 else:
                     return {
@@ -78,20 +81,23 @@ class AIServiceManager:
                 "message": f"Cannot connect to {service_type}: {str(e)}"
             }
     
-    def get_available_models(self, service_type: str) -> Dict[str, Any]:
+    def get_available_models(self, service_type: str, server_url: Optional[str] = None) -> Dict[str, Any]:
         """
         Get list of available models from the specified service
-        
+
         Args:
             service_type: "ollama" or "lmstudio"
-            
+            server_url: Optional URL override; falls back to instance default.
+
         Returns:
             Dict with 'models' list and service info
         """
+        ollama_url = server_url if (server_url and service_type == "ollama") else self.ollama_url
+        lmstudio_url = server_url if (server_url and service_type == "lmstudio") else self.lmstudio_url
         try:
             if service_type == "ollama":
                 response = requests.get(
-                    f"{self.ollama_url}/api/tags",
+                    f"{ollama_url}/api/tags",
                     timeout=10
                 )
                 if response.status_code == 200:
@@ -118,7 +124,7 @@ class AIServiceManager:
                     
             elif service_type == "lmstudio":
                 response = requests.get(
-                    f"{self.lmstudio_url}/v1/models",
+                    f"{lmstudio_url}/v1/models",
                     timeout=10
                 )
                 if response.status_code == 200:

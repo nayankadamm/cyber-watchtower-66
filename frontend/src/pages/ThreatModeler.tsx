@@ -237,7 +237,8 @@ const ThreatModeler = () => {
         setSelectedModel(list[0].id);
         toast.success(`${serverType} models loaded`);
       } else {
-        const response = await fetch(`${API_BASE_URL}/api/v1/ai/models/${serverType}`);
+        const urlParam = serverUrl ? `?server_url=${encodeURIComponent(serverUrl)}` : "";
+        const response = await fetch(`${API_BASE_URL}/api/v1/ai/models/${serverType}${urlParam}`);
         if (response.ok) {
           const data = await response.json();
           setModels(data.models || []);
