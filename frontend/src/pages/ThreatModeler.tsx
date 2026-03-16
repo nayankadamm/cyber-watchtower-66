@@ -18,7 +18,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Upload, Shield, Brain, FileText, Loader2, CheckCircle2, AlertCircle, Download, Info, ChevronDown } from "lucide-react";
+import { Upload, Shield, Brain, FileText, Loader2, CheckCircle2, AlertCircle, Download, Info, ChevronDown, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -78,6 +78,7 @@ const ThreatModeler = () => {
   const [apiKey, setApiKey] = useState("");
   const [streamingText, setStreamingText] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
+  const [isAnalyzingAgent, setIsAnalyzingAgent] = useState(false);
   const [currentPhase, setCurrentPhase] = useState("");
   const resultRef = useRef<HTMLDivElement>(null);
 
@@ -407,6 +408,122 @@ const ThreatModeler = () => {
     } catch (error) {
       toast.error(`Error: ${error}`);
       setIsAnalyzing(false);
+      setIsStreaming(false);
+    }
+  };
+
+  const handleAnalyzeWithAgent = async () => {
+    if (!selectedFile || !selectedModel) {
+      toast.error("Please select a file and model");
+      return;
+    }
+
+    setIsAnalyzingAgent(true);
+    setIsStreaming(true);
+    setAnalysisResult(null);
+    setStreamingText("");
+    setCurrentPhase("Starting agent (Reflexion loop)...");
+    setValidation(null);
+
+    let architectureContent = "";
+    try {
+      architectureContent = await selectedFile.text();
+    } catch (e) {
+      toast.error("Could not read the selected file.");
+      setIsAnalyzingAgent(false);
+      setIsStreaming(false);
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/ai/agent/threat-model`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          architecture: architectureContent,
+          service_type: serverType,
+          model: selectedModel,
+          api_key: apiKey,
+          server_url: serverUrl,
+          max_retries: 3,
+          temperature: 0.3,
+          max_tokens: 8000,
+        }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        toast.error(`Agent failed to start: ${error.detail}`);
+        setIsAnalyzingAgent(false);
+        setIsStreaming(false);
+        return;
+      }
+
+      const { job_id } = await response.json();
+      setCurrentPhase(`Agent job spawned. ID: ${job_id}`);
+
+      const fw = threatFrameworks.find((f) => f.value === framework);
+
+      const initialReport = saveThreatReport({
+        filename: selectedFile.name,
+        framework,
+        frameworkLabel: fw?.label ?? framework.toUpperCase(),
+        analysisMode,
+        domain,
+        compliance,
+        model: selectedModel,
+        service: serverType,
+        timestamp: new Date().toISOString(),
+        content: "[Agent] Generating threat model via Reflexion loop...",
+        jobId: job_id,
+        status: "running",
+        sourceArchitecture: architectureContent,
+      });
+
+      const pollInterval = setInterval(async () => {
+        try {
+          const pollRes = await fetch(`${API_BASE_URL}/api/v1/ai/jobs/${job_id}`);
+          if (!pollRes.ok) return;
+          const jobData = await pollRes.json();
+
+          if (jobData.status === "completed" && jobData.result) {
+            clearInterval(pollInterval);
+            setIsStreaming(false);
+            setIsAnalyzingAgent(false);
+            setStreamingText("");
+            // Agent result is nested: result.result contains the Markdown string
+            const threatModelText = jobData.result.result ?? jobData.result.threat_model ?? "";
+            setAnalysisResult({
+              threat_model: threatModelText,
+              service_used: serverType,
+              model_used: selectedModel,
+              timestamp: jobData.result.timestamp,
+            });
+            setCurrentPhase(`Completed! (${jobData.result.retries ?? 0} repair retries)`);
+            saveThreatReport({
+              ...initialReport,
+              status: "completed",
+              content: threatModelText,
+            });
+            toast.success("Agent threat analysis completed and saved to Reports!");
+          } else if (jobData.status === "failed") {
+            clearInterval(pollInterval);
+            setIsStreaming(false);
+            setIsAnalyzingAgent(false);
+            setCurrentPhase("Agent job failed");
+            saveThreatReport({ ...initialReport, status: "failed", error: jobData.error });
+            toast.error(`Agent failed: ${jobData.error}`);
+          } else {
+            if (jobData.partial_content) setStreamingText(jobData.partial_content);
+            setCurrentPhase(`[Agent] Running... (${jobData.progress ?? 0}%)`);
+          }
+        } catch (err) {
+          console.error("Poll error", err);
+        }
+      }, 1500);
+    } catch (error) {
+      toast.error(`Error: ${error}`);
+      setIsAnalyzingAgent(false);
       setIsStreaming(false);
     }
   };
@@ -790,25 +907,48 @@ const ThreatModeler = () => {
                 </TabsContent>
               </Tabs>
 
-              {/* Analyze Button */}
-              <Button
-                onClick={handleAnalyze}
-                disabled={!selectedFile || !selectedModel || isAnalyzing}
-                className="w-full"
-                size="lg"
-              >
-                {isAnalyzing ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Analyzing with {selectedModel}...
-                  </>
-                ) : (
-                  <>
-                    <Upload className="mr-2 h-4 w-4" />
-                    Run Threat Analysis
-                  </>
-                )}
-              </Button>
+              {/* Analyze Buttons — stacked vertically */}
+              <div className="flex flex-col gap-2 mt-2">
+                <Button
+                  onClick={handleAnalyze}
+                  disabled={!selectedFile || !selectedModel || isAnalyzing || isAnalyzingAgent}
+                  className="w-full"
+                  size="lg"
+                >
+                  {isAnalyzing ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Analyzing with {selectedModel}...
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="mr-2 h-4 w-4" />
+                      Run Threat Analysis
+                    </>
+                  )}
+                </Button>
+
+                <Button
+                  onClick={handleAnalyzeWithAgent}
+                  disabled={!selectedFile || !selectedModel || isAnalyzing || isAnalyzingAgent}
+                  className="w-full"
+                  size="lg"
+                  variant="secondary"
+                  title="Uses a Reflexion loop: generate → validate STRIDE sections → repair → retry (up to 3×)"
+                >
+                  {isAnalyzingAgent ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Agent Running...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="mr-2 h-4 w-4" />
+                      Analyze with Agent
+                    </>
+                  )}
+                </Button>
+              </div>
 
               {/* Streaming / Phase Indicator */}
               {isStreaming && currentPhase && (
