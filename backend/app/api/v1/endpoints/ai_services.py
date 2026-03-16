@@ -1198,6 +1198,10 @@ class AgentRequest(BaseModel):
 class AgentThreatModelRequest(AgentRequest):
     """POST body for /agent/threat-model — accepts raw architecture text."""
     architecture: str
+    framework: str = "stride"
+    analysis_mode: str = "comprehensive"
+    domain: str = "general"
+    compliance: str = ""  # comma-separated list
 
 
 class AgentTestCasesRequest(AgentRequest):
@@ -1279,12 +1283,43 @@ async def agent_threat_model(
         "model": request.model,
         "arch_length": len(request.architecture),
     })
+
+    # Build a comprehensive framework-aware prompt so the agent produces
+    # the full analysis (with Mermaid diagrams, framework-specific sections etc.)
+    # instead of the minimal default STRIDE-only output.
+    from app.ai_modules.threat_modeler.threat_modeler_universal import UniversalThreatModeler as _UTM  # noqa: PLC0415
+    _tmp = _UTM(model=request.model, backend=request.service_type,
+                ollama_url=request.server_url if request.service_type == "ollama" else "http://localhost:11434",
+                lmstudio_url=request.server_url if request.service_type == "lmstudio" else "http://localhost:1234")
+    compliance_list = [c.strip() for c in request.compliance.split(",") if c.strip()] if request.compliance else []
+    if request.analysis_mode == "matrix":
+        input_data = _tmp.create_threat_matrix_prompt(request.architecture)
+    elif request.analysis_mode == "diagram":
+        input_data = _tmp.create_sdl_diagram_prompt(request.architecture)
+    elif request.analysis_mode == "component_wise":
+        input_data = _tmp.create_component_wise_prompt(
+            request.architecture,
+            domain=request.domain if request.domain != "general" else None,
+            compliance=compliance_list or None,
+        )
+    else:
+        input_data = _tmp.create_framework_prompt(
+            request.framework,
+            request.architecture,
+            domain=request.domain if request.domain != "general" else None,
+            compliance=compliance_list or None,
+        )
+
+    agent_kwargs = _make_agent_kwargs(request, job_id)
+    agent_kwargs["skip_system_prompt"] = True
+    agent_kwargs["analysis_mode"] = request.analysis_mode
+
     background_tasks.add_task(
         _run_agent_background,
         ThreatModelAgent,
-        request.architecture,
+        input_data,
         job_id,
-        _make_agent_kwargs(request, job_id),
+        agent_kwargs,
     )
     background_tasks.add_task(ai_job_manager.cleanup_old_jobs)
     return {"job_id": job_id, "status": "running", "agent": "ThreatModelAgent"}

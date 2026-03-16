@@ -447,7 +447,7 @@ class BaseReflectionAgent(abc.ABC):
         try:
             from app.services.ai_job_manager import ai_job_manager  # noqa: PLC0415
             if self.job_id:
-                ai_job_manager.append_job_partial(self.job_id, f"\n[agent] {msg}")
+                ai_job_manager.append_job_partial(self.job_id, f"\n\n[agent] {msg}")
         except ImportError:
             pass  # Running standalone outside the FastAPI application context
         self._log(msg)
@@ -493,46 +493,156 @@ class ThreatModelAgent(BaseReflectionAgent):
     """
     Stage 1 — Generate and validate a STRIDE threat model Markdown report.
 
-    Input:  architecture description string
+    Input:  architecture description string (or a pre-built framework prompt)
     Output: validated Markdown threat model string
+
+    When skip_system_prompt=True the input_data is treated as a fully-formed
+    prompt (built by UniversalThreatModeler.create_framework_prompt) and no
+    system prompt is prepended.
+
+    analysis_mode controls which validation rules apply:
+      - "matrix"   : checks for ≥3 Component: lines
+      - "diagram"  : checks for Mermaid graph code
+      - all others : checks for risk-level mentions
     """
 
+    def __init__(self, skip_system_prompt: bool = False, analysis_mode: str = "comprehensive", **kwargs):
+        super().__init__(**kwargs)
+        self._skip_system_prompt = skip_system_prompt
+        self._analysis_mode = analysis_mode
+
     def _generate(self, input_data: str) -> str:
-        return self._call_llm(input_data, system_prompt=_TM_SYSTEM_PROMPT)
+        sp = None if self._skip_system_prompt else _TM_SYSTEM_PROMPT
+        return self._call_llm(input_data, system_prompt=sp)
 
     def _validate(self, output: str) -> List[str]:
         errors = []
-        upper = output.upper()
-        for section in _TM_REQUIRED_SECTIONS:
-            if section not in upper:
-                errors.append(f"Missing section: {section}")
 
-        # Require at least 3 explicit risk-level mentions
-        risk_mentions = re.findall(r"\b(?:high|medium|low)\s+risk\b", output, re.IGNORECASE)
-        if len(risk_mentions) < 3:
-            errors.append(
-                f"Too few threats with risk levels (found {len(risk_mentions)}, need ≥ 3)"
+        if self._analysis_mode == "matrix":
+            # Expect at least 3 Component: lines
+            component_lines = re.findall(r"^Component:", output, re.MULTILINE)
+            if len(component_lines) < 3:
+                errors.append(
+                    f"Too few component rows (found {len(component_lines)}, need ≥ 3). "
+                    "Each line must start with 'Component:'"
+                )
+
+        elif self._analysis_mode == "diagram":
+            # Expect a Mermaid code block or bare graph/flowchart keyword
+            if not re.search(r"```mermaid|graph\s+[A-Z]{1,2}|flowchart\s+[A-Z]{1,2}", output, re.IGNORECASE):
+                errors.append("No Mermaid diagram found. Output must contain a ```mermaid code block.")
+
+        else:
+            if not self._skip_system_prompt:
+                upper = output.upper()
+                for section in _TM_REQUIRED_SECTIONS:
+                    if section not in upper:
+                        errors.append(f"Missing section: {section}")
+
+            # Broad risk-level check: match both 'High risk' and 'Risk: High' variants
+            risk_matches = re.findall(
+                r"\b(?:high|medium|low)\s+risk\b|\bRisk:\s*(?:High|Medium|Low)\b",
+                output, re.IGNORECASE
             )
+            if len(risk_matches) < 3:
+                errors.append(
+                    f"Too few risk-level mentions (found {len(risk_matches)}, need ≥ 3)"
+                )
 
         return errors
 
     def _build_repair_prompt(self, previous_output: str, errors: List[str]) -> str:
         error_list = "\n".join(f"  - {e}" for e in errors)
-        return textwrap.dedent(f"""\
-            The following threat model is INCOMPLETE. Fix ONLY the listed issues and
-            return the full corrected Markdown document.
+        if self._analysis_mode == "matrix":
+            return textwrap.dedent(f"""\
+                The threat matrix output is INCOMPLETE. Fix the issues below.
+                Each line MUST follow this exact format:
+                Component: [Name], Threats: [S,T,R,I,D,E letters], Risk: [High/Medium/Low]
 
-            Issues to fix:
-            {error_list}
+                Issues:
+                {error_list}
 
-            Previous (incomplete) threat model:
-            {previous_output}
+                Previous output:
+                {previous_output}
 
-            Return the complete, corrected Markdown threat model.
-        """).strip()
+                Return ONLY the Component lines, one per line.
+            """).strip()
+        elif self._analysis_mode == "diagram":
+            return textwrap.dedent(f"""\
+                The Mermaid security diagram is INVALID. Fix the issues below.
+
+                Issues:
+                {error_list}
+
+                Previous output:
+                {previous_output}
+
+                Return ONLY a valid ```mermaid code block, nothing else.
+            """).strip()
+        else:
+            return textwrap.dedent(f"""\
+                The following threat model is INCOMPLETE. Fix ONLY the listed issues and
+                return the full corrected Markdown document.
+
+                Issues to fix:
+                {error_list}
+
+                Previous (incomplete) threat model:
+                {previous_output}
+
+                Return the complete, corrected Markdown threat model.
+            """).strip()
 
     def _parse_final(self, output: str) -> str:
+        if self._analysis_mode == "matrix":
+            return self._format_matrix_markdown(output)
+        elif self._analysis_mode == "diagram":
+            return self._format_diagram_markdown(output)
         return output.strip()
+
+    @staticmethod
+    def _format_matrix_markdown(raw: str) -> str:
+        """Parse Component: lines from LLM output and render a Markdown table."""
+        components = []
+        for line in raw.splitlines():
+            line = line.strip()
+            if "Component:" in line and "Threats:" in line and "Risk:" in line:
+                try:
+                    name = line.split("Component:")[1].split(",")[0].strip()
+                    threats_section = line.split("Threats:")[1].split("Risk:")[0]
+                    threat_letters = [c for c in ["S","T","R","I","D","E"] if c in threats_section]
+                    risk_text = line.split("Risk:")[1].strip().split()[0].rstrip(",")
+                    components.append({"name": name, "threats": threat_letters, "risk": risk_text})
+                except (IndexError, ValueError):
+                    continue
+        if not components:
+            return raw.strip()
+        lines = [
+            "## 📊 THREAT MATRIX (STRIDE vs Components)", "",
+            "| Component | S | T | R | I | D | E | Risk |",
+            "|-----------|---|---|---|---|---|---|------|",
+        ]
+        for c in components:
+            row = f"| {c['name']} |"
+            for cat in ["S","T","R","I","D","E"]:
+                row += f" {'✓' if cat in c['threats'] else '·'} |"
+            row += f" {c['risk']} |"
+            lines.append(row)
+        lines += ["", "**Legend:** S=Spoofing, T=Tampering, R=Repudiation, I=Info Disclosure, D=DoS, E=Elevation"]
+        return "\n".join(lines)
+
+    @staticmethod
+    def _format_diagram_markdown(raw: str) -> str:
+        """Extract mermaid code from LLM output and wrap with a section header."""
+        import re as _re
+        m = _re.search(r"```mermaid\n(.*?)\n```", raw, _re.DOTALL)
+        if m:
+            code = m.group(1).strip()
+        elif _re.search(r"graph\s+[A-Z]{1,2}|flowchart\s+[A-Z]{1,2}", raw, _re.IGNORECASE):
+            code = raw.strip()
+        else:
+            return raw.strip()
+        return f"## 🏗️ SECURITY ARCHITECTURE DIAGRAM\n\n```mermaid\n{code}\n```"
 
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -109,7 +109,9 @@ const TestCases = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const tcRawUploadRef = useRef<HTMLInputElement>(null);
   const [serverType, setServerType] = useState<ServerType>("lmstudio");
-  const [serverUrl, setServerUrl] = useState("http://localhost:1234");
+  const [serverUrl, setServerUrl] = useState(
+    () => localStorage.getItem("cw_server_url_lmstudio") ?? "http://localhost:1234"
+  );
   const [apiKey, setApiKey] = useState("");
   const [selectedModel, setSelectedModel] = useState("");
   const [models, setModels] = useState<Model[]>([]);
@@ -133,20 +135,31 @@ const TestCases = () => {
     { id: "google/gemma-2b-it", name: "Google Gemma 2B Instruct", size: "~5GB" },
   ];
 
-  // Update server URL when server type changes
+  // Update server URL when server type changes — restore last-used URL for that type
   useEffect(() => {
-    if (serverType === "ollama") {
-      setServerUrl("http://localhost:11434");
-    } else if (serverType === "lmstudio") {
-      setServerUrl("http://localhost:1234");
-    } else if (serverType === "azure") {
-      setServerUrl(""); // User provides Azure endpoint
+    const LOCAL_PROVIDERS = ["lmstudio", "ollama", "azure"];
+    const DEFAULTS: Record<string, string> = {
+      lmstudio: "http://localhost:1234",
+      ollama: "http://localhost:11434",
+      azure: "",
+    };
+    if (LOCAL_PROVIDERS.includes(serverType)) {
+      const saved = localStorage.getItem(`cw_server_url_${serverType}`);
+      setServerUrl(saved ?? DEFAULTS[serverType] ?? "");
     } else {
       setServerUrl("");
     }
     setSelectedModel("");
     setModels([]);
   }, [serverType]);
+
+  // Persist the URL whenever the user edits it
+  useEffect(() => {
+    const LOCAL_PROVIDERS = ["lmstudio", "ollama", "azure"];
+    if (LOCAL_PROVIDERS.includes(serverType) && serverUrl) {
+      localStorage.setItem(`cw_server_url_${serverType}`, serverUrl);
+    }
+  }, [serverUrl, serverType]);
 
   // Auto-fetch models whenever server type changes (mirrors ThreatModeler behaviour)
   useEffect(() => {

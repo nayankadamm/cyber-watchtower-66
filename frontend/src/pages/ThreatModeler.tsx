@@ -63,7 +63,9 @@ function getApiKeyHint(type: ServerType): string {
 
 const ThreatModeler = () => {
   const [serverType, setServerType] = useState<ServerType>("lmstudio");
-  const [serverUrl, setServerUrl] = useState("http://localhost:1234");
+  const [serverUrl, setServerUrl] = useState(
+    () => localStorage.getItem("cw_server_url_lmstudio") ?? "http://localhost:1234"
+  );
   const [models, setModels] = useState<any[]>([]);
   const [selectedModel, setSelectedModel] = useState("");
   const [isLoadingModels, setIsLoadingModels] = useState(false);
@@ -151,18 +153,29 @@ const ThreatModeler = () => {
     fetchModels();
   }, [serverType]);
 
-  // Update server URL when type changes
+  // Update server URL when type changes — restore last-used URL for that type
   useEffect(() => {
-    if (serverType === "lmstudio") {
-      setServerUrl("http://localhost:1234");
-    } else if (serverType === "ollama") {
-      setServerUrl("http://localhost:11434");
-    } else if (serverType === "azure") {
-      setServerUrl(""); // User provides Azure endpoint
+    const LOCAL_PROVIDERS = ["lmstudio", "ollama", "azure"];
+    const DEFAULTS: Record<string, string> = {
+      lmstudio: "http://localhost:1234",
+      ollama: "http://localhost:11434",
+      azure: "",
+    };
+    if (LOCAL_PROVIDERS.includes(serverType)) {
+      const saved = localStorage.getItem(`cw_server_url_${serverType}`);
+      setServerUrl(saved ?? DEFAULTS[serverType] ?? "");
     } else {
       setServerUrl(""); // Cloud providers don't need a URL
     }
   }, [serverType]);
+
+  // Persist the URL whenever the user edits it
+  useEffect(() => {
+    const LOCAL_PROVIDERS = ["lmstudio", "ollama", "azure"];
+    if (LOCAL_PROVIDERS.includes(serverType) && serverUrl) {
+      localStorage.setItem(`cw_server_url_${serverType}`, serverUrl);
+    }
+  }, [serverUrl, serverType]);
 
   // Hardcoded model lists for local/cloud providers
   const huggingfaceModels = [
@@ -446,6 +459,10 @@ const ThreatModeler = () => {
           model: selectedModel,
           api_key: apiKey,
           server_url: serverUrl,
+          framework,
+          analysis_mode: analysisMode,
+          domain,
+          compliance: compliance.join(","),
           max_retries: 3,
           temperature: 0.3,
           max_tokens: 8000,
@@ -964,7 +981,7 @@ const ThreatModeler = () => {
                 <div className="space-y-3 mt-6">
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-semibold">
-                      {isStreaming ? "🔄 Streaming Analysis..." : "🛡️ Analysis Results"}
+                      {isStreaming ? "\uD83D\uDD04 Streaming Analysis..." : "\uD83D\uDEE1\uFE0F Analysis Results"}
                     </h3>
                     <div className="flex items-center gap-2">
                       {analysisResult && (
@@ -1076,12 +1093,18 @@ const ThreatModeler = () => {
                   </div>
                   <Card>
                     <CardContent className="pt-6">
+                      {/* Agent progress log — shown while the agent is running */}
+                      {isAnalyzingAgent && streamingText && (
+                        <pre className="text-xs text-muted-foreground bg-muted/50 rounded-lg p-3 mb-4 whitespace-pre-wrap overflow-x-auto max-h-40 overflow-y-auto">
+                          {streamingText.trim()}
+                        </pre>
+                      )}
                       <div
                         ref={resultRef}
                         className="prose prose-sm max-w-none prose-invert max-h-[70vh] overflow-y-auto"
                       >
                         <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
-                          {analysisResult?.threat_model || streamingText}
+                          {analysisResult?.threat_model || (!isAnalyzingAgent ? streamingText : "")}
                         </ReactMarkdown>
                         {isStreaming && (
                           <span className="inline-block w-2 h-5 bg-primary animate-pulse ml-1" />
