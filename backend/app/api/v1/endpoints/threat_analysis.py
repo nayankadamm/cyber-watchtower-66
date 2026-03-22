@@ -87,13 +87,22 @@ def _get_analysis_or_404(
 
 
 def _make_llm_config(req: ThreatAnalysisRequest) -> LLMConfig:
-    return LLMConfig(
+    kwargs: dict = dict(
         backend=req.backend,
         model=req.model,
         api_key=req.api_key,
         ollama_url=req.ollama_url,
         lmstudio_url=req.lmstudio_url,
     )
+    if req.temperature is not None:
+        kwargs["temperature"] = req.temperature
+    if req.max_tokens is not None:
+        kwargs["max_tokens"] = req.max_tokens
+    if req.top_p is not None:
+        kwargs["top_p"] = req.top_p
+    if req.repeat_penalty is not None:
+        kwargs["repeat_penalty"] = req.repeat_penalty
+    return LLMConfig(**kwargs)
 
 
 def _build_runner(req: ThreatAnalysisRequest) -> ThreatAnalysisRunner:

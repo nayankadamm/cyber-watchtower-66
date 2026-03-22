@@ -96,6 +96,8 @@ class LLMConfig(BaseModel):
     # Generation params
     temperature: float = Field(0.3, ge=0.0, le=2.0)
     max_tokens: int = Field(4096, ge=128)
+    top_p: float = Field(0.9, ge=0.0, le=1.0)
+    repeat_penalty: float = Field(1.2, ge=0.0, le=3.0)
 
     @field_validator("backend", mode="before")
     @classmethod
@@ -394,8 +396,8 @@ class LLMClient:
                 "options": {
                     "temperature": cfg.temperature,
                     "num_predict": cfg.max_tokens,
-                    "repeat_penalty": 1.2,
-                    "top_p": 0.9,
+                    "repeat_penalty": cfg.repeat_penalty,
+                    "top_p": cfg.top_p,
                 },
             }
             if json_mode:

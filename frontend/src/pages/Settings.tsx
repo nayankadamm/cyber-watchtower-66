@@ -1,4 +1,4 @@
-import { Settings as SettingsIcon, Shield, Database, Bell, User, Mail, Calendar, Key } from "lucide-react";
+import { Settings as SettingsIcon, Shield, Database, Bell, User, Mail, Calendar, Key, Brain, Sparkles, RotateCcw, Cpu, BookOpen } from "lucide-react";
 import Header from "@/components/Header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -6,9 +6,20 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { Slider } from "@/components/ui/slider";
+import { Badge } from "@/components/ui/badge";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { usersAPI } from "@/lib/api";
+import {
+  getLLMConfig, saveLLMConfig, LLM_DEFAULTS,
+  getRAGConfig, saveRAGConfig, RAG_DEFAULTS,
+  getAgentConfig, saveAgentConfig, AGENT_DEFAULTS,
+  resetAllAIConfig,
+  type LLMGenerationConfig,
+  type RAGConfig,
+  type AgentConfig,
+} from "@/lib/ai-settings";
 
 const Settings = () => {
   const [userProfile, setUserProfile] = useState({
@@ -21,6 +32,11 @@ const Settings = () => {
     full_name: "",
     email: ""
   });
+
+  // AI Configuration state
+  const [llmConfig, setLlmConfig] = useState<LLMGenerationConfig>(getLLMConfig());
+  const [ragConfig, setRagConfig] = useState<RAGConfig>(getRAGConfig());
+  const [agentConfig, setAgentConfig] = useState<AgentConfig>(getAgentConfig());
 
   useEffect(() => {
     loadUserProfile();
@@ -277,6 +293,212 @@ const Settings = () => {
           </div>
 
           <div className="space-y-6">
+            {/* ── AI / LLM Configuration ───────────────────────────────── */}
+            <Card className="glass-card">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Brain className="h-5 w-5 text-primary" />
+                  AI / LLM Configuration
+                </CardTitle>
+                <CardDescription>Default generation parameters for all AI-powered features</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                {/* Temperature */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm">Temperature</Label>
+                    <Badge variant="outline" className="font-mono text-xs">{llmConfig.temperature.toFixed(2)}</Badge>
+                  </div>
+                  <Slider
+                    value={[llmConfig.temperature]}
+                    onValueChange={([v]) => {
+                      const updated = { ...llmConfig, temperature: v };
+                      setLlmConfig(updated);
+                      saveLLMConfig(updated);
+                    }}
+                    min={0} max={2} step={0.05}
+                    className="w-full"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    0 = deterministic, 2 = creative. Lower values for consistent threat analysis.
+                  </p>
+                </div>
+
+                {/* Max Tokens */}
+                <div className="space-y-2">
+                  <Label className="text-sm">Max Output Tokens</Label>
+                  <Input
+                    type="number"
+                    value={llmConfig.maxTokens}
+                    onChange={(e) => {
+                      const v = Math.max(128, Math.min(32768, Number(e.target.value) || 4096));
+                      const updated = { ...llmConfig, maxTokens: v };
+                      setLlmConfig(updated);
+                      saveLLMConfig(updated);
+                    }}
+                    className="bg-input/50"
+                    min={128} max={32768}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Max tokens in LLM response (128–32768). Default: 4096.
+                  </p>
+                </div>
+
+                {/* Top-P */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm">Top-P (Nucleus Sampling)</Label>
+                    <Badge variant="outline" className="font-mono text-xs">{llmConfig.topP.toFixed(2)}</Badge>
+                  </div>
+                  <Slider
+                    value={[llmConfig.topP]}
+                    onValueChange={([v]) => {
+                      const updated = { ...llmConfig, topP: v };
+                      setLlmConfig(updated);
+                      saveLLMConfig(updated);
+                    }}
+                    min={0} max={1} step={0.05}
+                    className="w-full"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Controls diversity. 1.0 = consider all tokens, 0.1 = only top 10% probability mass.
+                  </p>
+                </div>
+
+                {/* Repeat Penalty */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm">Repeat Penalty</Label>
+                    <Badge variant="outline" className="font-mono text-xs">{llmConfig.repeatPenalty.toFixed(2)}</Badge>
+                  </div>
+                  <Slider
+                    value={[llmConfig.repeatPenalty]}
+                    onValueChange={([v]) => {
+                      const updated = { ...llmConfig, repeatPenalty: v };
+                      setLlmConfig(updated);
+                      saveLLMConfig(updated);
+                    }}
+                    min={0} max={3} step={0.1}
+                    className="w-full"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Penalises repeated text. 1.0 = no penalty, higher = less repetition.
+                  </p>
+                </div>
+
+                <Separator />
+
+                {/* Agent-specific overrides */}
+                <div className="space-y-3">
+                  <Label className="text-sm font-semibold flex items-center gap-2">
+                    <Sparkles className="h-4 w-4" />
+                    Agent (Reflexion Loop) Settings
+                  </Label>
+
+                  <div className="space-y-2">
+                    <Label className="text-xs text-muted-foreground">Agent Max Output Tokens</Label>
+                    <Input
+                      type="number"
+                      value={agentConfig.agentMaxTokens}
+                      onChange={(e) => {
+                        const v = Math.max(128, Math.min(32768, Number(e.target.value) || 8000));
+                        const updated = { ...agentConfig, agentMaxTokens: v };
+                        setAgentConfig(updated);
+                        saveAgentConfig(updated);
+                      }}
+                      className="bg-input/50"
+                      min={128} max={32768}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-xs text-muted-foreground">Max Retries</Label>
+                    <Input
+                      type="number"
+                      value={agentConfig.maxRetries}
+                      onChange={(e) => {
+                        const v = Math.max(1, Math.min(10, Number(e.target.value) || 3));
+                        const updated = { ...agentConfig, maxRetries: v };
+                        setAgentConfig(updated);
+                        saveAgentConfig(updated);
+                      }}
+                      className="bg-input/50"
+                      min={1} max={10}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      How many times the Agent retries if output validation fails (1–10).
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* ── RAG Configuration ────────────────────────────────────── */}
+            <Card className="glass-card">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <BookOpen className="h-5 w-5 text-primary" />
+                  RAG Configuration
+                </CardTitle>
+                <CardDescription>Retrieval-Augmented Generation settings for knowledge enrichment</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="flex items-center justify-between">
+                  <div className="space-y-0.5">
+                    <Label>Enable RAG by Default</Label>
+                    <p className="text-sm text-muted-foreground">Enrich analysis with security knowledge base</p>
+                  </div>
+                  <Switch
+                    checked={ragConfig.enableRag}
+                    onCheckedChange={(v) => {
+                      const updated = { ...ragConfig, enableRag: v };
+                      setRagConfig(updated);
+                      saveRAGConfig(updated);
+                    }}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-sm">Top-K Results per Query</Label>
+                  <Input
+                    type="number"
+                    value={ragConfig.topK}
+                    onChange={(e) => {
+                      const v = Math.max(1, Math.min(20, Number(e.target.value) || 5));
+                      const updated = { ...ragConfig, topK: v };
+                      setRagConfig(updated);
+                      saveRAGConfig(updated);
+                    }}
+                    className="bg-input/50"
+                    min={1} max={20}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Number of relevant documents retrieved per query (1–20). More = richer context but slower.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-sm">Max Context Characters</Label>
+                  <Input
+                    type="number"
+                    value={ragConfig.maxContextChars}
+                    onChange={(e) => {
+                      const v = Math.max(500, Math.min(10000, Number(e.target.value) || 3000));
+                      const updated = { ...ragConfig, maxContextChars: v };
+                      setRagConfig(updated);
+                      saveRAGConfig(updated);
+                    }}
+                    className="bg-input/50"
+                    min={500} max={10000}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Max characters of RAG context injected into prompts (500–10000). Higher uses more of the model's context window.
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* ── Tools Status ─────────────────────────────────────────── */}
             <Card className="glass-card">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -300,7 +522,22 @@ const Settings = () => {
               </CardContent>
             </Card>
 
-            <Button className="w-full glow-primary">Save Settings</Button>
+            <div className="space-y-2">
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={() => {
+                  resetAllAIConfig();
+                  setLlmConfig(getLLMConfig());
+                  setRagConfig(getRAGConfig());
+                  setAgentConfig(getAgentConfig());
+                  toast.success("AI configuration reset to defaults");
+                }}
+              >
+                <RotateCcw className="h-4 w-4 mr-2" />
+                Reset AI Config to Defaults
+              </Button>
+            </div>
           </div>
         </div>
       </main>

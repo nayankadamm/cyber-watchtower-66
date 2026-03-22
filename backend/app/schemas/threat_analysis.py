@@ -40,6 +40,12 @@ class ThreatAnalysisRequest(BaseModel):
     lmstudio_url: str = Field("http://localhost:1234")
     enable_rag: bool = Field(True, description="Whether to use Qdrant RAG context enrichment")
 
+    # LLM generation parameters (optional overrides)
+    temperature: Optional[float] = Field(None, ge=0.0, le=2.0, description="LLM temperature (0=deterministic, 2=creative). Default: 0.3")
+    max_tokens: Optional[int] = Field(None, ge=128, le=32768, description="Max output tokens. Default: 4096")
+    top_p: Optional[float] = Field(None, ge=0.0, le=1.0, description="Nucleus sampling top-p. Default: 0.9")
+    repeat_penalty: Optional[float] = Field(None, ge=0.0, le=3.0, description="Repeat/frequency penalty. Default: 1.2")
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Response sub-schemas (lightweight API shapes)

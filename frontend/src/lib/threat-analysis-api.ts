@@ -65,6 +65,11 @@ export interface ThreatAnalysisRequest {
   ollama_url?: string;
   lmstudio_url?: string;
   enable_rag?: boolean;
+  // LLM generation parameters
+  temperature?: number;
+  max_tokens?: number;
+  top_p?: number;
+  repeat_penalty?: number;
 }
 
 export interface AsyncJobResponse {

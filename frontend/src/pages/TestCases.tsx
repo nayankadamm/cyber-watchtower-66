@@ -14,6 +14,7 @@ import { TestTube, Loader2, Download, AlertCircle, CheckCircle, Info, RefreshCw,
 import { toast } from "sonner";
 import { getThreatReports, createTestCaseReport, updateTestCaseReport, getTestCaseReports, deleteTestCaseReport, type ThreatReport, type TestCaseReport as TCReport } from "@/lib/threat-reports";
 import { API_BASE_URL } from "@/lib/api";
+import { getLLMConfig, getAgentConfig } from "@/lib/ai-settings";
 
 interface TestCaseTool {
   name: string;
@@ -327,6 +328,8 @@ const TestCases = () => {
     if (selectedModel) formData.append("model", selectedModel);
     if (apiKey) formData.append("api_key", apiKey);
     if (serverUrl) formData.append("server_url", serverUrl);
+    formData.append("temperature", String(getLLMConfig().temperature));
+    formData.append("max_tokens", String(getLLMConfig().maxTokens));
 
     try {
       const response = await fetch(`${API_BASE_URL}/api/v1/ai/test-cases/async`, {
@@ -562,6 +565,8 @@ const TestCases = () => {
     if (selectedModel) formData.append("model", selectedModel);
     if (apiKey) formData.append("api_key", apiKey);
     if (serverUrl) formData.append("server_url", serverUrl);
+    formData.append("temperature", String(getLLMConfig().temperature));
+    formData.append("max_tokens", String(getAgentConfig().agentMaxTokens));
 
     try {
       const response = await fetch(`${API_BASE_URL}/api/v1/ai/agent/test-cases`, {

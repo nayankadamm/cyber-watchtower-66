@@ -34,6 +34,7 @@ import {
   extractMermaidFromMarkdown,
 } from "@/lib/export-utils";
 import { createThreatReport, updateThreatReport, getThreatReports } from "@/lib/threat-reports";
+import { getLLMConfig, getRAGConfig, getAgentConfig } from "@/lib/ai-settings";
 import {
   runAnalysis as runComponentAnalysis,
   getAnalysis,
@@ -495,9 +496,9 @@ const ThreatModeler = () => {
           analysis_mode: analysisMode,
           domain,
           compliance: compliance.join(","),
-          max_retries: 3,
-          temperature: 0.3,
-          max_tokens: 8000,
+          max_retries: getAgentConfig().maxRetries,
+          temperature: getLLMConfig().temperature,
+          max_tokens: getAgentConfig().agentMaxTokens,
         }),
       });
 
@@ -608,7 +609,11 @@ const ThreatModeler = () => {
       api_key: apiKey || undefined,
       ollama_url: serverType === "ollama" ? serverUrl : undefined,
       lmstudio_url: serverType === "lmstudio" ? serverUrl : undefined,
-      enable_rag: true,
+      enable_rag: getRAGConfig().enableRag,
+      temperature: getLLMConfig().temperature,
+      max_tokens: getLLMConfig().maxTokens,
+      top_p: getLLMConfig().topP,
+      repeat_penalty: getLLMConfig().repeatPenalty,
     };
 
     setIsRunningCw(true);
