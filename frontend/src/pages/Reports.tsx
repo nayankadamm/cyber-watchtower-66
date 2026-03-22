@@ -66,6 +66,7 @@ const modeColors: Record<string, string> = {
   comprehensive: "bg-primary/20 text-primary",
   matrix: "bg-cyan-500/20 text-cyan-400",
   diagram: "bg-emerald-500/20 text-emerald-400",
+  component_wise: "bg-blue-500/20 text-blue-400",
 };
 
 function formatDate(iso: string) {

@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,7 +20,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Upload, Shield, Brain, FileText, Loader2, CheckCircle2, AlertCircle, Download, Info, ChevronDown, Sparkles, ExternalLink } from "lucide-react";
+import { Upload, Shield, Brain, FileText, Loader2, CheckCircle2, AlertCircle, Download, Info, ChevronDown, Sparkles, ExternalLink, Zap } from "lucide-react";
 import { toast } from "sonner";
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -33,6 +34,21 @@ import {
   extractMermaidFromMarkdown,
 } from "@/lib/export-utils";
 import { createThreatReport, updateThreatReport, getThreatReports } from "@/lib/threat-reports";
+import {
+  runAnalysis as runComponentAnalysis,
+  getAnalysis,
+  getThreats,
+  getInteractions,
+  getMitigations,
+  pollJob as pollComponentJob,
+  type ThreatAnalysisRequest,
+  type ThreatAnalysisResponse,
+  type ThreatItem,
+  type InteractionSummary,
+  type MitigationItem,
+} from "@/lib/threat-analysis-api";
+import { generateMarkdownFromAnalysis } from "@/lib/component-wise-utils";
+import ComponentWiseResults from "@/components/threat-analysis/ComponentWiseResults";
 
 type ServerType = "ollama" | "lmstudio" | "huggingface" | "copilot" | "openai" | "anthropic" | "gemini" | "azure" | "openrouter";
 
@@ -85,6 +101,15 @@ const ThreatModeler = () => {
   const [currentPhase, setCurrentPhase] = useState("");
   const resultRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+
+  // ── Component-wise analysis state ──────────────────────────────────────────
+  const [cwAnalysis, setCwAnalysis] = useState<ThreatAnalysisResponse | null>(null);
+  const [cwThreats, setCwThreats] = useState<ThreatItem[]>([]);
+  const [cwInteractions, setCwInteractions] = useState<InteractionSummary[]>([]);
+  const [cwMitigations, setCwMitigations] = useState<MitigationItem[]>([]);
+  const [cwProgress, setCwProgress] = useState(0);
+  const [isRunningCw, setIsRunningCw] = useState(false);
+  const cwPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const domains = [
     { value: "general", label: "General Purpose" },
@@ -559,6 +584,138 @@ const ThreatModeler = () => {
     }
   };
 
+  // ── Component-wise analysis (inline LangGraph pipeline) ────────────────────
+  const handleComponentWiseAnalysis = async () => {
+    if (!selectedFile || !selectedModel) {
+      toast.error("Please select a file and model");
+      return;
+    }
+
+    let architectureContent = "";
+    try {
+      architectureContent = await selectedFile.text();
+    } catch {
+      toast.error("Could not read the selected file");
+      return;
+    }
+
+    const req: ThreatAnalysisRequest = {
+      architecture_text: architectureContent,
+      domain,
+      compliance,
+      backend: serverType as any,
+      model: selectedModel,
+      api_key: apiKey || undefined,
+      ollama_url: serverType === "ollama" ? serverUrl : undefined,
+      lmstudio_url: serverType === "lmstudio" ? serverUrl : undefined,
+      enable_rag: true,
+    };
+
+    setIsRunningCw(true);
+    setCwProgress(0);
+    setCurrentPhase("Starting component-wise analysis…");
+    setCwAnalysis(null);
+    setCwThreats([]);
+    setCwInteractions([]);
+    setCwMitigations([]);
+    setAnalysisResult(null);
+    setStreamingText("");
+    setValidation(null);
+
+    try {
+      const job = await runComponentAnalysis(req);
+      setCurrentPhase(`Job created: ${job.job_id}`);
+      toast.info("Component-wise analysis started — polling for results…");
+
+      // Save initial running report
+      const fw = threatFrameworks.find((f) => f.value === framework);
+      const initialReport = await createThreatReport({
+        filename: selectedFile.name,
+        framework,
+        frameworkLabel: fw?.label ?? "STRIDE",
+        analysisMode: "component_wise",
+        domain,
+        compliance,
+        model: selectedModel,
+        service: serverType,
+        timestamp: new Date().toISOString(),
+        content: "[Component-Wise] Generating structured STRIDE analysis via LangGraph pipeline...",
+        jobId: job.job_id,
+        status: "running",
+        sourceArchitecture: architectureContent,
+      });
+
+      cwPollRef.current = setInterval(async () => {
+        try {
+          const status = await pollComponentJob(job.job_id);
+          setCwProgress(status.progress ?? 0);
+          setCurrentPhase(
+            status.status === "running"
+              ? `Running… ${status.progress ?? 0}%`
+              : status.status === "completed"
+              ? "Completed!"
+              : "Failed"
+          );
+
+          if (status.status === "completed") {
+            if (cwPollRef.current) clearInterval(cwPollRef.current);
+            cwPollRef.current = null;
+            setIsRunningCw(false);
+            toast.success("Component-wise analysis complete!");
+
+            // Fetch structured results
+            try {
+              const [analysis, threatsList, interactionsList, mitigationsList] = await Promise.all([
+                getAnalysis(job.analysis_id),
+                getThreats(job.analysis_id, { limit: 200 }),
+                getInteractions(job.analysis_id),
+                getMitigations(job.analysis_id),
+              ]);
+              setCwAnalysis(analysis);
+              setCwThreats(threatsList);
+              setCwInteractions(interactionsList);
+              setCwMitigations(mitigationsList);
+
+              // Generate markdown and save to reports
+              const markdown = generateMarkdownFromAnalysis(analysis, threatsList, interactionsList, mitigationsList);
+              if (initialReport) {
+                await updateThreatReport(initialReport.id, {
+                  status: "completed",
+                  content: markdown,
+                });
+              }
+            } catch (e: any) {
+              toast.error(`Failed to load results: ${e.message}`);
+            }
+          } else if (status.status === "failed") {
+            if (cwPollRef.current) clearInterval(cwPollRef.current);
+            cwPollRef.current = null;
+            setIsRunningCw(false);
+            if (initialReport) {
+              await updateThreatReport(initialReport.id, {
+                status: "failed",
+                error: status.error,
+              });
+            }
+            toast.error(`Analysis failed: ${status.error}`);
+          }
+        } catch {
+          /* ignore transient poll errors */
+        }
+      }, 1500);
+    } catch (e: any) {
+      toast.error(`Failed to start: ${e.message}`);
+      setIsRunningCw(false);
+    }
+  };
+
+  // Cleanup component-wise poll on unmount
+  useEffect(() => {
+    return () => {
+      if (cwPollRef.current) clearInterval(cwPollRef.current);
+    };
+  }, []);
+
   // Custom ReactMarkdown components to render Mermaid diagrams and styled tables
   const markdownComponents = {
     code({ className, children, ...props }: any) {
@@ -943,28 +1100,35 @@ const ThreatModeler = () => {
                 {analysisMode === "component_wise" ? (
                   <>
                     <div className="rounded-md border border-blue-200 bg-blue-50 dark:bg-blue-950/30 dark:border-blue-800 px-4 py-3 text-sm text-blue-800 dark:text-blue-300">
-                      <strong>Component-Wise</strong> analysis runs on the dedicated pipeline with structured per-component results, RAG context, and a normalised database view.
+                      <strong>Component-Wise</strong> analysis runs the LangGraph pipeline with structured per-component STRIDE results, RAG enrichment, and a normalised database view. Results are saved to Reports automatically.
                     </div>
                     <Button
                       className="w-full"
                       size="lg"
-                      onClick={() =>
-                        navigate("/component-analysis", {
-                          state: {
-                            serverType,
-                            serverUrl,
-                            selectedModel,
-                            apiKey,
-                            domain,
-                            compliance,
-                            file: selectedFile,
-                          },
-                        })
-                      }
+                      onClick={handleComponentWiseAnalysis}
+                      disabled={!selectedFile || !selectedModel || isRunningCw}
                     >
-                      <ExternalLink className="mr-2 h-4 w-4" />
-                      Open in Component Analysis
+                      {isRunningCw ? (
+                        <>
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          Analyzing… {cwProgress}%
+                        </>
+                      ) : (
+                        <>
+                          <Zap className="mr-2 h-4 w-4" />
+                          Run Component-Wise Analysis
+                        </>
+                      )}
                     </Button>
+                    {isRunningCw && (
+                      <div className="space-y-1">
+                        <Progress value={cwProgress} className="h-2" />
+                        <p className="text-xs text-muted-foreground flex items-center gap-1">
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          {currentPhase}
+                        </p>
+                      </div>
+                    )}
                   </>
                 ) : (
                   <>
@@ -1160,6 +1324,90 @@ const ThreatModeler = () => {
             </CardContent>
           </Card>
         </div>
+
+        {/* ── Component-Wise Structured Results ──────────────────────────── */}
+        {cwAnalysis && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-semibold flex items-center gap-2">
+                <Zap className="h-5 w-5 text-primary" />
+                Component-Wise STRIDE Results
+              </h3>
+              <div className="flex items-center gap-2">
+                <Badge variant="outline">{serverType}</Badge>
+                <Badge variant="secondary">{selectedModel}</Badge>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm">
+                      <Download className="h-4 w-4 mr-1" />
+                      Export
+                      <ChevronDown className="h-3 w-3 ml-1" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-56">
+                    <DropdownMenuLabel>Report Formats</DropdownMenuLabel>
+                    <DropdownMenuItem
+                      onClick={() => {
+                        const markdown = generateMarkdownFromAnalysis(cwAnalysis, cwThreats, cwInteractions, cwMitigations);
+                        downloadMarkdown(markdown);
+                        toast.success("Markdown report downloaded!");
+                      }}
+                    >
+                      📝 Markdown (.md)
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={async () => {
+                        try {
+                          toast.info("Generating PDF…");
+                          const markdown = generateMarkdownFromAnalysis(cwAnalysis, cwThreats, cwInteractions, cwMitigations);
+                          // Create a temporary element to render markdown for PDF
+                          const tempDiv = document.createElement("div");
+                          tempDiv.innerHTML = `<div class="prose prose-sm max-w-none">${markdown.replace(/\n/g, "<br/>")}</div>`;
+                          document.body.appendChild(tempDiv);
+                          await downloadPDF(tempDiv, "Component-Wise Threat Analysis");
+                          document.body.removeChild(tempDiv);
+                          toast.success("PDF report downloaded!");
+                        } catch (err) {
+                          toast.error("PDF export failed: " + (err as Error).message);
+                        }
+                      }}
+                    >
+                      📄 PDF Report (.pdf)
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel>Structured Data</DropdownMenuLabel>
+                    <DropdownMenuItem
+                      onClick={() => {
+                        const data = {
+                          analysis: cwAnalysis,
+                          threats: cwThreats,
+                          interactions: cwInteractions,
+                          mitigations: cwMitigations,
+                        };
+                        const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = "component-wise-analysis.json";
+                        a.click();
+                        URL.revokeObjectURL(url);
+                        toast.success("JSON data downloaded!");
+                      }}
+                    >
+                      💾 JSON Data (.json)
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </div>
+            <ComponentWiseResults
+              analysis={cwAnalysis}
+              threats={cwThreats}
+              interactions={cwInteractions}
+              mitigations={cwMitigations}
+            />
+          </div>
+        )}
       </main>
     </div>
   );

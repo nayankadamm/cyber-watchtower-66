@@ -255,13 +255,18 @@ const TestCases = () => {
   // Load saved threat model reports and TC reports on mount
   useEffect(() => {
     const load = async () => {
-      const [threats, saved] = await Promise.all([getThreatReports(), getTestCaseReports()]);
-      setSavedReports(threats);
-      setTcReports(saved);
-      // Restore rawOutput from the most recent completed agent TC report
-      // so the "Raw JSON" download button survives a page refresh.
-      const latestWithRaw = saved.find((r) => r.status === "completed" && r.rawOutput);
-      if (latestWithRaw?.rawOutput) setRawOutput(latestWithRaw.rawOutput);
+      try {
+        const [threats, saved] = await Promise.all([getThreatReports(), getTestCaseReports()]);
+        setSavedReports(threats);
+        setTcReports(saved);
+        // Restore rawOutput from the most recent completed agent TC report
+        // so the "Raw JSON" download button survives a page refresh.
+        const latestWithRaw = saved.find((r) => r.status === "completed" && r.rawOutput);
+        if (latestWithRaw?.rawOutput) setRawOutput(latestWithRaw.rawOutput);
+      } catch (err) {
+        console.error("Failed to load reports:", err);
+        toast.error("Failed to load saved reports");
+      }
     };
     load();
   }, []);
@@ -1081,7 +1086,7 @@ const TestCases = () => {
                             <div className="flex items-start justify-between gap-2">
                               <p className="font-medium truncate flex-1">{report.filename}</p>
                               <span className="font-mono text-[10px] text-muted-foreground shrink-0">
-                                #{report.id.replace(/-/g, "").slice(0, 6).toUpperCase()}
+                                #{String(report.id).replace(/-/g, "").slice(0, 6).toUpperCase()}
                               </span>
                               {selectedReport?.id === report.id && (
                                 <CheckCircle className="h-4 w-4 text-primary shrink-0" />

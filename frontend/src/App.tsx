@@ -7,7 +7,6 @@ import Scans from "./pages/Scans";
 import Reports from "./pages/Reports";
 import Settings from "./pages/Settings";
 import ThreatModeler from "./pages/ThreatModeler";
-import ComponentAnalysis from "./pages/ComponentAnalysis";
 import TestCases from "./pages/TestCases";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
@@ -83,7 +82,7 @@ const App = () => (
           path="/component-analysis"
           element={
             <ProtectedRoute>
-              <ComponentAnalysis />
+              <Navigate to="/threat-model" replace />
             </ProtectedRoute>
           }
         />
