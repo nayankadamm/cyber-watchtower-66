@@ -26,6 +26,7 @@ class ThreatReportBase(BaseModel):
     status: str = "completed"
     error: Optional[str] = None
     source_architecture: Optional[str] = None
+    analysis_id: Optional[str] = None
 
 
 class ThreatReportCreate(ThreatReportBase):
@@ -49,6 +50,7 @@ class ThreatReportUpdate(BaseModel):
     status: Optional[str] = None
     error: Optional[str] = None
     source_architecture: Optional[str] = None
+    analysis_id: Optional[str] = None
 
 
 class ThreatReportResponse(ThreatReportBase):

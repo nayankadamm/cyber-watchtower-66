@@ -46,6 +46,7 @@ class ThreatReportModel(Base):
     status = Column(String, nullable=False, default=ReportStatus.COMPLETED)
     error = Column(Text, nullable=True)
     source_architecture = Column(Text, nullable=True)
+    analysis_id = Column(String, nullable=True, index=True)  # Links component_wise reports to threat_analyses
     
     # Timestamps
     created_at = Column(DateTime(timezone=True), server_default=func.now())

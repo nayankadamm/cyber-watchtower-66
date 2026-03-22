@@ -643,6 +643,7 @@ const ThreatModeler = () => {
         jobId: job.job_id,
         status: "running",
         sourceArchitecture: architectureContent,
+        analysisId: job.analysis_id,
       });
 
       cwPollRef.current = setInterval(async () => {

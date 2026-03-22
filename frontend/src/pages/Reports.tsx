@@ -1,11 +1,17 @@
 import { useState, useEffect, useRef } from "react";
-import { Shield, Brain, FileText, Trash2, Calendar, Download, ChevronDown, ChevronUp, AlertCircle, Loader2, TestTube, RotateCcw } from "lucide-react";
+import { Shield, Brain, FileText, Trash2, Calendar, Download, ChevronDown, ChevronUp, AlertCircle, Loader2, TestTube, RotateCcw, Zap, Eye } from "lucide-react";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,6 +54,19 @@ import {
   downloadPDF,
 } from "@/lib/export-utils";
 import { API_BASE_URL } from "@/lib/api";
+import {
+  listAnalyses,
+  getAnalysis,
+  getThreats,
+  getInteractions,
+  getMitigations,
+  type ThreatAnalysisListItem,
+  type ThreatAnalysisResponse,
+  type ThreatItem,
+  type InteractionSummary,
+  type MitigationItem,
+} from "@/lib/threat-analysis-api";
+import ComponentWiseResults from "@/components/threat-analysis/ComponentWiseResults";
 
 const frameworkColors: Record<string, string> = {
   stride: "bg-blue-500/20 text-blue-400 border-blue-500/30",
@@ -123,12 +142,181 @@ function shortId(id: string | number): string {
   return String(id).replace(/-/g, "").slice(0, 8).toUpperCase();
 }
 
+// ── Structured View Dialog for component_wise reports ────────────────────────
+
+function StructuredViewDialog({
+  open,
+  onClose,
+  analysisId,
+}: {
+  open: boolean;
+  onClose: () => void;
+  analysisId?: string;
+}) {
+  const [analysis, setAnalysis] = useState<ThreatAnalysisResponse | null>(null);
+  const [threats, setThreats] = useState<ThreatItem[]>([]);
+  const [interactions, setInteractions] = useState<InteractionSummary[]>([]);
+  const [mitigations, setMitigations] = useState<MitigationItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // When analysisId is missing, show a picker of available analyses
+  const [availableAnalyses, setAvailableAnalyses] = useState<ThreatAnalysisListItem[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [loadingList, setLoadingList] = useState(false);
+
+  const resolvedId = analysisId || selectedId;
+
+  // If no analysisId, fetch available analyses for the picker
+  useEffect(() => {
+    if (!open || analysisId) return;
+    setLoadingList(true);
+    listAnalyses({ status: "completed", limit: 20 })
+      .then((list) => {
+        setAvailableAnalyses(list.filter((a) => a.total_components > 0));
+      })
+      .catch(() => setAvailableAnalyses([]))
+      .finally(() => setLoadingList(false));
+  }, [open, analysisId]);
+
+  // Auto-select the first available analysis if there's exactly one
+  useEffect(() => {
+    if (!analysisId && availableAnalyses.length === 1) {
+      setSelectedId(availableAnalyses[0].id);
+    }
+  }, [analysisId, availableAnalyses]);
+
+  // Fetch structured data when we have a resolved ID
+  useEffect(() => {
+    if (!open || !resolvedId) return;
+    setLoading(true);
+    setError(null);
+    setAnalysis(null);
+
+    Promise.all([
+      getAnalysis(resolvedId),
+      getThreats(resolvedId, { limit: 200 }),
+      getInteractions(resolvedId),
+      getMitigations(resolvedId),
+    ])
+      .then(([a, t, i, m]) => {
+        setAnalysis(a);
+        setThreats(t);
+        setInteractions(i);
+        setMitigations(m);
+      })
+      .catch((e) => {
+        setError(e.message ?? "Failed to load structured data");
+        toast.error("Could not load structured analysis: " + e.message);
+      })
+      .finally(() => setLoading(false));
+  }, [open, resolvedId]);
+
+  // Reset state when dialog closes
+  useEffect(() => {
+    if (!open) {
+      setSelectedId(null);
+      setAnalysis(null);
+      setError(null);
+      setAvailableAnalyses([]);
+    }
+  }, [open]);
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
+      <DialogContent className="max-w-[95vw] max-h-[95vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Zap className="h-5 w-5 text-primary" />
+            Component-Wise Structured View
+          </DialogTitle>
+        </DialogHeader>
+
+        {/* Analysis picker — shown when report lacks analysisId */}
+        {!analysisId && !selectedId && (
+          <div className="space-y-3">
+            {loadingList ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                <span className="ml-2 text-sm text-muted-foreground">Loading available analyses…</span>
+              </div>
+            ) : availableAnalyses.length === 0 ? (
+              <div className="rounded-md border border-yellow-500/30 bg-yellow-500/10 p-4 text-sm text-yellow-300">
+                <AlertCircle className="inline h-4 w-4 mr-2" />
+                No completed component-wise analyses found. Run a Component-Wise analysis from the Threat Modeler first.
+              </div>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  This report was created before analysis linking. Select the matching analysis to view in structured format:
+                </p>
+                <div className="space-y-2 max-h-[40vh] overflow-y-auto">
+                  {availableAnalyses.map((a) => (
+                    <Card
+                      key={a.id}
+                      className="cursor-pointer hover:border-primary/50 transition-colors p-3"
+                      onClick={() => setSelectedId(a.id)}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="space-y-0.5">
+                          <p className="text-sm font-medium">
+                            {a.total_components} components · {a.total_threats} threats · {a.total_design_flaws} flaws
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {a.domain && `Domain: ${a.domain} · `}
+                            {a.model && `Model: ${a.model} · `}
+                            {a.created_at ? formatDate(a.created_at) : a.db_created_at ? formatDate(a.db_created_at) : ""}
+                          </p>
+                        </div>
+                        <Badge variant="outline" className="text-xs shrink-0">
+                          #{a.id.slice(0, 8)}
+                        </Badge>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {loading && (
+          <div className="flex items-center justify-center py-16">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <span className="ml-3 text-muted-foreground">Loading structured analysis data…</span>
+          </div>
+        )}
+
+        {error && (
+          <div className="rounded-md border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+            <AlertCircle className="inline h-4 w-4 mr-2" />
+            {error}
+          </div>
+        )}
+
+        {analysis && (
+          <ComponentWiseResults
+            analysis={analysis}
+            threats={threats}
+            interactions={interactions}
+            mitigations={mitigations}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ── Report Card ──────────────────────────────────────────────────────────────
+
 function ReportCard({ report, onDelete, onRefresh, onRetry }: { report: ThreatReport; onDelete: () => void; onRefresh: () => void; onRetry: (r: ThreatReport) => void }) {
   const [expanded, setExpanded] = useState(false);
+  const [structuredOpen, setStructuredOpen] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const fwColor = frameworkColors[report.framework] ?? "bg-muted text-muted-foreground";
   const modeColor = modeColors[report.analysisMode] ?? "bg-muted text-muted-foreground";
   const isRunning = report.status === "running";
+  const isComponentWise = report.analysisMode === "component_wise";
 
   useEffect(() => {
     if (!isRunning || !report.jobId) return;
@@ -284,6 +472,18 @@ function ReportCard({ report, onDelete, onRefresh, onRetry }: { report: ThreatRe
       </CardHeader>
 
       <CardContent className="pt-0">
+        {isComponentWise && (
+          <Button
+            variant="default"
+            size="sm"
+            className="w-full mb-2 gap-2"
+            onClick={() => setStructuredOpen(true)}
+            disabled={isRunning}
+          >
+            <Eye className="h-4 w-4" />
+            View Structured Analysis
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="sm"
@@ -291,7 +491,7 @@ function ReportCard({ report, onDelete, onRefresh, onRetry }: { report: ThreatRe
           onClick={() => setExpanded((v) => !v)}
           disabled={isRunning}
         >
-          {isRunning ? "Waiting for results..." : expanded ? "Hide Analysis" : "View Full Analysis"}
+          {isRunning ? "Waiting for results..." : expanded ? "Hide Markdown" : isComponentWise ? "View as Markdown" : "View Full Analysis"}
           {!isRunning && (expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />)}
         </Button>
 
@@ -304,6 +504,14 @@ function ReportCard({ report, onDelete, onRefresh, onRetry }: { report: ThreatRe
               {report.content}
             </ReactMarkdown>
           </div>
+        )}
+
+        {isComponentWise && (
+          <StructuredViewDialog
+            open={structuredOpen}
+            onClose={() => setStructuredOpen(false)}
+            analysisId={report.analysisId}
+          />
         )}
       </CardContent>
     </Card>

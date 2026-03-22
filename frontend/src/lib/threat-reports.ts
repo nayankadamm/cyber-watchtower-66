@@ -17,6 +17,7 @@ export interface ThreatReport {
   status?: "running" | "completed" | "failed";
   error?: string;
   sourceArchitecture?: string;
+  analysisId?: string;
   createdAt: string;
 }
 
@@ -122,6 +123,7 @@ function toThreatReport(r: any): ThreatReport {
     status: r.status,
     error: r.error,
     sourceArchitecture: r.source_architecture,
+    analysisId: r.analysis_id,
     createdAt: r.created_at,
   };
 }
@@ -216,6 +218,7 @@ export async function createThreatReport(
         status: report.status,
         error: report.error,
         source_architecture: report.sourceArchitecture,
+        analysis_id: report.analysisId,
       }),
     });
 
@@ -262,6 +265,7 @@ export async function updateThreatReport(
     if (updates.status !== undefined) payload.status = updates.status;
     if (updates.error !== undefined) payload.error = updates.error;
     if (updates.sourceArchitecture !== undefined) payload.source_architecture = updates.sourceArchitecture;
+    if (updates.analysisId !== undefined) payload.analysis_id = updates.analysisId;
 
     const res = await fetch(`${API_BASE_URL}/api/v1/reports/threat-models/${id}`, {
       method: "PATCH",
