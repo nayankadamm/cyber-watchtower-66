@@ -1,8 +1,8 @@
 # 🏗️ Cyber Watchtower - Application Architecture
 
-**Version:** 1.0.0  
-**Last Updated:** November 19, 2025  
-**Status:** Active Development (Phase 8.5)
+**Version:** 2.0.0  
+**Last Updated:** March 22, 2026  
+**Status:** Active Development (Phase 9 — AI-Enhanced Threat Analysis)
 
 ---
 
@@ -10,12 +10,13 @@
 1. [System Overview](#system-overview)
 2. [Architecture Diagram](#architecture-diagram)
 3. [Component Details](#component-details)
-4. [Data Flow](#data-flow)
-5. [Database Schema](#database-schema)
-6. [External Dependencies](#external-dependencies)
-7. [Security Architecture](#security-architecture)
-8. [Deployment Architecture](#deployment-architecture)
-9. [Best Practices & Improvements](#best-practices--improvements)
+4. [AI/LLM Pipeline Architecture](#aillm-pipeline-architecture)
+5. [Data Flow](#data-flow)
+6. [Database Schema](#database-schema)
+7. [External Dependencies](#external-dependencies)
+8. [Security Architecture](#security-architecture)
+9. [Deployment Architecture](#deployment-architecture)
+10. [Best Practices & Improvements](#best-practices--improvements)
 
 ---
 
@@ -23,23 +24,34 @@
 
 ### What is Cyber Watchtower?
 
-**Cyber Watchtower** is an automated penetration testing and vulnerability management platform. It helps security teams scan websites and applications for security vulnerabilities using industry-standard tools.
+**Cyber Watchtower** is an AI-enhanced automated penetration testing, threat modeling, and vulnerability management platform. It helps security teams scan applications for vulnerabilities, perform AI-driven STRIDE threat analysis, and generate security test cases using industry-standard tools and LLM-powered pipelines.
 
 ### Core Purpose
 - **Automate Security Scanning**: Run Nmap, SQLMap, Nikto, and other security tools automatically
+- **AI-Powered Threat Modeling**: LLM-driven component-wise STRIDE analysis with LangGraph pipeline
 - **Track Vulnerabilities**: Store and categorize security issues by severity (critical, high, medium, low, info)
-- **Generate Reports**: Create detailed security assessment reports
+- **Generate Reports**: Create detailed security assessment reports with structured views
+- **AI Test Case Generation**: Automatically generate security test cases from threat models
+- **RAG-Enhanced Analysis**: Retrieval-Augmented Generation using OWASP, MITRE ATT&CK, CWE, and NIST knowledge bases
 - **Monitor Progress**: Track scan status in real-time with live updates
 
 ### Key Features
 - ✅ **Multi-Tool Support**: Nmap (network scanning), SQLMap (SQL injection), Nikto (web vulnerabilities), ZAP
-- ✅ **Asynchronous Processing**: Scans run in background without blocking API
+- ✅ **AI Threat Modeling**: Component-wise STRIDE analysis via LangGraph pipeline with 7-stage orchestration
+- ✅ **Multi-LLM Backend Support**: Ollama, LM Studio, OpenAI, Anthropic, Google Gemini, Azure OpenAI, OpenRouter, HuggingFace, Copilot
+- ✅ **RAG Service**: Qdrant vector DB with security knowledge base (OWASP Top 10, MITRE ATT&CK, CWE Top 25, NIST controls)
+- ✅ **Reflexion Agents**: Self-correcting AI agents for threat modeling and test case generation
+- ✅ **Configurable AI Settings**: UI-driven temperature, top-p, repeat penalty, max tokens, RAG parameters
+- ✅ **Test Case Generation**: AI-generated security test cases from threat models with agent-based refinement
+- ✅ **Structured Analysis Reports**: Component-wise results with risk matrices, STRIDE breakdowns, and mitigation roadmaps
+- ✅ **Asynchronous Processing**: Scans and AI analyses run in background without blocking API
 - ✅ **Real-time Updates**: Live progress tracking with WebSocket-ready architecture
 - ✅ **User Management**: JWT-based authentication with secure password hashing
 - ✅ **Containerized Scans**: Each scan runs in isolated Docker container for safety
-- ✅ **Normalized Database**: Separate tables for vulnerabilities and scanner-specific metrics
+- ✅ **Normalized Database**: Separate tables for vulnerabilities, threat analyses, and scanner-specific metrics
 - ✅ **RESTful API**: Clean API design following REST principles
 - ✅ **Modern Frontend**: React + TypeScript with shadcn/ui components
+- ✅ **Export Support**: Markdown, PDF, SVG, DrawIO, OWASP Threat Dragon JSON
 
 ---
 
@@ -52,18 +64,17 @@
 │                         USER INTERACTION LAYER                          │
 ├─────────────────────────────────────────────────────────────────────────┤
 │                                                                         │
-│  ┌─────────────────────────────────────────────────────────────────┐  │
-│  │                    React Frontend (Port 5173)                    │  │
-│  │                                                                   │  │
-│  │  • Pages: Dashboard, Scans, Reports, Settings                    │  │
-│  │  • Auth: Login, Register                                         │  │
-│  │  • UI: shadcn/ui components + Tailwind CSS                       │  │
-│  │  • State: TanStack Query (React Query)                           │  │
-│  │  • Routing: React Router v6                                      │  │
-│  └─────────────────────────────────────────────────────────────────┘  │
+│  ┌─────────────────────────────────────────────────────────────────┐   │
+│  │                    React Frontend (Port 5173)                   │   │
+│  │                                                                  │   │
+│  │  Pages: Dashboard, Scans, ThreatModeler, Reports,               │   │
+│  │         TestCases, Settings, Login, Register                     │   │
+│  │  AI Config: localStorage-backed LLM/RAG/Agent settings          │   │
+│  │  Exports: Markdown, PDF, SVG, DrawIO, OWASP Threat Dragon      │   │
+│  │  UI: shadcn/ui + Tailwind CSS  |  State: TanStack Query        │   │
+│  └─────────────────────────────────────────────────────────────────┘   │
 │                              │                                          │
-│                              │ HTTP/HTTPS (REST API)                    │
-│                              │ JWT Bearer Token                         │
+│                              │ HTTP/REST + JWT Bearer Token             │
 │                              ▼                                          │
 └─────────────────────────────────────────────────────────────────────────┘
 
@@ -71,167 +82,94 @@
 │                        APPLICATION LAYER                                │
 ├─────────────────────────────────────────────────────────────────────────┤
 │                                                                         │
-│  ┌─────────────────────────────────────────────────────────────────┐  │
-│  │              FastAPI Backend (Port 8000)                         │  │
-│  │                                                                   │  │
-│  │  API Endpoints:                                                  │  │
-│  │  ┌───────────────────────────────────────────────────────────┐  │  │
-│  │  │ /api/v1/auth/register        (POST)                       │  │  │
-│  │  │ /api/v1/auth/login           (POST)                       │  │  │
-│  │  │ /api/v1/users/me             (GET)                        │  │  │
-│  │  │ /api/v1/scans                (GET, POST)                  │  │  │
-│  │  │ /api/v1/scans/{id}           (GET, DELETE)                │  │  │
-│  │  └───────────────────────────────────────────────────────────┘  │  │
-│  │                                                                   │  │
-│  │  Core Modules:                                                   │  │
-│  │  • Authentication (JWT + bcrypt)                                 │  │
-│  │  • Scan Management (CRUD operations)                             │  │
-│  │  • User Management                                               │  │
-│  │  • API Validation (Pydantic schemas)                             │  │
-│  └─────────────────────────────────────────────────────────────────┘  │
-│                              │                                          │
-│                              │                                          │
-│         ┌────────────────────┼────────────────────┐                    │
-│         │                    │                    │                    │
-│         ▼                    ▼                    ▼                    │
-│  ┌─────────────┐      ┌─────────────┐     ┌─────────────┐            │
-│  │  Security   │      │   Celery    │     │   Docker    │            │
-│  │   Module    │      │   Tasks     │     │   Service   │            │
-│  │             │      │             │     │             │            │
-│  │ • JWT Auth  │      │ • Async     │     │ • Container │            │
-│  │ • Password  │      │   Scans     │     │   Management│            │
-│  │   Hashing   │      │ • Progress  │     │ • Volume    │            │
-│  │ • Token     │      │   Tracking  │     │   Mounting  │            │
-│  │   Verify    │      │ • Result    │     │ • Scanner   │            │
-│  │             │      │   Parsing   │     │   Images    │            │
-│  └─────────────┘      └─────────────┘     └─────────────┘            │
-│                              │                    │                    │
-└──────────────────────────────┼────────────────────┼────────────────────┘
-                               │                    │
-                               ▼                    ▼
-┌─────────────────────────────────────────────────────────────────────────┐
-│                      TASK QUEUE & ORCHESTRATION                         │
-├─────────────────────────────────────────────────────────────────────────┤
-│                                                                         │
-│  ┌─────────────────────────────────────────────────────────────────┐  │
-│  │              Celery Worker (Background Service)                  │  │
-│  │                                                                   │  │
-│  │  Task Queues:                                                    │  │
-│  │  • scans       → Security scan execution                         │  │
-│  │  • reports     → Report generation (future)                      │  │
-│  │  • notifications → Email/Slack alerts (future)                   │  │
-│  │                                                                   │  │
-│  │  Workflow:                                                       │  │
-│  │  1. Receive scan task from Redis queue                           │  │
-│  │  2. Update scan status: PENDING → RUNNING                        │  │
-│  │  3. Launch Docker container with scanner                         │  │
-│  │  4. Monitor progress (poll results file)                         │  │
-│  │  5. Parse JSON results                                           │  │
-│  │  6. Save to normalized database tables                           │  │
-│  │  7. Update scan status: RUNNING → COMPLETED                      │  │
-│  │  8. Clean up container                                           │  │
-│  └─────────────────────────────────────────────────────────────────┘  │
-│                              │                                          │
-│                              │ Message Broker                           │
-│                              ▼                                          │
-│  ┌─────────────────────────────────────────────────────────────────┐  │
-│  │              Redis (Port 6379)                                   │  │
-│  │                                                                   │  │
-│  │  • Task Queue (Celery broker)                                    │  │
-│  │  • Result Backend (task status)                                  │  │
-│  │  • Session Storage (future)                                      │  │
-│  │  • Cache Layer (future)                                          │  │
-│  └─────────────────────────────────────────────────────────────────┘  │
+│  ┌─────────────────────────────────────────────────────────────────┐   │
+│  │              FastAPI Backend (Port 8000)                         │   │
+│  │                                                                  │   │
+│  │  /api/v1/auth/*              Authentication (JWT)                │   │
+│  │  /api/v1/users/*             User management                     │   │
+│  │  /api/v1/scans/*             Scan CRUD + execution               │   │
+│  │  /api/v1/ai/*                AI Services (threat model, tests)   │   │
+│  │  /api/v1/reports/*           Reports CRUD (threat + test case)   │   │
+│  │  /api/v1/threat-analysis/*   Component-wise analysis pipeline    │   │
+│  └─────────────────────────────────────────────────────────────────┘   │
+│         │                    │                    │                      │
+│  ┌──────┴──────┐      ┌─────┴──────┐     ┌──────┴──────┐              │
+│  │  Security   │      │   Celery   │     │   Docker    │              │
+│  │  Module     │      │   Tasks    │     │   Service   │              │
+│  │ JWT/bcrypt  │      │ Async scans│     │ Containers  │              │
+│  └─────────────┘      └────────────┘     └─────────────┘              │
 └─────────────────────────────────────────────────────────────────────────┘
 
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                      CONTAINER ORCHESTRATION                            │
+│                          AI / LLM LAYER                                 │
 ├─────────────────────────────────────────────────────────────────────────┤
 │                                                                         │
-│  ┌─────────────────────────────────────────────────────────────────┐  │
-│  │                    Docker Containers                             │  │
-│  │                                                                   │  │
-│  │  Scanner Images:                                                 │  │
-│  │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐          │  │
-│  │  │    Nmap      │  │   SQLMap     │  │    Nikto     │          │  │
-│  │  │   Scanner    │  │   Scanner    │  │   Scanner    │          │  │
-│  │  │              │  │              │  │              │          │  │
-│  │  │ • Port Scan  │  │ • SQL Inject │  │ • Web Vuln   │          │  │
-│  │  │ • Service    │  │ • DB Test    │  │ • Config     │          │  │
-│  │  │   Detection  │  │ • Exploit    │  │   Check      │          │  │
-│  │  │ • OS Detect  │  │   Test       │  │              │          │  │
-│  │  └──────────────┘  └──────────────┘  └──────────────┘          │  │
-│  │                                                                   │  │
-│  │  Container Features:                                             │  │
-│  │  • Isolated execution environment                                │  │
-│  │  • Auto-remove after completion                                  │  │
-│  │  • Volume mount: /tmp/scan_output/{scan_id}/                     │  │
-│  │  • Named: scan_{scan_id}                                         │  │
-│  │  • Result files: {scan_id}_results.json                          │  │
-│  │  • Progress files: {scan_id}_progress.json                       │  │
-│  └─────────────────────────────────────────────────────────────────┘  │
+│  ┌─────────────────┐   ┌──────────────────┐   ┌──────────────────┐    │
+│  │ LangGraph       │   │ RAG Service      │   │ Reflexion Agents │    │
+│  │ Pipeline (7     │   │ (Qdrant)         │   │                  │    │
+│  │ stages, STRIDE) │←──│ OWASP, MITRE,    │   │ ThreatModel,     │    │
+│  │ per component   │   │ CWE, NIST        │   │ TestCase,        │    │
+│  │                 │   │ + project history │   │ ScanParser       │    │
+│  └────────┬────────┘   └──────────────────┘   └──────────────────┘    │
+│           │                                                             │
+│  ┌────────┴────────────────────────────────────────────────────────┐   │
+│  │               Unified LLM Client (9 backends)                   │   │
+│  │  Ollama | LM Studio | OpenAI | Anthropic | Gemini               │   │
+│  │  Azure  | OpenRouter | HuggingFace | Copilot                    │   │
+│  │  Configurable: temperature, max_tokens, top_p, repeat_penalty   │   │
+│  └─────────────────────────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────────────────────┘
 
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                         DATA PERSISTENCE LAYER                          │
+│                   TASK QUEUE & ORCHESTRATION                             │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Celery Worker ──► Redis (Port 6379) ──► Task Queues                    │
+│  Queues: scans, reports, notifications                                  │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                   CONTAINER ORCHESTRATION                                │
+├─────────────────────────────────────────────────────────────────────────┤
+│  Scanner Containers: Nmap, SQLMap, Nikto, ZAP                           │
+│  Isolated execution, auto-remove, volume-mounted results                │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                      DATA PERSISTENCE LAYER                             │
 ├─────────────────────────────────────────────────────────────────────────┤
 │                                                                         │
-│  ┌─────────────────────────────────────────────────────────────────┐  │
-│  │         PostgreSQL Database (Port 5432)                          │  │
-│  │                                                                   │  │
-│  │  Tables:                                                         │  │
-│  │  ┌──────────────────────────────────────────────────────────┐   │  │
-│  │  │ users                                                     │   │  │
-│  │  │ • id, email, hashed_password, created_at                 │   │  │
-│  │  └──────────────────────────────────────────────────────────┘   │  │
-│  │                          │                                       │  │
-│  │                          │ One-to-Many                           │  │
-│  │                          ▼                                       │  │
-│  │  ┌──────────────────────────────────────────────────────────┐   │  │
-│  │  │ scans                                                     │   │  │
-│  │  │ • id, user_id, target_url, scan_type                     │   │  │
-│  │  │ • status, progress, container_id                         │   │  │
-│  │  │ • result (JSON - backup), created_at, started_at         │   │  │
-│  │  │ • completed_at                                           │   │  │
-│  │  └──────────────────────────────────────────────────────────┘   │  │
-│  │                          │                                       │  │
-│  │         ┌────────────────┼────────────────┐                     │  │
-│  │         │                │                │                     │  │
-│  │         │ One-to-Many    │ One-to-One    │ One-to-One          │  │
-│  │         ▼                ▼                ▼                     │  │
-│  │  ┌──────────────┐ ┌──────────────┐ ┌──────────────┐           │  │
-│  │  │vulnerabilities│ │nmap_results  │ │sqlmap_results│           │  │
-│  │  │              │ │              │ │              │           │  │
-│  │  │• scan_id     │ │• scan_id     │ │• scan_id     │           │  │
-│  │  │• user_id     │ │• total_ports │ │• db_type     │           │  │
-│  │  │• severity    │ │• open_ports  │ │• db_version  │           │  │
-│  │  │• title       │ │• closed      │ │• injection   │           │  │
-│  │  │• description │ │• filtered    │ │• parameters  │           │  │
-│  │  │• port        │ │• host_status │ │• payloads    │           │  │
-│  │  │• service     │ │• os_detection│ │              │           │  │
-│  │  │• product     │ │              │ │              │           │  │
-│  │  │• version     │ │              │ │              │           │  │
-│  │  │• cve_id      │ │              │ │              │           │  │
-│  │  │• recommend   │ │              │ │              │           │  │
-│  │  └──────────────┘ └──────────────┘ └──────────────┘           │  │
-│  │                                                                   │  │
-│  │  Migration Tool: Alembic                                         │  │
-│  │  ORM: SQLAlchemy 2.0                                             │  │
-│  │  Connection Pool: 5 connections, max overflow 10                 │  │
-│  └─────────────────────────────────────────────────────────────────┘  │
+│  PostgreSQL (Port 5432)           │  Qdrant (Port 6333)                 │
+│  ─────────────────────            │  ───────────────────                 │
+│  users, scans, vulnerabilities    │  security_knowledge collection      │
+│  nmap_results, sqlmap_results     │  (OWASP, MITRE, CWE, NIST)         │
+│  threat_reports, tc_reports       │  project_history collection         │
+│  threat_analyses                  │  (past analysis embeddings)         │
+│  analyzed_components              │                                     │
+│  analyzed_interfaces              │  Ollama (Port 11434)                │
+│  analyzed_threats                 │  ──────────────────                  │
+│  analyzed_controls                │  Local LLM model serving            │
+│                                   │                                     │
+│  ORM: SQLAlchemy 2.0              │  Embeddings: all-MiniLM-L6-v2      │
+│  Migrations: Alembic              │  (384-dim, CPU-friendly)            │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-### Simplified Data Flow Diagram
+### Simplified Data Flow Diagrams
 
+**Security Scanning:**
 ```
-User → Frontend → API → [Auth Check] → Celery Task → Docker Container
-                   ↓                         ↓              ↓
-              PostgreSQL ← Parse Results ← JSON File ← Scanner Output
-                   ↓
-              [vulnerabilities table]
-              [nmap_results table]
-              [sqlmap_results table]
+User → Frontend → API → [Auth] → Celery Task → Docker Container
+                   ↓                    ↓              ↓
+              PostgreSQL ← Parse ← JSON File ← Scanner Output
+```
+
+**AI Threat Analysis:**
+```
+User → ThreatModeler → API → LangGraph Pipeline → Ollama/LLM
+            ↓                       ↓                  ↓
+     Settings (localStorage)    Qdrant (RAG)     JSON response
+            ↓                       ↓                  ↓
+        Reports ← PostgreSQL ← Structured Results (DB tables)
 ```
 
 ---
@@ -249,14 +187,60 @@ User → Frontend → API → [Auth Check] → Celery Task → Docker Container
 - shadcn/ui (component library)
 - Tailwind CSS (styling)
 - Lucide React (icons)
+- Mermaid + React Flow (diagram rendering)
+- jsPDF + html2canvas (PDF export)
+- react-markdown + remark-gfm (markdown rendering)
 
 **Pages:**
-- **Dashboard** (`/`): Overview of scans, vulnerability summary, statistics
-- **Scans** (`/scans`): List all scans, create new scans, view scan details
-- **Reports** (`/reports`): Generate and download security reports
-- **Settings** (`/settings`): User preferences, API keys
-- **Login** (`/login`): User authentication
-- **Register** (`/register`): New user registration
+
+| Route | Page | Purpose |
+|-------|------|---------|
+| `/` | Dashboard | Overview of scans, vulnerability summary, statistics |
+| `/scans` | Scans | List, create, and view scan details |
+| `/threat-model` | ThreatModeler | AI threat modeling (legacy, agent, and component-wise modes) |
+| `/reports` | Reports | Manage threat model reports with structured view support |
+| `/test-cases` | TestCases | AI-generated security test cases from threat models |
+| `/settings` | Settings | User profile, AI/LLM config, RAG config, agent settings |
+| `/login` | Login | Authentication |
+| `/register` | Register | New user registration |
+| `/component-analysis` | — | Redirects to `/threat-model` (merged) |
+
+**Frontend Library Layer (`src/lib/`):**
+
+| File | Purpose |
+|------|---------|
+| `api.ts` | Core API service: JWT helpers, `authAPI`, `scansAPI`, `usersAPI` wrappers |
+| `ai-settings.ts` | localStorage-backed AI config: LLM, RAG, Agent settings with get/save/reset |
+| `threat-analysis-api.ts` | Typed fetch wrappers for `/api/v1/threat-analysis/` (component-wise pipeline) |
+| `threat-reports.ts` | CRUD wrappers for threat model reports and test case reports |
+| `component-wise-utils.ts` | Shared utilities: `generateMarkdownFromAnalysis()`, risk/severity colour maps |
+| `export-utils.ts` | Export to Markdown, PDF, SVG, DrawIO, OWASP Threat Dragon JSON |
+| `mermaid-to-reactflow.ts` | Client-side Mermaid → React Flow node/edge parser |
+| `queryClient.ts` | TanStack Query config (5min stale, 10min GC, 1 retry) |
+| `utils.ts` | `cn()` classname merge helper |
+
+**Component Structure (`src/components/`):**
+
+```
+components/
+├── AIStats.tsx                       # AI service statistics
+├── ActiveScans.tsx                   # Running scan cards
+├── Header.tsx                        # Navigation bar
+├── MermaidDiagram.tsx                # Mermaid diagram renderer
+├── NavLink.tsx                       # Navigation link component
+├── ProtectedRoute.tsx                # Auth-guarded route wrapper
+├── ReactFlowDiagram.tsx              # React Flow diagram renderer
+├── ScanInput.tsx                     # Scan creation form
+├── VulnerabilityChart.tsx            # Recharts vulnerability chart
+├── VulnerabilityDetails.tsx          # Vulnerability detail view
+├── VulnerabilitySummary.tsx          # Summary statistics
+├── threat-analysis/
+│   ├── ComponentDrawer.tsx           # Per-component STRIDE detail dialog
+│   └── ComponentWiseResults.tsx      # 5-tab structured results panel
+└── ui/                               # 49 shadcn/ui primitives
+    ├── accordion, alert, badge, button, card, checkbox, dialog, ...
+    └── slider, switch, tabs, toast, tooltip, ...
+```
 
 **Key Features:**
 - Responsive design (mobile, tablet, desktop)
@@ -265,12 +249,27 @@ User → Frontend → API → [Auth Check] → Celery Task → Docker Container
 - Form validation with Zod
 - Toast notifications for user feedback
 - Protected routes (redirect to login if not authenticated)
+- AI settings persist to localStorage across sessions
+- Structured analysis views with tabbed results (Overview, Components, Threats, Interactions, Mitigations)
+
+**AI Settings Architecture:**
+
+The Settings page exposes configurable AI parameters stored in `localStorage`:
+
+| Category | Parameters | Defaults |
+|----------|-----------|----------|
+| **LLM Config** | temperature (0–2), maxTokens (128–32768), topP (0–1), repeatPenalty (0–3) | 0.3, 4096, 0.9, 1.2 |
+| **Agent Config** | agentMaxTokens (1000–32000), maxRetries (1–10) | 8000, 3 |
+| **RAG Config** | enableRag (bool), topK (1–20), maxContextChars (500–10000) | true, 5, 3000 |
+
+These settings are consumed by ThreatModeler and TestCases pages when making API calls.
 
 **API Integration:**
 - Centralized API service (`src/lib/api.ts`)
 - JWT token stored in localStorage
 - Automatic token inclusion in API requests
 - Error handling with user-friendly messages
+- Typed API wrappers for threat analysis pipeline
 
 ---
 
@@ -283,6 +282,8 @@ User → Frontend → API → [Auth Check] → Celery Task → Docker Container
 - SQLAlchemy 2.0 (ORM)
 - Alembic (migrations)
 - Pydantic v2 (validation)
+- LangGraph + LangChain Core (AI pipeline orchestration)
+- Qdrant Client + Sentence Transformers (RAG)
 - python-jose (JWT)
 - passlib + bcrypt (password hashing)
 - python-multipart (file uploads)
@@ -290,47 +291,113 @@ User → Frontend → API → [Auth Check] → Celery Task → Docker Container
 **Architecture Pattern:**
 ```
 app/
-├── main.py              # FastAPI application entry point
-├── database.py          # Database connection & session management
-├── models/              # SQLAlchemy ORM models
+├── main.py                     # FastAPI entry point + RAG warmup on startup
+├── database.py                 # Database connection & session management
+├── celery_app.py               # Celery configuration
+├── models.py                   # User model (root)
+├── models/                     # SQLAlchemy ORM models
 │   ├── user.py
 │   ├── scan.py
 │   ├── vulnerability.py
 │   ├── nmap_result.py
-│   └── sqlmap_result.py
-├── schemas/             # Pydantic request/response models
+│   ├── sqlmap_result.py
+│   ├── report.py               # ThreatReportModel, TCReportModel
+│   └── threat_analysis.py      # ThreatAnalysis + normalized child tables
+├── schemas/                    # Pydantic request/response models
 │   ├── user.py
 │   ├── scan.py
-│   └── token.py
-├── api/v1/endpoints/    # API route handlers
-│   ├── auth.py          # Login, register
-│   ├── users.py         # User management
-│   └── scans.py         # Scan CRUD operations
-├── core/                # Core utilities
-│   ├── security.py      # JWT, password hashing
-│   └── config.py        # Settings management
-├── services/            # Business logic
-│   └── docker_service.py # Docker container management
-├── tasks/               # Celery background tasks
-│   └── scan_tasks.py    # Async scan execution
-└── celery_app.py        # Celery configuration
+│   ├── token.py
+│   ├── report.py               # Report schemas
+│   └── threat_analysis.py      # 15+ schemas for component-wise analysis
+├── api/v1/endpoints/           # API route handlers
+│   ├── auth.py                 # Login, register
+│   ├── users.py                # User management
+│   ├── scans.py                # Scan CRUD operations
+│   ├── ai_services.py          # AI threat model, test cases, agents, streaming
+│   ├── reports.py              # Threat report + test case report CRUD
+│   └── threat_analysis.py      # Component-wise analysis pipeline + RAG
+├── core/                       # Core utilities
+│   ├── security.py             # JWT, password hashing
+│   └── config.py               # Settings management
+├── services/                   # Business logic
+│   ├── docker_service.py       # Docker container management
+│   ├── ai_service.py           # AI service utilities
+│   └── ai_job_manager.py       # JSON-file-backed async job tracker
+├── tasks/                      # Celery background tasks
+│   └── scan_tasks.py           # Async scan execution
+└── ai_modules/                 # AI/LLM module suite (see §4)
+    ├── core/
+    ├── knowledge/
+    ├── log_analyzer/
+    ├── test_case_generator/
+    └── threat_modeler/
 ```
 
-**Key Endpoints:**
+**Complete API Endpoint Reference:**
 
-| Method | Endpoint | Purpose | Auth Required |
-|--------|----------|---------|---------------|
+| Method | Endpoint | Purpose | Auth |
+|--------|----------|---------|------|
+| **Authentication** ||||
 | POST | `/api/v1/auth/register` | Create new user | No |
-| POST | `/api/v1/auth/login` | Login and get JWT token | No |
-| GET | `/api/v1/users/me` | Get current user info | Yes |
+| POST | `/api/v1/auth/login` | Login, get JWT token | No |
+| GET | `/api/v1/users/me` | Current user info | Yes |
+| **Scans** ||||
 | POST | `/api/v1/scans` | Create new scan | Yes |
 | GET | `/api/v1/scans` | List all scans | Yes |
 | GET | `/api/v1/scans/{id}` | Get scan details | Yes |
+| PUT | `/api/v1/scans/{id}` | Update scan | Yes |
 | DELETE | `/api/v1/scans/{id}` | Delete scan | Yes |
+| **AI Services** ||||
+| GET | `/api/v1/ai/health/{service_type}` | Check AI service health | Yes |
+| GET | `/api/v1/ai/models/{service_type}` | List available models | Yes |
+| POST | `/api/v1/ai/validate-architecture` | Validate architecture file | Yes |
+| POST | `/api/v1/ai/fix-diagram` | Fix malformed diagram | Yes |
+| POST | `/api/v1/ai/threat-model` | Synchronous threat model | Yes |
+| POST | `/api/v1/ai/threat-model/async` | Async threat model (FormData) | Yes |
+| POST | `/api/v1/ai/threat-model/stream` | SSE streaming threat model | Yes |
+| POST | `/api/v1/ai/test-cases/async` | Async test case generation | Yes |
+| POST | `/api/v1/ai/generate-test-cases` | Sync test case generation | Yes |
+| POST | `/api/v1/ai/generate-test-cases/stream` | SSE streaming test cases | Yes |
+| POST | `/api/v1/ai/agent/threat-model` | Reflexion agent threat model | Yes |
+| POST | `/api/v1/ai/agent/test-cases` | Reflexion agent test cases | Yes |
+| POST | `/api/v1/ai/agent/parse-scan` | Reflexion agent scan parser | Yes |
+| POST | `/api/v1/ai/agent/test-cases/from-fixed-json` | Agent test cases from JSON | Yes |
+| GET | `/api/v1/ai/jobs/{job_id}` | Poll async job status | Yes |
+| GET | `/api/v1/ai/agent/jobs/{job_id}` | Poll agent job status | Yes |
+| POST | `/api/v1/ai/analyze-logs` | AI log analysis | Yes |
+| **Reports** ||||
+| POST | `/api/v1/reports/threat-models` | Create threat report | Yes |
+| GET | `/api/v1/reports/threat-models` | List threat reports | Yes |
+| GET | `/api/v1/reports/threat-models/{id}` | Get threat report | Yes |
+| PATCH | `/api/v1/reports/threat-models/{id}` | Update threat report | Yes |
+| DELETE | `/api/v1/reports/threat-models/{id}` | Delete threat report | Yes |
+| DELETE | `/api/v1/reports/threat-models` | Clear all threat reports | Yes |
+| POST | `/api/v1/reports/test-cases` | Create test case report | Yes |
+| GET | `/api/v1/reports/test-cases` | List test case reports | Yes |
+| GET | `/api/v1/reports/test-cases/{id}` | Get test case report | Yes |
+| **Threat Analysis (Component-Wise)** ||||
+| POST | `/api/v1/threat-analysis/run` | Start component-wise analysis | Yes |
+| POST | `/api/v1/threat-analysis/stream` | SSE streaming analysis | Yes |
+| GET | `/api/v1/threat-analysis/` | List all analyses | Yes |
+| GET | `/api/v1/threat-analysis/{id}` | Get full analysis report | Yes |
+| GET | `/api/v1/threat-analysis/{id}/components` | List analyzed components | Yes |
+| GET | `/api/v1/threat-analysis/{id}/components/{name}` | Component STRIDE detail | Yes |
+| GET | `/api/v1/threat-analysis/{id}/interactions` | List interface interactions | Yes |
+| GET | `/api/v1/threat-analysis/{id}/threats` | List identified threats | Yes |
+| GET | `/api/v1/threat-analysis/{id}/mitigations` | List mitigations | Yes |
+| DELETE | `/api/v1/threat-analysis/{id}` | Delete analysis | Yes |
+| GET | `/api/v1/threat-analysis/rag/status` | RAG service status | Yes |
+| POST | `/api/v1/threat-analysis/rag/bootstrap` | Re-ingest security KB | Yes |
+| **System** ||||
+| GET | `/` | Root health check | No |
+| GET | `/health` | Health endpoint | No |
+| GET | `/api/v1/info` | API info | No |
+| GET | `/api/v1/test-db` | Database connectivity test | No |
 
 **Middleware:**
-- CORS: Allows requests from frontend (localhost:5173)
+- CORS: Allows requests from frontend origins (localhost:5173, 3000, 8080)
 - Exception handling: Catches and formats errors
+- RAG warmup: On startup, ingests security KB into Qdrant in background thread
 - Request logging (future)
 - Rate limiting (future)
 
@@ -375,11 +442,6 @@ Run security scans asynchronously without blocking the API. When a user creates 
 - Database errors → rollback transaction
 - Container errors → logged with details
 
-**Monitoring:**
-- Celery Flower (web UI) - Optional
-- Logs: Worker outputs to console
-- Task states: PENDING, STARTED, SUCCESS, FAILURE, RETRY
-
 ---
 
 ### 3.4 Docker Service
@@ -392,7 +454,8 @@ Manage Docker containers for security scanners. Each scan runs in an isolated co
 | Scanner | Image | Status | Purpose |
 |---------|-------|--------|---------|
 | Nmap | `nmap-scanner:latest` | ✅ Active | Port scanning, service detection |
-| SQLMap | `sqlmap:latest` | 🚧 Planned | SQL injection testing |
+| SQLMap | `sqlmap:latest` | ✅ Active | SQL injection testing |
+| Nessus | `nessus-scanner:latest` | 🚧 Planned | Comprehensive vuln scanning |
 | Nikto | `nikto:latest` | 🚧 Planned | Web server vulnerabilities |
 | ZAP | `zap:latest` | 🚧 Planned | Web application security |
 
@@ -406,20 +469,11 @@ Manage Docker containers for security scanners. Each scan runs in an isolated co
   - `TARGET_URL` - URL to scan
   - `SCAN_TYPE` - Scanner type (nmap, sqlmap, etc.)
 
-**Output Files:**
-- `{scan_id}_results.json` - Final scan results
-- `{scan_id}_progress.json` - Real-time progress updates
-- `{scan_id}_errors.log` - Error messages (if any)
-
-**Safety Features:**
-- Network isolation (no host network access)
-- Read-only root filesystem (future)
-- Resource limits: CPU, memory (future)
-- Timeout: 10 minutes max per scan
-
 ---
 
 ### 3.5 Database (PostgreSQL)
+
+See [§6 Database Schema](#database-schema) for full table definitions.
 
 **Connection Details:**
 - Host: localhost
@@ -427,93 +481,8 @@ Manage Docker containers for security scanners. Each scan runs in an isolated co
 - Database: `cyber_watchtower`
 - User: `postgres`
 - Connection Pool: 5 connections, max 10 overflow
-
-**Schema Design (Phase 8.5 - Normalized):**
-
-#### users
-```sql
-id              SERIAL PRIMARY KEY
-email           VARCHAR UNIQUE NOT NULL
-hashed_password VARCHAR NOT NULL
-created_at      TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-```
-
-#### scans
-```sql
-id            SERIAL PRIMARY KEY
-user_id       INTEGER REFERENCES users(id) ON DELETE CASCADE
-target_url    VARCHAR NOT NULL
-scan_type     VARCHAR(20) NOT NULL  -- nmap, sqlmap, zap, nikto, full
-status        VARCHAR(20) NOT NULL  -- pending, running, completed, failed
-progress      INTEGER DEFAULT 0      -- 0-100
-container_id  VARCHAR
-result        JSON                   -- Backup, will be removed in Phase 9
-created_at    TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-started_at    TIMESTAMP WITH TIME ZONE
-completed_at  TIMESTAMP WITH TIME ZONE
-
-INDEX: user_id, status
-```
-
-#### vulnerabilities (One scan → Many vulnerabilities)
-```sql
-id              SERIAL PRIMARY KEY
-scan_id         INTEGER REFERENCES scans(id) ON DELETE CASCADE
-user_id         INTEGER REFERENCES users(id) ON DELETE CASCADE
-severity        VARCHAR(20) NOT NULL  -- critical, high, medium, low, info
-title           VARCHAR(500) NOT NULL
-description     TEXT NOT NULL
-recommendation  TEXT
-port            INTEGER
-service         VARCHAR(100)
-product         VARCHAR(200)
-version         VARCHAR(100)
-cve_id          VARCHAR(50)
-created_at      TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-
-INDEX: scan_id, user_id, severity, port, service, cve_id
-```
-
-#### nmap_results (One scan → One nmap_result)
-```sql
-id                  SERIAL PRIMARY KEY
-scan_id             INTEGER UNIQUE REFERENCES scans(id) ON DELETE CASCADE
-total_ports_scanned INTEGER
-open_ports          INTEGER
-closed_ports        INTEGER
-filtered_ports      INTEGER
-host_status         VARCHAR(20)  -- up, down, unknown
-os_detection        VARCHAR(500)
-created_at          TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-
-UNIQUE INDEX: scan_id
-```
-
-#### sqlmap_results (One scan → One sqlmap_result)
-```sql
-id                    SERIAL PRIMARY KEY
-scan_id               INTEGER UNIQUE REFERENCES scans(id) ON DELETE CASCADE
-database_type         VARCHAR(50)
-database_version      VARCHAR(100)
-injection_type        VARCHAR(100)
-vulnerable_parameters JSON
-payloads_tested       INTEGER
-vulnerabilities_found INTEGER
-created_at            TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-
-UNIQUE INDEX: scan_id
-```
-
-**Relationships:**
-- User → Scans (1:N) - Cascade delete
-- Scan → Vulnerabilities (1:N) - Cascade delete
-- Scan → NmapResult (1:1) - Cascade delete
-- Scan → SQLMapResult (1:1) - Cascade delete
-
-**Migration Tool:** Alembic
-- Version control for database schema
-- Automatic migration generation
-- Rollback support
+- ORM: SQLAlchemy 2.0
+- Migrations: Alembic (13 migrations)
 
 ---
 
@@ -530,67 +499,280 @@ UNIQUE INDEX: scan_id
 - Persistence: RDB snapshots
 - Memory policy: allkeys-lru
 
-**Data Stored:**
-- Task messages (Celery tasks)
-- Task results (scan status, errors)
-- Task metadata (execution time, retries)
+---
+
+### 3.7 Vector Database (Qdrant)
+
+**Purpose:**
+Store and retrieve security knowledge embeddings for RAG-enhanced threat analysis.
+
+**Collections:**
+
+| Collection | Purpose | Content |
+|-----------|---------|---------|
+| `security_knowledge` | Static security KB | OWASP Top 10, MITRE ATT&CK, CWE Top 25, NIST controls |
+| `project_history` | Past analyses | Embeddings from completed threat analyses for cross-reference |
+
+**Configuration:**
+- Port: 6333 (REST), 6334 (gRPC)
+- Embedding model: `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions, CPU-friendly)
+- Top-K retrieval: 5 (configurable via Settings UI)
+- Max context chars: 3000 (configurable via Settings UI)
+- Graceful degradation: Analysis continues without RAG if Qdrant is unavailable
 
 ---
 
-## 4. Data Flow
+### 3.8 LLM Server (Ollama)
 
-### 4.1 User Registration Flow
+**Purpose:**
+Serve local LLM models for threat analysis, test case generation, and log analysis.
+
+**Configuration:**
+- Port: 11434
+- Docker volume: `ollama_data` (persistent model storage)
+- Default model: User-selectable via ThreatModeler UI
+
+---
+
+## 4. AI/LLM Pipeline Architecture
+
+### 4.1 AI Modules Structure
+
+```
+ai_modules/
+├── core/
+│   ├── llm_client.py               # Unified multi-backend LLM client (714 lines)
+│   ├── prompt_templates.py          # Parameterised prompts for LangGraph nodes (454 lines)
+│   └── rag_service.py              # RAG service backed by Qdrant (496 lines)
+├── knowledge/                       # Static security knowledge base
+│   ├── owasp_top10.json
+│   ├── mitre_attack_techniques.json
+│   ├── cwe_top25.json
+│   └── nist_controls.json
+├── log_analyzer/
+│   └── ai_log_analyser.py          # Log analysis using LLM (366 lines)
+├── test_case_generator/
+│   ├── gen_tc_from_threatmodel.py   # Direct test case generation (725 lines)
+│   └── tc_agent.py                  # Reflexion agents for test cases (1179 lines)
+└── threat_modeler/
+    ├── models.py                    # Pydantic domain models (347 lines)
+    ├── architecture_validator.py    # Architecture file validation (365 lines)
+    ├── diagram_parser.py            # Diagram conversion (Visio, DrawIO, images) (525 lines)
+    ├── threat_analysis_graph.py     # LangGraph 7-stage pipeline (1094 lines)
+    ├── threat_analysis_runner.py    # High-level orchestrator/runner (481 lines)
+    └── threat_modeler_universal.py  # Legacy universal threat modeler (2467 lines)
+```
+
+### 4.2 Unified LLM Client
+
+**File:** `ai_modules/core/llm_client.py`
+
+Provides a single `call_llm(prompt, config)` interface that dispatches to 9 different LLM backends:
+
+| Backend | SDK | Notes |
+|---------|-----|-------|
+| `ollama` | HTTP requests | Local models, default backend |
+| `lmstudio` | HTTP requests | Local LM Studio server |
+| `openai` | `openai` SDK | GPT-3.5/4/4o |
+| `anthropic` | `anthropic` SDK | Claude models |
+| `gemini` | `google-generativeai` SDK | Google Gemini |
+| `azure` | `openai` SDK | Azure OpenAI deployments |
+| `openrouter` | HTTP requests | Multi-provider gateway |
+| `huggingface` | HTTP requests | HuggingFace Inference API |
+| `copilot` | HTTP requests | GitHub Copilot |
+
+**LLMConfig** (Pydantic model):
+```python
+class LLMConfig(BaseModel):
+    backend: str = "ollama"
+    model: str = "llama3"
+    temperature: float = 0.3     # Configurable via Settings UI
+    max_tokens: int = 4096       # Configurable via Settings UI
+    top_p: float = 0.9           # Configurable via Settings UI
+    repeat_penalty: float = 1.2  # Configurable via Settings UI
+    json_mode: bool = False
+```
+
+Features:
+- Guarded SDK imports (only loads what's needed)
+- Retries with exponential backoff
+- JSON-mode support for structured output
+- Thread-safe execution
+
+### 4.3 LangGraph Threat Analysis Pipeline
+
+**File:** `ai_modules/threat_modeler/threat_analysis_graph.py`
+
+A 7-stage orchestrated pipeline using LangGraph for component-wise STRIDE threat analysis:
+
+```
+           ┌──────────────────────┐
+           │  Architecture Text   │
+           └──────────┬───────────┘
+                      ▼
+        ┌─────────────────────────────┐
+   1.   │    parse_architecture       │  LLM extracts components & interfaces
+        └─────────────┬───────────────┘
+                      ▼
+        ┌─────────────────────────────┐
+   2.   │    retrieve_rag_context     │  Qdrant retrieves security KB entries
+        └─────────────┬───────────────┘
+                      ▼
+        ┌─────────────────────────────┐
+   3.   │    analyze_components       │  Independent LLM call per component
+        │    (parallel per component) │  STRIDE analysis, assets, surfaces
+        └─────────────┬───────────────┘
+                      ▼
+        ┌─────────────────────────────┐
+   4.   │    analyze_interactions     │  LLM call per interface/data flow
+        └─────────────┬───────────────┘
+                      ▼
+        ┌─────────────────────────────┐
+   5.   │    identify_design_flaws    │  Systemic architectural weaknesses
+        └─────────────┬───────────────┘
+                      ▼
+        ┌─────────────────────────────┐
+   6.   │    generate_mitigations     │  Prioritised remediation roadmap
+        └─────────────┬───────────────┘
+                      ▼
+        ┌─────────────────────────────┐
+   7.   │    aggregate_report         │  Assemble ThreatAnalysisReport
+        └─────────────┬───────────────┘
+                      ▼
+           ┌──────────────────────┐
+           │  Structured Report   │
+           │  (persisted to DB)   │
+           └──────────────────────┘
+```
+
+**Domain Models** (`ai_modules/threat_modeler/models.py`):
+
+| Model | Purpose |
+|-------|---------|
+| `ComponentType` | 15 component types (web_server, database, api_gateway, etc.) |
+| `StrideCategory` | STRIDE categories (Spoofing, Tampering, etc.) |
+| `RiskLevel` | Critical, High, Medium, Low, Info |
+| `ArchitectureComponent` | Parsed component with type, technology, trust zone |
+| `ComponentInterface` | Connection between components (protocol, encryption) |
+| `Threat` | Individual threat with STRIDE category, CWE, MITRE mapping |
+| `DesignFlaw` | Architectural weakness with severity |
+| `Mitigation` | Remediation action with priority and effort |
+| `ThreatAnalysisReport` | Aggregate report containing all results |
+
+**Prompt Templates** (`ai_modules/core/prompt_templates.py`):
+
+Each LangGraph node uses a parameterised prompt template that:
+- Includes RAG context injection slots
+- Specifies JSON output schema
+- References STRIDE, MITRE ATT&CK, CWE, NIST frameworks
+- Templates: `PARSE_ARCHITECTURE_PROMPT`, `ANALYZE_COMPONENT_PROMPT`, `ANALYZE_INTERACTION_PROMPT`, `IDENTIFY_DESIGN_FLAWS_PROMPT`, `GENERATE_MITIGATIONS_PROMPT`
+
+### 4.4 RAG Service
+
+**File:** `ai_modules/core/rag_service.py`
+
+Retrieval-Augmented Generation service backed by Qdrant vector database:
+
+- **Embedding model:** `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions)
+- **Security KB ingestion:** On startup, ingests OWASP Top 10, MITRE ATT&CK techniques, CWE Top 25, NIST controls into `security_knowledge` collection
+- **Project history:** Completed analyses are indexed into `project_history` collection for cross-referencing past findings
+- **Graceful degradation:** If Qdrant is unavailable, analysis proceeds without RAG context
+
+### 4.5 Reflexion Agents
+
+**File:** `ai_modules/test_case_generator/tc_agent.py`
+
+Three independent self-correcting agents:
+
+| Agent | Purpose | Flow |
+|-------|---------|------|
+| `ThreatModelAgent` | Generate + validate threat models | Generate → Validate → Repair loop |
+| `TestCaseAgent` | Generate + validate test cases | Generate → Validate → Repair loop |
+| `ScanResultParserAgent` | Parse scan output to structured JSON | Parse → Validate → Repair loop |
+
+Each agent follows the Reflexion pattern:
+1. **Generate** initial output via LLM
+2. **Validate** against schema/criteria
+3. **Repair** if validation fails (up to `maxRetries` attempts)
+
+### 4.6 Threat Analysis Runner
+
+**File:** `ai_modules/threat_modeler/threat_analysis_runner.py`
+
+High-level orchestrator that:
+1. Bootstraps RAG service if not ready
+2. Creates/updates async job via `AIJobManager`
+3. Invokes LangGraph pipeline with user's architecture text
+4. Persists structured results to normalized DB tables
+5. Indexes completed analysis in Qdrant `project_history`
+6. Supports both sync `run()` and async `stream()` with SSE progress events
+
+### 4.7 Settings → API Parameter Flow
+
+```
+┌──────────────────┐   localStorage    ┌──────────────────────┐
+│ Settings Page    │ ──────────────►   │ ai-settings.ts       │
+│                  │                   │ getLLMConfig()        │
+│ temperature: 0.3 │                   │ getRAGConfig()        │
+│ topP: 0.9        │                   │ getAgentConfig()      │
+│ repeatPenalty: 1.2│                   └──────────┬───────────┘
+│ maxTokens: 4096  │                              │
+│ ragEnabled: true │                              ▼
+│ topK: 5          │               ┌──────────────────────────┐
+│ maxRetries: 3    │               │ ThreatModeler / TestCases│
+└──────────────────┘               │ (reads config at call)   │
+                                   └──────────┬───────────────┘
+                                              │ API request body
+                                              ▼
+                                   ┌──────────────────────────┐
+                                   │ Backend endpoint         │
+                                   │ _make_llm_config()       │
+                                   │ passes overrides to      │
+                                   │ LLMConfig(               │
+                                   │   temperature=req.temp,  │
+                                   │   top_p=req.top_p, ...   │
+                                   │ )                        │
+                                   └──────────────────────────┘
+```
+
+---
+
+## 5. Data Flow
+
+### 5.1 User Registration Flow
 
 ```
 User → Frontend (Register form)
          ↓
     POST /api/v1/auth/register
          ↓
-    Validate email format
+    Validate email format → Check if email exists
          ↓
-    Check if email exists
-         ↓
-    Hash password with bcrypt
-         ↓
-    Create user record in PostgreSQL
+    Hash password with bcrypt → Create user record
          ↓
     Return user object (no password)
-         ↓
-    Frontend shows success message
 ```
 
-### 4.2 User Login Flow
+### 5.2 User Login Flow
 
 ```
 User → Frontend (Login form)
          ↓
     POST /api/v1/auth/login
          ↓
-    Find user by email
-         ↓
-    Verify password (bcrypt.verify)
+    Find user by email → Verify password (bcrypt)
          ↓
     Generate JWT token (30min expiry)
          ↓
-    Return token
-         ↓
-    Frontend stores token in localStorage
-         ↓
-    Frontend redirects to dashboard
+    Frontend stores token in localStorage → Redirect to dashboard
 ```
 
-### 4.3 Scan Creation Flow (Async)
+### 5.3 Scan Creation Flow (Async)
 
 ```
 User → Frontend (Scan form: target URL, scan type)
          ↓
-    POST /api/v1/scans
-         ↓
-    Extract JWT from Authorization header
-         ↓
-    Verify token and get user_id
-         ↓
-    Validate target URL format
+    POST /api/v1/scans  [JWT auth]
          ↓
     Create scan record (status=PENDING)
          ↓
@@ -598,90 +780,107 @@ User → Frontend (Scan form: target URL, scan type)
          ↓
     Return scan object immediately (201 Created)
          ↓
-    Frontend shows "Scan started" message
-         ↓
     Frontend polls GET /api/v1/scans/{id} every 5 seconds
 
 MEANWHILE (Celery Worker):
-    Pick up task from Redis queue
+    Pick up task → Update status to RUNNING
          ↓
-    Update scan status to RUNNING
+    Run Docker container with scanner image
          ↓
-    Create output directory: /tmp/scan_output/{scan_id}/
-         ↓
-    Get scanner Docker image (nmap-scanner:latest)
-         ↓
-    Run Docker container with:
-      - Target URL
-      - Volume mount
-      - Environment variables
-         ↓
-    Container executes Nmap scan
-         ↓
-    Container writes results to {scan_id}_results.json
-         ↓
-    Worker polls for results file (max 5 minutes)
-         ↓
-    Worker reads JSON results
+    Container writes {scan_id}_results.json
          ↓
     Worker parses results:
-      - Extract scan metrics → nmap_results table
-      - Extract vulnerabilities → vulnerabilities table
-      - Keep JSON copy → scans.result (backup)
+      - scan metrics → nmap_results / sqlmap_results table
+      - vulnerabilities → vulnerabilities table
          ↓
-    Worker updates scan status to COMPLETED
-         ↓
-    Worker cleans up container
-         ↓
-    Frontend detects status change in next poll
-         ↓
-    Frontend shows scan results
+    Update status to COMPLETED → Clean up container
 ```
 
-### 4.4 Scan Results Retrieval Flow
+### 5.4 Component-Wise Threat Analysis Flow
 
 ```
-User → Frontend (Click "View Results")
+User → ThreatModeler (paste architecture, select "Component-Wise")
          ↓
-    GET /api/v1/scans/{id}
+    Read AI settings from localStorage (temperature, top_p, etc.)
          ↓
-    Verify JWT token
+    POST /api/v1/threat-analysis/run
+    {architecture_text, model, backend, domain, compliance,
+     temperature, max_tokens, top_p, repeat_penalty, enable_rag}
          ↓
-    Check scan ownership (scan.user_id == token.user_id)
+    Backend creates async job → Returns job_id (202 Accepted)
          ↓
-    Fetch scan from database
+    Frontend polls GET /api/v1/ai/jobs/{job_id}
+
+MEANWHILE (Backend thread):
+    1. Bootstrap RAG (if not ready)
+    2. parse_architecture → LLM extracts components + interfaces
+    3. retrieve_rag_context → Qdrant retrieves OWASP/MITRE/CWE/NIST
+    4. analyze_components → LLM per component (STRIDE, assets, surfaces)
+    5. analyze_interactions → LLM per interface (data flow threats)
+    6. identify_design_flaws → systemic architectural weaknesses
+    7. generate_mitigations → prioritised remediation roadmap
+    8. aggregate_report → final ThreatAnalysisReport
          ↓
-    Eager load relationships:
-      - vulnerabilities (with filters)
-      - nmap_result
-      - sqlmap_result
+    Persist to DB tables:
+      threat_analyses, analyzed_components,
+      analyzed_interfaces, analyzed_threats, analyzed_controls
          ↓
-    Return scan with nested data:
-      {
-        "id": 123,
-        "status": "completed",
-        "target_url": "http://example.com",
-        "vulnerabilities": [
-          {
-            "severity": "high",
-            "title": "Open SSH Port",
-            "port": 22,
-            ...
-          }
-        ],
-        "nmap_result": {
-          "total_ports_scanned": 100,
-          "open_ports": 3,
-          ...
-        }
-      }
+    Index in Qdrant project_history
          ↓
-    Frontend displays results in UI
+    Update job status to completed
+
+Frontend:
+    Detect job completed → Fetch structured results
+         ↓
+    Display in ComponentWiseResults (5-tab view)
+         ↓
+    User saves as report → Creates ThreatReport with analysis_id
+```
+
+### 5.5 Test Case Generation Flow
+
+```
+User → TestCases page (select threat model report as input)
+         ↓
+    Read AI settings from localStorage
+         ↓
+    POST /api/v1/ai/test-cases/async  (legacy)
+    or POST /api/v1/ai/agent/test-cases  (agent with reflexion)
+    {threat_model content, model, temperature, max_tokens}
+         ↓
+    Backend creates async job → Returns job_id
+         ↓
+    Frontend polls job status
+         ↓
+    Backend generates test cases from threat model
+         ↓
+    Returns structured test cases (JSON)
+         ↓
+    Frontend displays and allows saving as TCReport
+```
+
+### 5.6 Report Management Flow
+
+```
+ThreatModeler/TestCases → Save results as report
+         ↓
+    POST /api/v1/reports/threat-models  or  /test-cases
+    {content, analysis_id (for component-wise), metadata}
+         ↓
+    Reports page → List all saved reports
+         ↓
+    For component_wise reports:
+      - "View Structured Analysis" button appears
+      - If report has analysis_id → directly fetches structured data
+      - If report lacks analysis_id → shows picker of available analyses
+      - Opens StructuredViewDialog with ComponentWiseResults
+         ↓
+    Also supports: "View as Markdown" toggle, export options
 ```
 
 ---
 
-## 5. Database Schema
+## 6. Database Schema
 
 ### Entity Relationship Diagram (ERD)
 
@@ -690,208 +889,396 @@ User → Frontend (Click "View Results")
 │     users       │
 ├─────────────────┤
 │ PK  id          │
-│     email       │◄───────────────┐
-│     hashed_pwd  │                │
-│     created_at  │                │
-└─────────────────┘                │
-                                   │
-                                   │ 1:N
-                                   │
-┌─────────────────┐                │
-│     scans       │                │
-├─────────────────┤                │
-│ PK  id          │                │
-│ FK  user_id     │────────────────┘
-│     target_url  │
-│     scan_type   │
-│     status      │
-│     progress    │
-│     container_id│
-│     result      │──┐ (JSON backup)
-│     created_at  │  │
-│     started_at  │  │
-│     completed_at│  │
-└─────────────────┘  │
-        │            │
-        │ 1:N        │
-        ▼            │
-┌─────────────────┐  │
-│vulnerabilities  │  │
-├─────────────────┤  │
-│ PK  id          │  │
-│ FK  scan_id     │──┘
-│ FK  user_id     │
-│     severity    │
-│     title       │
-│     description │
-│     port        │
-│     service     │
-│     product     │
-│     version     │
-│     cve_id      │
-│     recommend   │
+│     email       │
+│     hashed_pwd  │
+│     is_active   │
 │     created_at  │
-└─────────────────┘
-
-        │ 1:1
-        ▼
-┌─────────────────┐
-│  nmap_results   │
-├─────────────────┤
-│ PK  id          │
-│ FK  scan_id     │ (UNIQUE)
-│     total_ports │
-│     open_ports  │
-│     closed_ports│
-│     filtered    │
-│     host_status │
-│     os_detection│
-│     created_at  │
-└─────────────────┘
-
-        │ 1:1
-        ▼
-┌─────────────────┐
-│ sqlmap_results  │
-├─────────────────┤
-│ PK  id          │
-│ FK  scan_id     │ (UNIQUE)
-│     db_type     │
-│     db_version  │
-│     injection   │
-│     vuln_params │ (JSON)
-│     payloads    │
-│     created_at  │
-└─────────────────┘
+└────────┬────────┘
+         │ 1:N
+    ┌────┴────┬──────────────────────┐
+    ▼         ▼                      ▼
+┌────────┐  ┌───────────────┐  ┌──────────────────┐
+│ scans  │  │threat_reports │  │threat_analyses   │
+├────────┤  ├───────────────┤  ├──────────────────┤
+│PK id   │  │PK id          │  │PK id (UUID)      │
+│FK user │  │FK user_id     │  │FK user_id        │
+│target  │  │filename       │  │architecture_text │
+│type    │  │framework      │  │domain, compliance│
+│status  │  │analysis_mode  │  │model, backend    │
+│progress│  │domain         │  │rag_enabled       │
+│        │  │content (md)   │  │total_components  │
+│        │  │analysis_id    │  │total_threats     │
+│        │  │job_id, status │  │total_design_flaws│
+│        │  │error          │  │report_json       │
+└───┬────┘  └───────────────┘  │status, errors    │
+    │                          │job_id            │
+    │ 1:N        1:1 ──────────┤                  │
+    ▼                          └────────┬─────────┘
+┌──────────────┐                        │ 1:N
+│vulnerabilities│               ┌───────┼──────────┬────────────┐
+├──────────────┤               ▼        ▼          ▼            ▼
+│PK id         │  ┌────────────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐
+│FK scan_id    │  │analyzed_       │ │analyzed_ │ │analyzed_ │ │analyzed_ │
+│FK user_id    │  │components      │ │interfaces│ │threats   │ │controls  │
+│severity      │  ├────────────────┤ ├──────────┤ ├──────────┤ ├──────────┤
+│title         │  │PK id           │ │PK id     │ │PK id     │ │PK id     │
+│description   │  │FK analysis_id  │ │FK anal_id│ │FK anal_id│ │FK anal_id│
+│port, service │  │name, type      │ │source    │ │threat_id │ │control_id│
+│product, ver  │  │description     │ │target    │ │title     │ │title     │
+│cve_id        │  │technology      │ │protocol  │ │stride    │ │type      │
+│recommend     │  │trust_zone      │ │encrypted │ │risk_level│ │status    │
+└──────────────┘  │data_classif    │ │boundary  │ │affected  │ │addresses │
+                  │threat_count    │ │threats   │ │cwe_id    │ │          │
+    1:1           │flaw_count      │ └──────────┘ │mitre_id  │ └──────────┘
+    ▼             │control_count   │              └──────────┘
+┌──────────────┐  └────────────────┘
+│nmap_results  │
+├──────────────┤  ┌───────────────┐
+│PK id         │  │ tc_reports    │
+│FK scan_id(UQ)│  ├───────────────┤
+│total_ports   │  │PK id          │
+│open_ports    │  │FK user_id     │
+│closed_ports  │  │source_label   │
+│filtered      │  │model, service │
+│host_status   │  │total_tests    │
+│os_detection  │  │by_risk (JSON) │
+└──────────────┘  │coverage       │
+                  │test_cases     │
+┌──────────────┐  │content (md)   │
+│sqlmap_results│  │job_id, status │
+├──────────────┤  └───────────────┘
+│PK id         │
+│FK scan_id(UQ)│
+│db_type       │
+│db_version    │
+│injection_type│
+│vuln_params   │
+│payloads      │
+└──────────────┘
 ```
+
+### Table Definitions
+
+#### threat_analyses
+```sql
+id                  UUID PRIMARY KEY DEFAULT uuid_generate_v4()
+user_id             INTEGER REFERENCES users(id)
+architecture_text   TEXT NOT NULL
+domain              VARCHAR
+compliance          VARCHAR
+model               VARCHAR
+backend             VARCHAR
+rag_enabled         BOOLEAN DEFAULT TRUE
+total_components    INTEGER DEFAULT 0
+total_threats       INTEGER DEFAULT 0
+total_design_flaws  INTEGER DEFAULT 0
+report_json         JSON
+status              VARCHAR(20) -- running, completed, partial, failed
+errors              JSON
+created_at          TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+job_id              VARCHAR
+
+INDEX: user_id, status
+```
+
+#### analyzed_components
+```sql
+id                  SERIAL PRIMARY KEY
+analysis_id         UUID REFERENCES threat_analyses(id) ON DELETE CASCADE
+name                VARCHAR NOT NULL
+comp_type           VARCHAR
+description         TEXT
+technology          VARCHAR
+trust_zone          VARCHAR
+data_classification VARCHAR
+threat_count        INTEGER DEFAULT 0
+flaw_count          INTEGER DEFAULT 0
+control_count       INTEGER DEFAULT 0
+
+INDEX: analysis_id
+```
+
+#### analyzed_interfaces
+```sql
+id                      SERIAL PRIMARY KEY
+analysis_id             UUID REFERENCES threat_analyses(id) ON DELETE CASCADE
+source_component        VARCHAR NOT NULL
+target_component        VARCHAR NOT NULL
+protocol                VARCHAR
+encryption              BOOLEAN DEFAULT FALSE
+trust_boundary_crossed  BOOLEAN DEFAULT FALSE
+threat_count            INTEGER DEFAULT 0
+
+INDEX: analysis_id
+```
+
+#### analyzed_threats
+```sql
+id                  SERIAL PRIMARY KEY
+analysis_id         UUID REFERENCES threat_analyses(id) ON DELETE CASCADE
+threat_id           VARCHAR
+title               VARCHAR NOT NULL
+stride_category     VARCHAR(50)     -- Spoofing, Tampering, etc.
+risk_level          VARCHAR(50)     -- Critical, High, Medium, Low, Info
+affected_components JSON
+cwe_id              VARCHAR
+mitre_technique_id  VARCHAR
+
+INDEX: analysis_id, stride_category, risk_level
+```
+
+#### analyzed_controls
+```sql
+id                  SERIAL PRIMARY KEY
+analysis_id         UUID REFERENCES threat_analyses(id) ON DELETE CASCADE
+control_id          VARCHAR
+title               VARCHAR NOT NULL
+control_type        VARCHAR
+implementation_status VARCHAR
+addresses_threats   JSON
+
+INDEX: analysis_id
+```
+
+#### threat_reports
+```sql
+id                  SERIAL PRIMARY KEY
+user_id             INTEGER REFERENCES users(id)
+filename            VARCHAR
+framework           VARCHAR
+framework_label     VARCHAR
+analysis_mode       VARCHAR         -- "component_wise" or "legacy"
+domain              VARCHAR
+compliance          VARCHAR
+model               VARCHAR
+service             VARCHAR
+timestamp           VARCHAR
+content             TEXT            -- Markdown content
+job_id              VARCHAR
+status              VARCHAR
+error               TEXT
+source_architecture TEXT
+analysis_id         VARCHAR         -- Links to threat_analyses.id (nullable)
+created_at          TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+
+INDEX: user_id, analysis_id
+```
+
+#### tc_reports
+```sql
+id                  SERIAL PRIMARY KEY
+user_id             INTEGER REFERENCES users(id)
+source_label        VARCHAR
+model               VARCHAR
+service             VARCHAR
+timestamp           VARCHAR
+total_tests         INTEGER
+by_risk             JSON
+coverage            TEXT
+test_cases          JSON
+summary             TEXT
+meta                JSON
+content             TEXT
+job_id              VARCHAR
+status              VARCHAR
+error               TEXT
+raw_output          TEXT
+created_at          TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+
+INDEX: user_id
+```
+
+#### users
+```sql
+id              SERIAL PRIMARY KEY
+email           VARCHAR UNIQUE NOT NULL
+hashed_password VARCHAR NOT NULL
+is_active       BOOLEAN DEFAULT TRUE
+created_at      TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+```
+
+#### scans
+```sql
+id            SERIAL PRIMARY KEY
+user_id       INTEGER REFERENCES users(id) ON DELETE CASCADE
+target_url    VARCHAR NOT NULL
+scan_type     VARCHAR(20) NOT NULL  -- nmap, sqlmap, zap, nikto, nessus, full
+status        VARCHAR(20) NOT NULL  -- pending, running, completed, failed
+progress      INTEGER DEFAULT 0
+container_id  VARCHAR
+result        JSON
+created_at    TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+started_at    TIMESTAMP WITH TIME ZONE
+completed_at  TIMESTAMP WITH TIME ZONE
+
+INDEX: user_id, status
+```
+
+#### vulnerabilities (One scan → Many)
+```sql
+id              SERIAL PRIMARY KEY
+scan_id         INTEGER REFERENCES scans(id) ON DELETE CASCADE
+user_id         INTEGER REFERENCES users(id) ON DELETE CASCADE
+severity        VARCHAR(20) NOT NULL
+title           VARCHAR(500) NOT NULL
+description     TEXT NOT NULL
+recommendation  TEXT
+port            INTEGER
+service         VARCHAR(100)
+product         VARCHAR(200)
+version         VARCHAR(100)
+cve_id          VARCHAR(50)
+created_at      TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+
+INDEX: scan_id, user_id, severity, port, service, cve_id
+```
+
+#### nmap_results (One scan → One)
+```sql
+id                  SERIAL PRIMARY KEY
+scan_id             INTEGER UNIQUE REFERENCES scans(id) ON DELETE CASCADE
+total_ports_scanned INTEGER
+open_ports          INTEGER
+closed_ports        INTEGER
+filtered_ports      INTEGER
+host_status         VARCHAR(20)
+os_detection        VARCHAR(500)
+created_at          TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+```
+
+#### sqlmap_results (One scan → One)
+```sql
+id                    SERIAL PRIMARY KEY
+scan_id               INTEGER UNIQUE REFERENCES scans(id) ON DELETE CASCADE
+database_type         VARCHAR(50)
+database_version      VARCHAR(100)
+injection_type        VARCHAR(100)
+vulnerable_parameters JSON
+payloads_tested       INTEGER
+vulnerabilities_found INTEGER
+created_at            TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+```
+
+### Migration History (Alembic)
+
+| # | Migration | Purpose |
+|---|-----------|---------|
+| 1 | `000_create_users_table` | Initial users table |
+| 2 | `d2b469276391_create_scans_table` | Scans table |
+| 3 | `9f791bd4b571_add_container_id_and_result` | Container tracking |
+| 4 | `76746df905f2_remove_result_column` | Remove old result column |
+| 5 | `d25ab17ed946_add_vulnerabilities_and_scanner_results` | Normalized vuln tables |
+| 6 | `a3950a0caff1_add_sqlmap_results_table` | SQLMap results |
+| 7 | `4c38cda03a1c_add_threat_reports_and_tc_reports` | Report tables |
+| 8 | `b0000000_merge_migrations` | Merge heads |
+| 9 | `c0000001_add_threat_analysis_tables` | Threat analysis + child tables |
+| 10 | `d0000000_merge_threat_reports_and_analysis_heads` | Merge heads |
+| 11 | `e0000001_add_missing_columns_to_analyzed_components` | Component columns |
+| 12 | `e0000002_fix_varchar_length_stride_category_and_risk_level` | Fix column widths |
+| 13 | `e0000003_add_analysis_id_to_threat_reports` | Link reports → analyses |
 
 ### Key Design Decisions
 
-1. **Normalized Structure (Phase 8.5)**
-   - Separate vulnerability records instead of JSON blob
-   - Easier to query: "Show all high severity vulnerabilities"
-   - Better indexing and performance
-   - Supports aggregations: COUNT, GROUP BY severity
+1. **Normalized Threat Analysis** — Structured DB tables for components, interfaces, threats, and controls instead of monolithic JSON. Enables querying: "Show all HIGH risk threats across analyses."
 
-2. **Cascade Deletes**
-   - Delete user → Delete all their scans → Delete all vulnerabilities
-   - Maintains referential integrity
-   - Prevents orphaned records
+2. **UUID for Analysis IDs** — `threat_analyses.id` uses UUID to avoid collision and enable cross-referencing from reports via `analysis_id` foreign key.
 
-3. **JSON Backup Column**
-   - Keep `scans.result` temporarily during migration
-   - Safety net if parsing fails
-   - Will be removed in Phase 9
+3. **Dual Storage** — Component-wise results stored both as normalized tables AND as `report_json` (full JSON backup in threat_analyses). Reports store markdown in `content` with `analysis_id` linking to structured data.
 
-4. **Separate Scanner Result Tables**
-   - Each scanner has unique metrics (Nmap vs SQLMap vs Nikto)
-   - One-to-one relationship with scan
-   - Future: Add nikto_results, zap_results
-
-5. **Indexes**
-   - Primary keys: Auto-indexed
-   - Foreign keys: Indexed for JOIN performance
-   - Severity: Indexed for filtering
-   - Port, Service: Indexed for vulnerability search
-   - CVE ID: Indexed for cross-referencing
+4. **Cascade Deletes** — Delete user → cascades to scans, vulnerabilities, reports. Delete analysis → cascades to components, interfaces, threats, controls.
 
 ---
 
-## 6. External Dependencies
+## 7. External Dependencies
 
-### 6.1 Infrastructure Services
+### 7.1 Infrastructure Services
 
 | Service | Version | Purpose | Port | Status |
 |---------|---------|---------|------|--------|
-| PostgreSQL | 16-alpine | Primary database | 5432 | ✅ Running |
-| Redis | 7-alpine | Message broker & cache | 6379 | ✅ Running |
-| Docker Engine | Latest | Container orchestration | Unix socket | ✅ Running |
+| PostgreSQL | 16-alpine | Primary relational database | 5432 | ✅ Running |
+| Redis | 7-alpine | Celery broker & cache | 6379 | ✅ Running |
+| Ollama | latest | Local LLM model serving | 11434 | ✅ Running |
+| Qdrant | latest | Vector database for RAG | 6333, 6334 | ✅ Running |
+| Docker Engine | Latest | Scanner container orchestration | Unix socket | ✅ Running |
 
-### 6.2 Python Dependencies (Backend)
+### 7.2 Python Dependencies (Backend)
 
 **Core:**
 - `fastapi==0.104.1` - Web framework
 - `uvicorn[standard]==0.24.0` - ASGI server
 - `sqlalchemy==2.0.23` - ORM
-- `alembic==1.12.1` - Database migrations
-- `pydantic==2.5.0` - Data validation
-- `pydantic-settings==2.1.0` - Config management
+- `alembic==1.13.0` - Database migrations
+- `pydantic` + `pydantic-settings` - Data validation & config
 
 **Authentication:**
 - `python-jose[cryptography]==3.3.0` - JWT encoding/decoding
 - `passlib[bcrypt]==1.7.4` - Password hashing
 - `python-multipart==0.0.6` - Form data parsing
+- `email-validator==2.3.0` - Email validation
+- `bcrypt==3.2.2` - Bcrypt backend
 
-**Database:**
+**Database & Infrastructure:**
 - `psycopg2-binary==2.9.9` - PostgreSQL driver
-- `asyncpg==0.29.0` - Async PostgreSQL (future)
-
-**Background Tasks:**
 - `celery==5.3.4` - Distributed task queue
 - `redis==5.0.1` - Redis client
-- `flower==2.0.1` - Celery monitoring UI (optional)
-
-**Docker:**
+- `flower==2.0.1` - Celery monitoring (optional)
 - `docker==7.1.0` - Docker Python SDK
 
-**Utilities:**
-- `python-dotenv==1.0.0` - Environment variable loading
-- `email-validator==2.1.0` - Email validation
+**AI / LLM:**
+- `langgraph>=0.2.0` - Pipeline orchestration
+- `langchain-core>=0.3.0` - LangChain abstractions
+- `qdrant-client>=1.12.0` - Qdrant vector DB client
+- `sentence-transformers>=3.0.0` - Embedding models
+- `openai>=1.30.0` - OpenAI / Azure OpenAI SDK
+- `anthropic>=0.40.0` - Anthropic Claude SDK
+- `google-generativeai>=0.8.0` - Google Gemini SDK
+- `requests>=2.31.0` - HTTP client for Ollama/LMStudio
 
-### 6.3 JavaScript Dependencies (Frontend)
+**Document Processing:**
+- `python-pptx>=0.6.21` - PowerPoint parsing
+- `python-docx>=0.8.11` - Word document parsing
+- `reportlab>=4.0.0` - PDF generation
+- `markdown>=3.5.0` - Markdown processing
+- `vsdx>=0.5.10` - Visio file parsing
+- `pillow>=10.0.0` - Image processing
+
+### 7.3 JavaScript Dependencies (Frontend)
 
 **Core:**
-- `react@18.3.1` - UI library
-- `react-dom@18.3.1` - React DOM renderer
-- `typescript@5.x` - Type safety
-- `vite@5.4.19` - Build tool
+- `react`, `react-dom` - UI library
+- `typescript` - Type safety
+- `vite`, `@vitejs/plugin-react-swc` - Build tooling
 
 **Routing & State:**
-- `react-router-dom@6.x` - Client-side routing
-- `@tanstack/react-query@5.x` - Data fetching & caching
+- `react-router-dom` - Client-side routing
+- `@tanstack/react-query` - Data fetching & caching
 
 **UI Components:**
-- `@radix-ui/*` - Accessible component primitives
+- `@radix-ui/*` - Accessible component primitives (shadcn/ui)
 - `lucide-react` - Icon library
-- `tailwindcss@3.x` - Utility-first CSS
-- `tailwind-merge` - Class merging
-- `class-variance-authority` - Component variants
+- `tailwindcss`, `tailwind-merge`, `class-variance-authority` - Styling
+
+**Diagrams & Visualization:**
+- `mermaid` - Diagram rendering
+- `@xyflow/react` (React Flow) - Interactive node graphs
+- `recharts` - Charts
+
+**Markdown & Export:**
+- `react-markdown`, `remark-gfm` - Markdown rendering
+- `jspdf`, `html2canvas` - PDF export
 
 **Forms & Validation:**
-- `react-hook-form@7.x` - Form state management
-- `zod@3.x` - Schema validation
-- `@hookform/resolvers` - Form validation integration
-
-**Charts & Visualization:**
-- `recharts@2.x` - Chart library
+- `react-hook-form`, `zod`, `@hookform/resolvers` - Form management
 
 **Utilities:**
-- `date-fns@3.x` - Date manipulation
+- `date-fns` - Date manipulation
 - `clsx` - Conditional classes
-
-### 6.4 Security Scanner Images
-
-| Scanner | Image | Base | Size | Purpose |
-|---------|-------|------|------|---------|
-| Nmap | `nmap-scanner:latest` | Alpine Linux | ~50MB | Network scanning |
-| SQLMap | `sqlmap:latest` | Python Alpine | ~100MB | SQL injection |
-| Nikto | `nikto:latest` | Perl Alpine | ~80MB | Web vulnerabilities |
-| ZAP | `zap:latest` | Java OpenJDK | ~500MB | Web app security |
-
-### 6.5 Development Tools
-
-- **VS Code** - IDE with Python + TypeScript extensions
-- **Postman** - API testing
-- **Git** - Version control
-- **Docker Desktop** - Container management
-- **pgAdmin** / **DBeaver** - Database GUI (optional)
-- **Redis Insight** - Redis GUI (optional)
 
 ---
 
-## 7. Security Architecture
+## 8. Security Architecture
 
-### 7.1 Authentication & Authorization
+### 8.1 Authentication & Authorization
 
 **JWT-Based Authentication:**
 ```
@@ -904,484 +1291,216 @@ User → Frontend (Click "View Results")
 4. Frontend stores token in localStorage
 5. Frontend includes token in every API request:
    - Header: "Authorization: Bearer <token>"
-6. Backend validates token on protected routes:
-   - Decode JWT
-   - Verify signature
-   - Check expiration
-   - Extract user email
-   - Load user from database
+6. Backend validates token on protected routes
 ```
 
 **Security Features:**
 - ✅ **Token Expiration:** 30-minute lifetime (configurable)
 - ✅ **Signed Tokens:** HMAC-SHA256 prevents tampering
-- ✅ **HTTPOnly Cookies:** Not implemented yet (future improvement)
-- ❌ **Refresh Tokens:** Not implemented (Phase 10)
-- ❌ **Token Revocation:** Not implemented (Phase 10)
+- ❌ **Refresh Tokens:** Not implemented (future)
+- ❌ **Token Revocation:** Not implemented (future)
 
-### 7.2 Password Security
+### 8.2 Password Security
 
-**Bcrypt Hashing:**
-- Algorithm: bcrypt with salt
-- Work factor: 12 rounds (default)
+- Algorithm: bcrypt with salt (12 rounds)
 - Salt: Automatically generated per password
 - Rainbow table resistant
 
-**Password Policy:**
-- ❌ **Not enforced yet** (Phase 10)
-- Recommended: Minimum 8 characters, mix of upper/lower/digits/symbols
+### 8.3 API Security
 
-### 7.3 API Security
-
-**Input Validation:**
-- ✅ **Pydantic Schemas:** All API inputs validated
-- ✅ **Type Checking:** TypeScript on frontend, Pydantic on backend
-- ✅ **URL Validation:** Target URLs must start with http:// or https://
-- ✅ **Email Validation:** RFC 5322 compliant
-
-**SQL Injection Protection:**
-- ✅ **SQLAlchemy ORM:** Parameterized queries
-- ✅ **No Raw SQL:** All queries through ORM
-- ✅ **Input Sanitization:** Automatic escaping
-
-**Cross-Site Scripting (XSS):**
-- ✅ **React Escaping:** Automatic HTML escaping
-- ✅ **Content Security Policy:** Future improvement
-
-**Cross-Site Request Forgery (CSRF):**
+- ✅ **Pydantic Schemas:** All API inputs validated with type checking
+- ✅ **SQLAlchemy ORM:** Parameterized queries (SQL injection protection)
+- ✅ **React Escaping:** Automatic HTML escaping (XSS protection)
+- ✅ **CORS Whitelist:** localhost:5173, localhost:3000, localhost:8080
 - ⚠️ **JWT in Header:** Not vulnerable to CSRF (no cookies)
-- ❌ **CSRF Tokens:** Not needed with JWT bearer
 
-**CORS (Cross-Origin Resource Sharing):**
-- ✅ **Whitelist:** Only localhost:5173, localhost:3000, localhost:8080
-- ✅ **Credentials:** Allowed for auth cookies (future)
-- ❌ **Production:** Update origins for production domain
+### 8.4 Container Security
 
-### 7.4 Container Security
-
-**Docker Isolation:**
 - ✅ **Separate Containers:** Each scan in isolated container
-- ✅ **No Host Network:** Containers can't access host network
 - ✅ **Auto-Remove:** Containers deleted after scan
 - ✅ **Volume Restrictions:** Only /tmp/scan_output mounted
-- ❌ **Read-Only Root:** Not implemented (Phase 11)
-- ❌ **Resource Limits:** CPU/memory limits (Phase 11)
-- ❌ **User Namespacing:** Not implemented (Phase 11)
+- ❌ **Read-Only Root:** Not implemented (future)
+- ❌ **Resource Limits:** CPU/memory limits (future)
 
-**Scanner Images:**
-- ⚠️ **Third-Party Images:** Review and trust sources
-- ⚠️ **Version Pinning:** Pin to specific versions
-- ❌ **Vulnerability Scanning:** Scan images with Trivy (Phase 11)
+### 8.5 AI Security Considerations
 
-### 7.5 Data Protection
+- ✅ **Input Validation:** Architecture text validated before LLM processing
+- ✅ **Parameter Bounds:** temperature (0–2), top_p (0–1), max_tokens (128–32768), repeat_penalty (0–3) validated on both frontend and backend
+- ✅ **Local LLM Option:** Ollama runs locally, no data sent externally
+- ⚠️ **Prompt Injection:** Architecture text passed directly to LLM — sanitization recommended
+- ⚠️ **RAG Content Trust:** Static KB is curated, but project_history ingests user-generated content
 
-**Sensitive Data:**
+### 8.6 Data Protection
+
 - ✅ **Passwords:** Hashed with bcrypt (never stored plain text)
 - ✅ **JWT Secret:** Stored in .env file (not in code)
-- ⚠️ **Database Password:** In .env file (use secrets manager in production)
-- ❌ **Encryption at Rest:** PostgreSQL not encrypted (Phase 12)
-- ❌ **Encryption in Transit:** HTTPS not configured (Phase 12)
-
-**Access Control:**
-- ✅ **User Isolation:** Users can only see their own scans
-- ✅ **Ownership Check:** Backend verifies scan.user_id == token.user_id
+- ✅ **User Isolation:** Users can only see their own data
 - ✅ **Cascade Deletes:** Deleting user removes all their data
-
-### 7.6 Logging & Monitoring
-
-**Current State:**
-- ✅ **API Logs:** FastAPI default logging
-- ✅ **Celery Logs:** Worker outputs to console
-- ✅ **Docker Logs:** Container logs captured
-- ❌ **Audit Logs:** Who did what when (Phase 13)
-- ❌ **Security Alerts:** Failed login attempts (Phase 13)
-- ❌ **Centralized Logging:** ELK stack or Loki (Phase 13)
-
-### 7.7 Security Checklist
-
-**Implemented:**
-- [x] JWT authentication
-- [x] Password hashing (bcrypt)
-- [x] Input validation (Pydantic)
-- [x] SQL injection protection (ORM)
-- [x] XSS protection (React escaping)
-- [x] CORS configuration
-- [x] Container isolation
-- [x] User data isolation
-
-**Pending:**
-- [ ] HTTPS/TLS (Phase 12)
-- [ ] Refresh tokens (Phase 10)
-- [ ] Token revocation (Phase 10)
-- [ ] Password strength enforcement (Phase 10)
-- [ ] Rate limiting (Phase 10)
-- [ ] Account lockout after failed logins (Phase 10)
-- [ ] Two-factor authentication (Phase 14)
-- [ ] Container resource limits (Phase 11)
-- [ ] Read-only container filesystem (Phase 11)
-- [ ] Image vulnerability scanning (Phase 11)
-- [ ] Encryption at rest (Phase 12)
-- [ ] Audit logging (Phase 13)
-- [ ] Security headers (CSP, HSTS, etc.) (Phase 12)
-- [ ] Dependency vulnerability scanning (Snyk, Dependabot)
+- ⚠️ **AI Config in localStorage:** Settings readable by browser extensions
 
 ---
 
-## 8. Deployment Architecture
+## 9. Deployment Architecture
 
-### 8.1 Current Development Setup
-
-```
-┌─────────────────────────────────────────┐
-│         Developer Machine (Local)        │
-├─────────────────────────────────────────┤
-│                                         │
-│  Frontend (Vite Dev Server)             │
-│  • http://localhost:5173                │
-│  • Hot reload enabled                   │
-│                                         │
-│  Backend (Uvicorn)                      │
-│  • http://localhost:8000                │
-│  • --reload flag                        │
-│                                         │
-│  Celery Worker                          │
-│  • 3 queues: scans, reports, notifs     │
-│  • Auto-reload on code changes          │
-│                                         │
-│  PostgreSQL (Docker)                    │
-│  • Port 5432 exposed                    │
-│  • Volume: postgres_data                │
-│                                         │
-│  Redis (Docker)                         │
-│  • Port 6379 exposed                    │
-│  • Volume: redis_data                   │
-│                                         │
-└─────────────────────────────────────────┘
-```
-
-### 8.2 Recommended Production Architecture
+### 9.1 Current Development Setup (Docker Compose)
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                        CDN (CloudFlare)                         │
-│                    Static Assets Cached                         │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                              │ HTTPS
-                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                   Load Balancer (Nginx / AWS ALB)               │
-│                 • TLS Termination                               │
-│                 • Rate Limiting                                 │
-│                 • Header Security                               │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                ┌─────────────┴─────────────┐
-                │                           │
-                ▼                           ▼
-┌───────────────────────────┐   ┌───────────────────────────┐
-│   Frontend (S3 + CloudFront   │   Backend API Servers      │
-│   or Static Host)         │   │   (Docker/Kubernetes)     │
-│                           │   │                           │
-│   • React build files     │   │   • FastAPI (3+ instances)│
-│   • index.html            │   │   • Uvicorn workers       │
-│   • assets/               │   │   • Horizontal scaling    │
-└───────────────────────────┘   └───────────────────────────┘
-                                              │
-                                              │
-                ┌─────────────────────────────┼──────────────┐
-                │                             │              │
-                ▼                             ▼              ▼
-┌───────────────────────┐   ┌──────────────────────────┐   ┌──────────────┐
-│  Celery Workers       │   │  PostgreSQL              │   │  Redis       │
-│  (Docker/K8s)         │   │  (AWS RDS / Managed)     │   │  (Managed)   │
-│                       │   │                          │   │              │
-│  • Auto-scaling       │   │  • Multi-AZ              │   │  • Cluster   │
-│  • Multiple queues    │   │  • Automated backups     │   │  • Replicas  │
-│  • Health checks      │   │  • Read replicas         │   │  • Persist   │
-└───────────────────────┘   └──────────────────────────┘   └──────────────┘
-                │
-                │
-                ▼
-┌───────────────────────────────────────────────────────────────┐
-│               Docker Registry (ECR / Docker Hub)              │
-│               Scanner Images: nmap, sqlmap, nikto, zap        │
-└───────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────┐
+│              Developer Machine (Local)                   │
+├─────────────────────────────────────────────────────────┤
+│                                                          │
+│  Frontend (Vite Dev Server)     http://localhost:5173    │
+│  Backend (Uvicorn in Docker)    http://localhost:8000    │
+│  Celery Worker (Docker)         Background tasks         │
+│                                                          │
+│  PostgreSQL (Docker)            Port 5432               │
+│  Redis (Docker)                 Port 6379               │
+│  Ollama (Docker)                Port 11434              │
+│  Qdrant (Docker)                Port 6333, 6334         │
+│                                                          │
+│  Volumes: postgres_data, redis_data,                    │
+│           ollama_data, qdrant_data                       │
+└─────────────────────────────────────────────────────────┘
 ```
 
-### 8.3 Deployment Steps (Future)
+**Docker Compose Services:**
 
-**Phase 1: Containerization**
-1. Create Dockerfile for FastAPI backend
-2. Create Dockerfile for Celery worker
-3. Build frontend static assets (npm run build)
-4. Push images to registry
+| Service | Build/Image | Network | Purpose |
+|---------|-------------|---------|---------|
+| `backend` | `./Dockerfile` | host | FastAPI + Uvicorn |
+| `celery_worker` | `./Dockerfile` | host | Celery background worker |
+| `ollama` | `ollama/ollama:latest` | host | LLM model server |
+| `qdrant` | `qdrant/qdrant:latest` | host | Vector database |
+| `postgres` | `postgres:16-alpine` | host | Relational database |
+| `redis` | `redis:7-alpine` | host | Message broker |
 
-**Phase 2: Database Migration**
-1. Provision managed PostgreSQL (AWS RDS, DigitalOcean)
-2. Run Alembic migrations
-3. Set up automated backups
-4. Configure connection pooling
+### 9.2 Recommended Production Architecture
 
-**Phase 3: Application Deployment**
-1. Deploy backend containers (Kubernetes or Docker Swarm)
-2. Deploy Celery workers with auto-scaling
-3. Set up environment variables (secrets manager)
-4. Configure health checks and monitoring
-
-**Phase 4: Frontend Deployment**
-1. Build React app: `npm run build`
-2. Upload to S3 or static host
-3. Configure CloudFront CDN
-4. Set up custom domain with HTTPS
-
-**Phase 5: Monitoring & Observability**
-1. Set up logging aggregation (ELK, Loki)
-2. Configure application monitoring (Prometheus, Grafana)
-3. Set up alerts (PagerDuty, Slack)
-4. Enable error tracking (Sentry)
+```
+CDN (CloudFlare)
+       │ HTTPS
+       ▼
+Load Balancer (Nginx / ALB)
+       │
+  ┌────┴─────────────────────┐
+  ▼                          ▼
+Frontend (S3 + CDN)    Backend API (3+ instances)
+                             │
+              ┌──────────────┼──────────────┐
+              ▼              ▼              ▼
+        Celery Workers   PostgreSQL      Redis
+        (auto-scaling)   (RDS/managed)   (managed)
+              │                              │
+       ┌──────┴──────┐                 ┌─────┴─────┐
+       ▼             ▼                 ▼           ▼
+   Ollama/GPU    Qdrant             Scanner    Docker
+   LLM Server   (managed)         Registry   Containers
+```
 
 ---
 
-## 9. Best Practices & Improvements
+## 10. Best Practices & Improvements
 
-### 9.1 Current Issues & Technical Debt
+### 10.1 Current Issues & Technical Debt
 
 **Security:**
-- [ ] **No HTTPS in production** - Use Let's Encrypt or AWS Certificate Manager
-- [ ] **JWT secret in .env** - Move to secrets manager (AWS Secrets Manager, Vault)
-- [ ] **No token revocation** - Implement blacklist or use short-lived tokens + refresh
-- [ ] **No rate limiting** - Add rate limiting to prevent abuse
-- [ ] **No input sanitization for scan results** - Validate scanner output before parsing
+- [ ] HTTPS/TLS in production
+- [ ] Token refresh mechanism
+- [ ] Rate limiting
+- [ ] Prompt injection sanitization for LLM inputs
 
 **Performance:**
-- [ ] **No database connection pooling tuning** - Monitor and adjust pool size
-- [ ] **No query optimization** - Add database query profiling
-- [ ] **No caching layer** - Add Redis cache for frequently accessed data
-- [ ] **Frontend polling** - Replace with WebSocket for real-time updates
-- [ ] **No API pagination** - Add pagination to scan list endpoint
+- [ ] WebSocket for real-time updates (replace polling)
+- [ ] API pagination for large result sets
+- [ ] Redis caching layer for frequently accessed data
+- [ ] RAG config (topK, maxContextChars) not yet wired to backend (frontend-only)
 
 **Reliability:**
-- [ ] **No retry logic for failed scans** - Add exponential backoff retries
-- [ ] **No circuit breaker for Docker service** - Prevent cascade failures
-- [ ] **No health checks** - Add liveness/readiness probes
-- [ ] **No graceful shutdown** - Handle SIGTERM properly
-- [ ] **No database backups** - Set up automated backups
+- [ ] Retry logic for failed scans with exponential backoff
+- [ ] Health check endpoints for all services
+- [ ] Graceful shutdown handling
 
-**Scalability:**
-- [ ] **Single Celery worker** - Run multiple workers for high load
-- [ ] **No horizontal scaling** - Stateless API enables easy scaling
-- [ ] **No CDN for frontend** - Serve static assets from CDN
-- [ ] **No database read replicas** - Offload read queries to replicas
+**Testing:**
+- [ ] Unit tests (pytest for backend, Vitest for frontend)
+- [ ] Integration tests for AI pipeline
+- [ ] E2E tests (Playwright)
+- [ ] CI/CD pipeline (GitHub Actions)
 
-**Monitoring:**
-- [ ] **No APM (Application Performance Monitoring)** - Add Datadog, New Relic
-- [ ] **No log aggregation** - Set up centralized logging
-- [ ] **No error tracking** - Integrate Sentry or Rollbar
-- [ ] **No metrics dashboard** - Create Grafana dashboard
+### 10.2 Recommended Improvements
 
-### 9.2 Recommended Improvements (Priority Order)
+**High Priority:**
+1. HTTPS/TLS + HSTS
+2. Rate limiting (slowapi)
+3. Token refresh + revocation
+4. Wire RAG topK/maxContextChars to backend
+5. WebSocket for scan/analysis progress
 
-**High Priority (Phase 10):**
-1. **HTTPS/TLS Everywhere**
-   - Use Let's Encrypt for free SSL certificates
-   - Force HTTPS redirect
-   - Add HSTS header
+**Medium Priority:**
+1. Prompt injection defenses
+2. Database query optimization + profiling
+3. Container resource limits + image scanning
+4. Caching layer (Redis)
 
-2. **Rate Limiting**
-   - Limit API requests per user: 100 req/hour
-   - Prevent brute force login attempts
-   - Use slowapi or redis-based rate limiting
-
-3. **Token Refresh Mechanism**
-   - Short-lived access tokens (15 min)
-   - Long-lived refresh tokens (7 days)
-   - Refresh endpoint: /api/v1/auth/refresh
-
-4. **Input Validation Enhancement**
-   - Validate target URLs are publicly accessible
-   - Prevent scanning internal IPs (SSRF protection)
-   - Sanitize scanner output before parsing
-
-5. **Error Handling**
-   - Catch all exceptions
-   - Return user-friendly error messages
-   - Log detailed errors server-side
-   - Add error tracking (Sentry)
-
-**Medium Priority (Phase 11):**
-1. **WebSocket for Real-Time Updates**
-   - Replace polling with WebSocket
-   - Push scan progress updates
-   - Notify user when scan completes
-
-2. **Database Optimization**
-   - Add query profiling
-   - Optimize slow queries
-   - Add missing indexes
-   - Implement connection pooling tuning
-
-3. **Caching Layer**
-   - Cache user profile: 1 hour
-   - Cache scan list: 5 minutes
-   - Cache vulnerability statistics: 10 minutes
-   - Use Redis with cache invalidation
-
-4. **Background Job Retry**
-   - Retry failed scans up to 3 times
-   - Exponential backoff: 1min, 5min, 15min
-   - Send notification after final failure
-
-5. **Container Security Hardening**
-   - Read-only root filesystem
-   - Drop all capabilities
-   - Run as non-root user
-   - Set memory/CPU limits
-   - Scan images for vulnerabilities (Trivy)
-
-**Low Priority (Phase 12+):**
-1. **API Versioning**
-   - Support multiple API versions
-   - Deprecation warnings
-   - Migration guides
-
-2. **Advanced Analytics**
-   - Vulnerability trends over time
-   - Most common vulnerabilities
-   - Scan success rate metrics
-   - Average scan duration
-
-3. **Scheduled Scans**
-   - Cron-like scheduling
-   - Recurring scans: daily, weekly, monthly
-   - Email notifications on completion
-
-4. **Report Generation**
-   - PDF export with charts
-   - CSV export for vulnerabilities
-   - Compliance reports (OWASP Top 10, etc.)
-
-5. **Multi-Tenancy**
-   - Organizations with multiple users
-   - Role-based access control (RBAC)
-   - Shared scans within team
-
-6. **API Documentation**
-   - Interactive Swagger UI (already exists)
-   - Detailed endpoint descriptions
-   - Code examples in multiple languages
-   - SDKs for Python, JavaScript, etc.
-
-### 9.3 Code Quality Improvements
-
-**Backend:**
-- [ ] Add unit tests (pytest)
-- [ ] Add integration tests
-- [ ] Add API tests (pytest + FastAPI TestClient)
-- [ ] Set up CI/CD pipeline (GitHub Actions)
-- [ ] Add code coverage (pytest-cov)
-- [ ] Add linting (flake8, black)
-- [ ] Add type checking (mypy)
-- [ ] Add pre-commit hooks
-
-**Frontend:**
-- [ ] Add unit tests (Vitest)
-- [ ] Add component tests (Testing Library)
-- [ ] Add E2E tests (Playwright)
-- [ ] Add TypeScript strict mode
-- [ ] Add ESLint + Prettier
-- [ ] Add bundle size monitoring
-- [ ] Add accessibility testing (axe-core)
-
-### 9.4 Documentation Improvements
-
-- [ ] API documentation with examples
-- [ ] User guide for each scanner type
-- [ ] Deployment guide for production
-- [ ] Troubleshooting guide
-- [ ] Contributing guidelines
-- [ ] Security policy (SECURITY.md)
-- [ ] Changelog (CHANGELOG.md)
-
-### 9.5 Architecture Improvements
-
-**Microservices (Future):**
-```
-Currently: Monolithic backend
-Future: Separate services for:
-  - Auth Service (JWT, user management)
-  - Scan Service (scan CRUD, orchestration)
-  - Scanner Workers (nmap, sqlmap, nikto)
-  - Report Service (PDF, CSV generation)
-  - Notification Service (email, Slack)
-  - API Gateway (rate limiting, routing)
-```
-
-**Event-Driven Architecture:**
-```
-Replace Celery tasks with event-driven:
-  - Scan created → ScanCreatedEvent
-  - Scan started → ScanStartedEvent
-  - Scan completed → ScanCompletedEvent
-  - Vulnerability found → VulnerabilityFoundEvent
-
-Use message bus: Kafka, RabbitMQ, or AWS SNS/SQS
-Benefits:
-  - Better decoupling
-  - Easier to add new consumers
-  - Event replay for debugging
-  - Audit trail built-in
-```
+**Low Priority:**
+1. Multi-tenancy (organizations, RBAC)
+2. Scheduled/recurring scans
+3. Advanced analytics dashboards
+4. Microservice decomposition
 
 ---
 
-## 10. Summary
+## 11. Summary
 
 ### System Strengths
-✅ **Modern Tech Stack** - FastAPI, React, TypeScript, Celery  
-✅ **Async Architecture** - Non-blocking scan execution  
-✅ **Container Isolation** - Safe execution of security tools  
-✅ **Normalized Database** - Easy querying and reporting  
-✅ **Type Safety** - Pydantic + TypeScript catch errors early  
-✅ **RESTful API** - Clean, predictable endpoints  
-✅ **Scalable Design** - Stateless API, horizontal scaling ready  
+✅ **Modern Tech Stack** — FastAPI, React, TypeScript, LangGraph, Qdrant  
+✅ **AI-Enhanced Threat Analysis** — Component-wise STRIDE with RAG context  
+✅ **Multi-LLM Support** — 9 backends with unified client interface  
+✅ **Configurable AI Settings** — UI-driven LLM/RAG/Agent parameters  
+✅ **Async Architecture** — Non-blocking scans and AI analyses  
+✅ **Container Isolation** — Safe execution of security tools  
+✅ **Normalized Database** — Structured threat analysis results  
+✅ **Comprehensive Export** — Markdown, PDF, SVG, DrawIO, OWASP Threat Dragon  
+✅ **Type Safety** — Pydantic + TypeScript catch errors early  
+✅ **RESTful API** — Clean, predictable 50+ endpoints  
 
 ### Areas for Improvement
-⚠️ **Security Hardening** - HTTPS, rate limiting, token refresh  
-⚠️ **Monitoring & Observability** - Logging, metrics, alerting  
-⚠️ **Testing** - Unit tests, integration tests, E2E tests  
-⚠️ **Performance** - Caching, query optimization, WebSocket  
-⚠️ **Production Readiness** - CI/CD, deployment automation, secrets management  
-
-### Next Steps (Immediate)
-1. Complete Phase 8.5 - Test normalized database with real scans
-2. Add vulnerability API endpoints (GET /scans/{id}/vulnerabilities)
-3. Update frontend to display vulnerabilities from new tables
-4. Add basic error handling and logging
-5. Write first set of unit tests
+⚠️ **Security Hardening** — HTTPS, rate limiting, prompt injection defense  
+⚠️ **Real-time Updates** — WebSocket instead of polling  
+⚠️ **Testing** — Automated test coverage needed  
+⚠️ **RAG Backend Wiring** — topK/maxContextChars UI config not yet sent to backend  
+⚠️ **Production Readiness** — CI/CD, secrets management, monitoring  
 
 ---
 
 ## Glossary
 
-- **API**: Application Programming Interface - how frontend talks to backend
-- **JWT**: JSON Web Token - secure way to authenticate users
-- **ORM**: Object-Relational Mapping - SQLAlchemy converts Python to SQL
-- **CORS**: Cross-Origin Resource Sharing - allows frontend on different port
+- **API**: Application Programming Interface
+- **bcrypt**: Password hashing algorithm
 - **Celery**: Distributed task queue for background jobs
-- **Redis**: In-memory data store used as message broker
+- **CORS**: Cross-Origin Resource Sharing
+- **CWE**: Common Weakness Enumeration
 - **Docker**: Containerization platform for isolated execution
+- **FastAPI**: Modern Python web framework
+- **JWT**: JSON Web Token for secure authentication
+- **LangGraph**: Framework for orchestrating multi-step LLM pipelines
+- **LLM**: Large Language Model (AI text generation)
+- **MITRE ATT&CK**: Adversarial tactics, techniques & common knowledge framework
+- **NIST**: National Institute of Standards and Technology
+- **Ollama**: Local LLM model server
+- **ORM**: Object-Relational Mapping (SQLAlchemy)
+- **OWASP**: Open Web Application Security Project
 - **PostgreSQL**: Relational database for persistent storage
 - **Pydantic**: Data validation library for Python
-- **Alembic**: Database migration tool
-- **FastAPI**: Modern Python web framework
-- **Uvicorn**: ASGI server that runs FastAPI
-- **ASGI**: Asynchronous Server Gateway Interface
-- **bcrypt**: Password hashing algorithm
-- **shadcn/ui**: React component library
+- **Qdrant**: Vector database for similarity search
+- **RAG**: Retrieval-Augmented Generation (enhancing LLM with relevant context)
+- **Redis**: In-memory data store used as message broker
+- **Reflexion Agent**: Self-correcting AI agent (generate → validate → repair)
+- **shadcn/ui**: React component library built on Radix primitives
+- **STRIDE**: Threat taxonomy (Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service, Elevation of Privilege)
 - **Tailwind CSS**: Utility-first CSS framework
-- **Vite**: Frontend build tool
 - **TanStack Query**: Data fetching library for React
+- **Uvicorn**: ASGI server that runs FastAPI
+- **Vite**: Frontend build tool
 
 ---
 
