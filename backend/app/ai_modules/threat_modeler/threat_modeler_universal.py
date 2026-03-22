@@ -1697,9 +1697,9 @@ IMPORTANT INSTRUCTIONS:
         else:
             return {"error": result["error"]}
 
-    def generate_threat_matrix(self, architecture_content: str) -> Dict:
-        """Generate threat matrix"""
-        matrix_prompt = f"""Analyze this architecture and create a threat matrix showing STRIDE categories vs components.
+    def create_threat_matrix_prompt(self, architecture_content: str) -> str:
+        """Return the prompt string used by generate_threat_matrix."""
+        return f"""Analyze this architecture and create a threat matrix showing STRIDE categories vs components.
 
 Architecture:
 {architecture_content[:2000]}
@@ -1719,6 +1719,10 @@ STRIDE letters: S=Spoofing, T=Tampering, R=Repudiation, I=Information Disclosure
 Risk levels: High, Medium, Low
 
 Output ONLY the Component lines. No explanations, no numbering, no bullet points, no headers."""
+
+    def generate_threat_matrix(self, architecture_content: str) -> Dict:
+        """Generate threat matrix"""
+        matrix_prompt = self.create_threat_matrix_prompt(architecture_content)
 
         result = self.generate_analysis(matrix_prompt)
         
@@ -1998,9 +2002,9 @@ Output ONLY the Component lines. No explanations, no numbering, no bullet points
         
         return '\n'.join(fixed_lines)
 
-    def generate_sdl_diagram(self, architecture_content: str) -> Dict:
-        """Generate an SDL-style architecture diagram in Mermaid format"""
-        diagram_prompt = f"""
+    def create_sdl_diagram_prompt(self, architecture_content: str) -> str:
+        """Return the prompt string used by generate_sdl_diagram."""
+        return f"""
 Analyze this architecture and create an SDL (Security Development Lifecycle) style diagram in Mermaid format.
 Show trust boundaries, data flows, and security controls.
 
@@ -2030,34 +2034,28 @@ graph TD
         User["User / Attacker"]
         CDN["CDN"]
     end
-    
     subgraph "DMZ"
         LB["Load Balancer"]
         WAF["Web Application Firewall"]
     end
-    
     subgraph "Internal Network"
         API["API Gateway"]
         Auth["Auth Service"]
     end
-    
     subgraph "Data Tier"
         DB[("Database")]
         Cache[("Cache")]
     end
-    
     User -->|"HTTPS"| CDN
     CDN -->|"HTTPS"| LB
     LB -->|"HTTPS"| WAF
     WAF -->|"Filtered Traffic"| API
     API -->|"JWT Auth"| Auth
     API -->|"Encrypted"| DB
-    
     classDef external fill:#ffcccc
     classDef dmz fill:#ffffcc
     classDef internal fill:#ccffcc
     classDef data fill:#ccccff
-    
     class User,CDN external
     class LB,WAF dmz
     class API,Auth internal
@@ -2067,6 +2065,10 @@ graph TD
 Remember: EVERY label in square brackets MUST be in double quotes. No exceptions.
 Only return the mermaid code block, nothing else.
 """
+
+    def generate_sdl_diagram(self, architecture_content: str) -> Dict:
+        """Generate an SDL-style architecture diagram in Mermaid format"""
+        diagram_prompt = self.create_sdl_diagram_prompt(architecture_content)
 
         result = self.generate_analysis(diagram_prompt)
         

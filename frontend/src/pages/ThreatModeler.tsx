@@ -18,7 +18,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Upload, Shield, Brain, FileText, Loader2, CheckCircle2, AlertCircle, Download, Info, ChevronDown } from "lucide-react";
+import { Upload, Shield, Brain, FileText, Loader2, CheckCircle2, AlertCircle, Download, Info, ChevronDown, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -62,8 +62,10 @@ function getApiKeyHint(type: ServerType): string {
 }
 
 const ThreatModeler = () => {
-  const [serverType, setServerType] = useState<ServerType>("ollama");
-  const [serverUrl, setServerUrl] = useState("http://localhost:11434");
+  const [serverType, setServerType] = useState<ServerType>("lmstudio");
+  const [serverUrl, setServerUrl] = useState(
+    () => localStorage.getItem("cw_server_url_lmstudio") ?? "http://localhost:1234"
+  );
   const [models, setModels] = useState<any[]>([]);
   const [selectedModel, setSelectedModel] = useState("");
   const [isLoadingModels, setIsLoadingModels] = useState(false);
@@ -78,6 +80,7 @@ const ThreatModeler = () => {
   const [apiKey, setApiKey] = useState("");
   const [streamingText, setStreamingText] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
+  const [isAnalyzingAgent, setIsAnalyzingAgent] = useState(false);
   const [currentPhase, setCurrentPhase] = useState("");
   const resultRef = useRef<HTMLDivElement>(null);
 
@@ -150,18 +153,29 @@ const ThreatModeler = () => {
     fetchModels();
   }, [serverType]);
 
-  // Update server URL when type changes
+  // Update server URL when type changes — restore last-used URL for that type
   useEffect(() => {
-    if (serverType === "lmstudio") {
-      setServerUrl("http://localhost:1234");
-    } else if (serverType === "ollama") {
-      setServerUrl("http://localhost:11434");
-    } else if (serverType === "azure") {
-      setServerUrl(""); // User provides Azure endpoint
+    const LOCAL_PROVIDERS = ["lmstudio", "ollama", "azure"];
+    const DEFAULTS: Record<string, string> = {
+      lmstudio: "http://localhost:1234",
+      ollama: "http://localhost:11434",
+      azure: "",
+    };
+    if (LOCAL_PROVIDERS.includes(serverType)) {
+      const saved = localStorage.getItem(`cw_server_url_${serverType}`);
+      setServerUrl(saved ?? DEFAULTS[serverType] ?? "");
     } else {
       setServerUrl(""); // Cloud providers don't need a URL
     }
   }, [serverType]);
+
+  // Persist the URL whenever the user edits it
+  useEffect(() => {
+    const LOCAL_PROVIDERS = ["lmstudio", "ollama", "azure"];
+    if (LOCAL_PROVIDERS.includes(serverType) && serverUrl) {
+      localStorage.setItem(`cw_server_url_${serverType}`, serverUrl);
+    }
+  }, [serverUrl, serverType]);
 
   // Hardcoded model lists for local/cloud providers
   const huggingfaceModels = [
@@ -236,7 +250,8 @@ const ThreatModeler = () => {
         setSelectedModel(list[0].id);
         toast.success(`${serverType} models loaded`);
       } else {
-        const response = await fetch(`${API_BASE_URL}/api/v1/ai/models/${serverType}`);
+        const urlParam = serverUrl ? `?server_url=${encodeURIComponent(serverUrl)}` : "";
+        const response = await fetch(`${API_BASE_URL}/api/v1/ai/models/${serverType}${urlParam}`);
         if (response.ok) {
           const data = await response.json();
           setModels(data.models || []);
@@ -407,6 +422,126 @@ const ThreatModeler = () => {
     } catch (error) {
       toast.error(`Error: ${error}`);
       setIsAnalyzing(false);
+      setIsStreaming(false);
+    }
+  };
+
+  const handleAnalyzeWithAgent = async () => {
+    if (!selectedFile || !selectedModel) {
+      toast.error("Please select a file and model");
+      return;
+    }
+
+    setIsAnalyzingAgent(true);
+    setIsStreaming(true);
+    setAnalysisResult(null);
+    setStreamingText("");
+    setCurrentPhase("Starting agent (Reflexion loop)...");
+    setValidation(null);
+
+    let architectureContent = "";
+    try {
+      architectureContent = await selectedFile.text();
+    } catch (e) {
+      toast.error("Could not read the selected file.");
+      setIsAnalyzingAgent(false);
+      setIsStreaming(false);
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/ai/agent/threat-model`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          architecture: architectureContent,
+          service_type: serverType,
+          model: selectedModel,
+          api_key: apiKey,
+          server_url: serverUrl,
+          framework,
+          analysis_mode: analysisMode,
+          domain,
+          compliance: compliance.join(","),
+          max_retries: 3,
+          temperature: 0.3,
+          max_tokens: 8000,
+        }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        toast.error(`Agent failed to start: ${error.detail}`);
+        setIsAnalyzingAgent(false);
+        setIsStreaming(false);
+        return;
+      }
+
+      const { job_id } = await response.json();
+      setCurrentPhase(`Agent job spawned. ID: ${job_id}`);
+
+      const fw = threatFrameworks.find((f) => f.value === framework);
+
+      const initialReport = saveThreatReport({
+        filename: selectedFile.name,
+        framework,
+        frameworkLabel: fw?.label ?? framework.toUpperCase(),
+        analysisMode,
+        domain,
+        compliance,
+        model: selectedModel,
+        service: serverType,
+        timestamp: new Date().toISOString(),
+        content: "[Agent] Generating threat model via Reflexion loop...",
+        jobId: job_id,
+        status: "running",
+        sourceArchitecture: architectureContent,
+      });
+
+      const pollInterval = setInterval(async () => {
+        try {
+          const pollRes = await fetch(`${API_BASE_URL}/api/v1/ai/jobs/${job_id}`);
+          if (!pollRes.ok) return;
+          const jobData = await pollRes.json();
+
+          if (jobData.status === "completed" && jobData.result) {
+            clearInterval(pollInterval);
+            setIsStreaming(false);
+            setIsAnalyzingAgent(false);
+            setStreamingText("");
+            // Agent result is nested: result.result contains the Markdown string
+            const threatModelText = jobData.result.result ?? jobData.result.threat_model ?? "";
+            setAnalysisResult({
+              threat_model: threatModelText,
+              service_used: serverType,
+              model_used: selectedModel,
+              timestamp: jobData.result.timestamp,
+            });
+            setCurrentPhase(`Completed! (${jobData.result.retries ?? 0} repair retries)`);
+            saveThreatReport({
+              ...initialReport,
+              status: "completed",
+              content: threatModelText,
+            });
+            toast.success("Agent threat analysis completed and saved to Reports!");
+          } else if (jobData.status === "failed") {
+            clearInterval(pollInterval);
+            setIsStreaming(false);
+            setIsAnalyzingAgent(false);
+            setCurrentPhase("Agent job failed");
+            saveThreatReport({ ...initialReport, status: "failed", error: jobData.error });
+            toast.error(`Agent failed: ${jobData.error}`);
+          } else {
+            if (jobData.partial_content) setStreamingText(jobData.partial_content);
+            setCurrentPhase(`[Agent] Running... (${jobData.progress ?? 0}%)`);
+          }
+        } catch (err) {
+          console.error("Poll error", err);
+        }
+      }, 1500);
+    } catch (error) {
+      toast.error(`Error: ${error}`);
+      setIsAnalyzingAgent(false);
       setIsStreaming(false);
     }
   };
@@ -790,25 +925,48 @@ const ThreatModeler = () => {
                 </TabsContent>
               </Tabs>
 
-              {/* Analyze Button */}
-              <Button
-                onClick={handleAnalyze}
-                disabled={!selectedFile || !selectedModel || isAnalyzing}
-                className="w-full"
-                size="lg"
-              >
-                {isAnalyzing ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Analyzing with {selectedModel}...
-                  </>
-                ) : (
-                  <>
-                    <Upload className="mr-2 h-4 w-4" />
-                    Run Threat Analysis
-                  </>
-                )}
-              </Button>
+              {/* Analyze Buttons — stacked vertically */}
+              <div className="flex flex-col gap-2 mt-2">
+                <Button
+                  onClick={handleAnalyze}
+                  disabled={!selectedFile || !selectedModel || isAnalyzing || isAnalyzingAgent}
+                  className="w-full"
+                  size="lg"
+                >
+                  {isAnalyzing ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Analyzing with {selectedModel}...
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="mr-2 h-4 w-4" />
+                      Run Threat Analysis
+                    </>
+                  )}
+                </Button>
+
+                <Button
+                  onClick={handleAnalyzeWithAgent}
+                  disabled={!selectedFile || !selectedModel || isAnalyzing || isAnalyzingAgent}
+                  className="w-full"
+                  size="lg"
+                  variant="secondary"
+                  title="Uses a Reflexion loop: generate → validate STRIDE sections → repair → retry (up to 3×)"
+                >
+                  {isAnalyzingAgent ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Agent Running...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="mr-2 h-4 w-4" />
+                      Analyze with Agent
+                    </>
+                  )}
+                </Button>
+              </div>
 
               {/* Streaming / Phase Indicator */}
               {isStreaming && currentPhase && (
@@ -823,7 +981,7 @@ const ThreatModeler = () => {
                 <div className="space-y-3 mt-6">
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-semibold">
-                      {isStreaming ? "🔄 Streaming Analysis..." : "🛡️ Analysis Results"}
+                      {isStreaming ? "\uD83D\uDD04 Streaming Analysis..." : "\uD83D\uDEE1\uFE0F Analysis Results"}
                     </h3>
                     <div className="flex items-center gap-2">
                       {analysisResult && (
@@ -935,12 +1093,18 @@ const ThreatModeler = () => {
                   </div>
                   <Card>
                     <CardContent className="pt-6">
+                      {/* Agent progress log — shown while the agent is running */}
+                      {isAnalyzingAgent && streamingText && (
+                        <pre className="text-xs text-muted-foreground bg-muted/50 rounded-lg p-3 mb-4 whitespace-pre-wrap overflow-x-auto max-h-40 overflow-y-auto">
+                          {streamingText.trim()}
+                        </pre>
+                      )}
                       <div
                         ref={resultRef}
                         className="prose prose-sm max-w-none prose-invert max-h-[70vh] overflow-y-auto"
                       >
                         <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
-                          {analysisResult?.threat_model || streamingText}
+                          {analysisResult?.threat_model || (!isAnalyzingAgent ? streamingText : "")}
                         </ReactMarkdown>
                         {isStreaming && (
                           <span className="inline-block w-2 h-5 bg-primary animate-pulse ml-1" />
