@@ -12,6 +12,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useLocation } from "react-router-dom";
 import Header from "@/components/Header";
 import { API_BASE_URL } from "@/lib/api";
 import {
@@ -563,6 +564,9 @@ const ComponentAnalysis = () => {
   // ── RAG status ─────────────────────────────────────────────────────────────
   const [ragStatus, setRagStatus] = useState<RAGStatusResponse | null>(null);
 
+  // ── Navigation state (pre-fill when arriving from ThreatModeler) ───────────
+  const location = useLocation();
+
   // ─── model list definitions ─────────────────────────────────────────────
   const hardcodedModels: Record<string, Array<{ id: string; name: string; size: string }>> = {
     huggingface: [
@@ -631,6 +635,28 @@ const ComponentAnalysis = () => {
       localStorage.setItem(`cw_server_url_${serverType}`, serverUrl);
     }
   }, [serverUrl, serverType]);
+
+  // Pre-fill settings when navigating from ThreatModeler with component_wise mode
+  useEffect(() => {
+    const s = location.state as null | {
+      serverType?: string;
+      serverUrl?: string;
+      selectedModel?: string;
+      apiKey?: string;
+      domain?: string;
+      compliance?: string[];
+      file?: File;
+    };
+    if (!s) return;
+    if (s.serverType) setServerType(s.serverType as ServerType);
+    if (s.serverUrl) setServerUrl(s.serverUrl);
+    if (s.selectedModel) setSelectedModel(s.selectedModel);
+    if (s.apiKey) setApiKey(s.apiKey);
+    if (s.domain) setDomain(s.domain);
+    if (s.compliance) setCompliance(s.compliance);
+    if (s.file) setSelectedFile(s.file);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     loadHistory();

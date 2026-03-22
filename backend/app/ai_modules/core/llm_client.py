@@ -417,7 +417,14 @@ class LLMClient:
                 "stream": False,
             }
             if json_mode:
-                body["response_format"] = {"type": "json_object"}
+                body["response_format"] = {
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": "output",
+                        "strict": False,
+                        "schema": {"type": "object"},
+                    },
+                }
             r = requests.post(
                 f"{cfg.lmstudio_url}/v1/chat/completions",
                 json=body,
@@ -622,13 +629,23 @@ class LLMClient:
         prompt: str,
         system_prompt: str = _SYSTEM_DEFAULT,
         repair_attempts: int = 2,
+        max_tokens: Optional[int] = None,
     ) -> Any:
         """
         Call complete() with json_mode=True and parse the result.
         Falls back to best-effort JSON extraction on parse failure.
         Raises ValueError if JSON cannot be recovered after repair_attempts.
+
+        max_tokens: override self.config.max_tokens for this call only
+                    (useful for JSON-only calls that don't need 4096 output tokens).
         """
-        raw = self.complete(prompt, system_prompt, json_mode=True)
+        original_max = self.config.max_tokens
+        if max_tokens is not None:
+            self.config.max_tokens = max_tokens
+        try:
+            raw = self.complete(prompt, system_prompt, json_mode=True)
+        finally:
+            self.config.max_tokens = original_max
         logger.debug("[LLMClient] complete_json: raw_len=%d", len(raw))
         return _extract_json(raw, repair_attempts=repair_attempts)
 

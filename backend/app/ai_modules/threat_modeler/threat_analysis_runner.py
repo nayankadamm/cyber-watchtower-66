@@ -330,26 +330,45 @@ class ThreatAnalysisRunner:
         aid = analysis_id or str(uuid.uuid4())
         logger.info("[Runner] Persisting analysis id=%s user_id=%d", aid, user_id)
 
-        # Create the parent ThreatAnalysis record with the full JSON snapshot
-        parent = ThreatAnalysisModel(
-            id=aid,
-            user_id=user_id,
-            architecture_text=report.architecture_text[:50000],
-            report_json=report.model_dump(mode="json"),
-            domain=report.domain,
-            compliance=report.compliance,
-            model=report.model_used,
-            backend=report.backend_used,
-            rag_enabled=report.rag_enabled,
-            total_threats=report.summary.total_threats,
-            total_design_flaws=report.summary.design_flaw_count,
-            total_components=len(report.component_analyses),
-            errors=report.errors,
-            status=AnalysisStatus.COMPLETED if not report.errors else AnalysisStatus.PARTIAL,
-            created_at=report.created_at,
-        )
-        db_session.add(parent)
-        db_session.flush()  # generate PK
+        final_status = AnalysisStatus.COMPLETED if not report.errors else AnalysisStatus.PARTIAL
+
+        # The /run endpoint pre-creates a placeholder row; update it if present,
+        # otherwise create a fresh record (e.g. called from /stream or tests).
+        parent = db_session.query(ThreatAnalysisModel).filter(ThreatAnalysisModel.id == aid).first()
+        if parent is not None:
+            parent.architecture_text = report.architecture_text[:50000]
+            parent.report_json = report.model_dump(mode="json")
+            parent.domain = report.domain
+            parent.compliance = report.compliance
+            parent.model = report.model_used
+            parent.backend = report.backend_used
+            parent.rag_enabled = report.rag_enabled
+            parent.total_threats = report.summary.total_threats
+            parent.total_design_flaws = report.summary.design_flaw_count
+            parent.total_components = len(report.component_analyses)
+            parent.errors = report.errors
+            parent.status = final_status
+            logger.debug("[Runner] Updated existing placeholder analysis_id=%s", aid)
+        else:
+            parent = ThreatAnalysisModel(
+                id=aid,
+                user_id=user_id,
+                architecture_text=report.architecture_text[:50000],
+                report_json=report.model_dump(mode="json"),
+                domain=report.domain,
+                compliance=report.compliance,
+                model=report.model_used,
+                backend=report.backend_used,
+                rag_enabled=report.rag_enabled,
+                total_threats=report.summary.total_threats,
+                total_design_flaws=report.summary.design_flaw_count,
+                total_components=len(report.component_analyses),
+                errors=report.errors,
+                status=final_status,
+                created_at=report.created_at,
+            )
+            db_session.add(parent)
+        db_session.flush()
 
         # Persist normalised component rows
         for comp_analysis in report.component_analyses:

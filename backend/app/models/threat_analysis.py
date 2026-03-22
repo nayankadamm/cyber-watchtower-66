@@ -192,11 +192,11 @@ class AnalyzedThreat(Base):
 
     threat_id = Column(String(64), nullable=False)   # e.g. "T-API-001"
     title = Column(String(512), nullable=False)
-    stride_category = Column(String(32), nullable=False)
-    risk_level = Column(String(16), nullable=False)  # Critical/High/Medium/Low
+    stride_category = Column(String(64), nullable=False)
+    risk_level = Column(String(32), nullable=False)  # Critical/High/Medium/Low
     affected_components = Column(JSON, nullable=False, default=list)
-    cwe_id = Column(String(32), nullable=True)
-    mitre_technique_id = Column(String(16), nullable=True)
+    cwe_id = Column(String(128), nullable=True)
+    mitre_technique_id = Column(String(128), nullable=True)
 
     analysis = relationship("ThreatAnalysis", back_populates="threats")
 

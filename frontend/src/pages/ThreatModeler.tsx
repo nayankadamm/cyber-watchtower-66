@@ -18,7 +18,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Upload, Shield, Brain, FileText, Loader2, CheckCircle2, AlertCircle, Download, Info, ChevronDown, Sparkles } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Upload, Shield, Brain, FileText, Loader2, CheckCircle2, AlertCircle, Download, Info, ChevronDown, Sparkles, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -83,6 +84,7 @@ const ThreatModeler = () => {
   const [isAnalyzingAgent, setIsAnalyzingAgent] = useState(false);
   const [currentPhase, setCurrentPhase] = useState("");
   const resultRef = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
 
   const domains = [
     { value: "general", label: "General Purpose" },
@@ -938,45 +940,75 @@ const ThreatModeler = () => {
 
               {/* Analyze Buttons — stacked vertically */}
               <div className="flex flex-col gap-2 mt-2">
-                <Button
-                  onClick={handleAnalyze}
-                  disabled={!selectedFile || !selectedModel || isAnalyzing || isAnalyzingAgent}
-                  className="w-full"
-                  size="lg"
-                >
-                  {isAnalyzing ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Analyzing with {selectedModel}...
-                    </>
-                  ) : (
-                    <>
-                      <Upload className="mr-2 h-4 w-4" />
-                      Run Threat Analysis
-                    </>
-                  )}
-                </Button>
+                {analysisMode === "component_wise" ? (
+                  <>
+                    <div className="rounded-md border border-blue-200 bg-blue-50 dark:bg-blue-950/30 dark:border-blue-800 px-4 py-3 text-sm text-blue-800 dark:text-blue-300">
+                      <strong>Component-Wise</strong> analysis runs on the dedicated pipeline with structured per-component results, RAG context, and a normalised database view.
+                    </div>
+                    <Button
+                      className="w-full"
+                      size="lg"
+                      onClick={() =>
+                        navigate("/component-analysis", {
+                          state: {
+                            serverType,
+                            serverUrl,
+                            selectedModel,
+                            apiKey,
+                            domain,
+                            compliance,
+                            file: selectedFile,
+                          },
+                        })
+                      }
+                    >
+                      <ExternalLink className="mr-2 h-4 w-4" />
+                      Open in Component Analysis
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      onClick={handleAnalyze}
+                      disabled={!selectedFile || !selectedModel || isAnalyzing || isAnalyzingAgent}
+                      className="w-full"
+                      size="lg"
+                    >
+                      {isAnalyzing ? (
+                        <>
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          Analyzing with {selectedModel}...
+                        </>
+                      ) : (
+                        <>
+                          <Upload className="mr-2 h-4 w-4" />
+                          Run Threat Analysis
+                        </>
+                      )}
+                    </Button>
 
-                <Button
-                  onClick={handleAnalyzeWithAgent}
-                  disabled={!selectedFile || !selectedModel || isAnalyzing || isAnalyzingAgent}
-                  className="w-full"
-                  size="lg"
-                  variant="secondary"
-                  title="Uses a Reflexion loop: generate → validate STRIDE sections → repair → retry (up to 3×)"
-                >
-                  {isAnalyzingAgent ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Agent Running...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="mr-2 h-4 w-4" />
-                      Analyze with Agent
-                    </>
-                  )}
-                </Button>
+                    <Button
+                      onClick={handleAnalyzeWithAgent}
+                      disabled={!selectedFile || !selectedModel || isAnalyzing || isAnalyzingAgent}
+                      className="w-full"
+                      size="lg"
+                      variant="secondary"
+                      title="Uses a Reflexion loop: generate → validate STRIDE sections → repair → retry (up to 3×)"
+                    >
+                      {isAnalyzingAgent ? (
+                        <>
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          Agent Running...
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="mr-2 h-4 w-4" />
+                          Analyze with Agent
+                        </>
+                      )}
+                    </Button>
+                  </>
+                )}
               </div>
 
               {/* Streaming / Phase Indicator */}

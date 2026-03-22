@@ -13,6 +13,7 @@ services:
     volumes:
       - .:/app
       - /var/run/docker.sock:/var/run/docker.sock
+      - /etc/resolv.conf:/etc/resolv.conf:ro
     restart: unless-stopped
     environment:
       - GITHUB_TOKEN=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
@@ -32,6 +33,7 @@ services:
     volumes:
       - .:/app
       - /var/run/docker.sock:/var/run/docker.sock
+      - /etc/resolv.conf:/etc/resolv.conf:ro
     restart: unless-stopped
 
   # Ollama AI Service

@@ -101,6 +101,55 @@ export interface TestCaseSummary {
   coverage?: string[];
 }
 
+// ── API response transformers (snake_case → camelCase) ──────────────────────
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toThreatReport(r: any): ThreatReport {
+  return {
+    id: r.id,
+    userId: r.user_id,
+    filename: r.filename,
+    framework: r.framework,
+    frameworkLabel: r.framework_label,
+    analysisMode: r.analysis_mode,
+    domain: r.domain,
+    compliance: r.compliance ?? [],
+    model: r.model,
+    service: r.service,
+    timestamp: r.timestamp,
+    content: r.content,
+    jobId: r.job_id,
+    status: r.status,
+    error: r.error,
+    sourceArchitecture: r.source_architecture,
+    createdAt: r.created_at,
+  };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toTestCaseReport(r: any): TestCaseReport {
+  return {
+    id: r.id,
+    userId: r.user_id,
+    sourceLabel: r.source_label,
+    model: r.model,
+    service: r.service,
+    timestamp: r.timestamp,
+    totalTests: r.total_tests,
+    byRisk: r.by_risk ?? {},
+    coverage: r.coverage ?? [],
+    testCases: r.test_cases ?? [],
+    summary: r.summary ?? null,
+    meta: r.meta,
+    content: r.content,
+    jobId: r.job_id,
+    status: r.status,
+    error: r.error,
+    rawOutput: r.raw_output,
+    createdAt: r.created_at,
+  };
+}
+
 /**
  * Get the Bearer token from localStorage
  */
@@ -131,7 +180,7 @@ export async function getThreatReports(): Promise<ThreatReport[]> {
     }
 
     const data = await res.json();
-    return data as ThreatReport[];
+    return (data as any[]).map(toThreatReport);
   } catch (error) {
     console.error("Error fetching threat reports:", error);
     return [];
@@ -181,7 +230,7 @@ export async function createThreatReport(
     }
 
     const data = await res.json();
-    return data as ThreatReport;
+    return toThreatReport(data);
   } catch (error) {
     console.error("Error creating threat report:", error);
     return null;
@@ -234,7 +283,7 @@ export async function updateThreatReport(
     }
 
     const data = await res.json();
-    return data as ThreatReport;
+    return toThreatReport(data);
   } catch (error) {
     console.error("Error updating threat report:", error);
     return null;
@@ -316,7 +365,7 @@ export async function getTestCaseReports(): Promise<TestCaseReport[]> {
     }
 
     const data = await res.json();
-    return data as TestCaseReport[];
+    return (data as any[]).map(toTestCaseReport);
   } catch (error) {
     console.error("Error fetching test case reports:", error);
     return [];
@@ -367,7 +416,7 @@ export async function createTestCaseReport(
     }
 
     const data = await res.json();
-    return data as TestCaseReport;
+    return toTestCaseReport(data);
   } catch (error) {
     console.error("Error creating test case report:", error);
     return null;
@@ -421,7 +470,7 @@ export async function updateTestCaseReport(
     }
 
     const data = await res.json();
-    return data as TestCaseReport;
+    return toTestCaseReport(data);
   } catch (error) {
     console.error("Error updating test case report:", error);
     return null;

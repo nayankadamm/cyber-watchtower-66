@@ -4,7 +4,6 @@ import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import {
@@ -119,8 +118,8 @@ const markdownComponents = {
   },
 };
 
-function shortId(id: string): string {
-  return id.replace(/-/g, "").slice(0, 6).toUpperCase();
+function shortId(id: string | number): string {
+  return String(id).replace(/-/g, "").slice(0, 8).toUpperCase();
 }
 
 function ReportCard({ report, onDelete, onRefresh, onRetry }: { report: ThreatReport; onDelete: () => void; onRefresh: () => void; onRetry: (r: ThreatReport) => void }) {
@@ -934,12 +933,6 @@ const Reports = () => {
                       Run a threat model analysis from the <strong>AI Threat Modeler</strong> page — completed analyses will appear here automatically.
                     </p>
                   </div>
-                  <Alert className="max-w-md">
-                    <AlertCircle className="h-4 w-4" />
-                    <AlertDescription>
-                      Reports are stored locally in your browser. Up to 50 analyses are retained.
-                    </AlertDescription>
-                  </Alert>
                 </CardContent>
               </Card>
             ) : (
@@ -997,12 +990,6 @@ const Reports = () => {
                       Generate test cases from the <strong>Security Test Cases</strong> page — completed generations will appear here automatically.
                     </p>
                   </div>
-                  <Alert className="max-w-md">
-                    <AlertCircle className="h-4 w-4" />
-                    <AlertDescription>
-                      Reports are stored locally in your browser. Up to 50 generations are retained.
-                    </AlertDescription>
-                  </Alert>
                 </CardContent>
               </Card>
             ) : (

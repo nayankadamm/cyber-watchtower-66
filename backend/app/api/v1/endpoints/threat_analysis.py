@@ -710,12 +710,12 @@ def list_mitigations(
     ]
 
 
-@router.delete("/{analysis_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{analysis_id}", status_code=status.HTTP_204_NO_CONTENT, response_model=None)
 def delete_analysis(
     analysis_id: str,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> None:
+):
     """Delete a threat analysis and all its normalised records."""
     obj = _get_analysis_or_404(analysis_id, db, current_user)
     logger.info("[API] Deleting analysis id=%s user=%d", analysis_id, current_user.id)

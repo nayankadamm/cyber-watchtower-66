@@ -27,6 +27,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Annotated, Dict, List, Optional, Sequence
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.graph import StateGraph, END
 from typing_extensions import TypedDict
 
@@ -68,6 +69,27 @@ from app.ai_modules.threat_modeler.models import (
 )
 
 logger = logging.getLogger("threat_analysis.graph")
+
+# Maximum characters of architecture text embedded in any single LLM prompt.
+# ~12 000 chars ≈ 3 000 tokens; leaves headroom for prompt template + output
+# when running local 8B models with limited context windows.
+ARCH_PROMPT_MAX_CHARS = 12_000
+
+
+def _trunc_arch(text: str) -> str:
+    """Truncate architecture text to ARCH_PROMPT_MAX_CHARS for prompt safety."""
+    if len(text) <= ARCH_PROMPT_MAX_CHARS:
+        return text
+    cut = text[:ARCH_PROMPT_MAX_CHARS]
+    # Trim to last newline to avoid cutting mid-word
+    nl = cut.rfind("\n")
+    if nl > ARCH_PROMPT_MAX_CHARS * 0.8:
+        cut = cut[:nl]
+    logger.warning(
+        "[PROMPT] Architecture text truncated %d → %d chars for prompt",
+        len(text), len(cut),
+    )
+    return cut + "\n\n[... content truncated for context window safety ...]"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Graph configuration (injected by the runner)
@@ -315,7 +337,7 @@ def _build_component_analysis(data: Dict, component: ArchitectureComponent) -> C
 # Node 1: parse_architecture
 # ─────────────────────────────────────────────────────────────────────────────
 
-def parse_architecture(state: ThreatAnalysisState, config: dict) -> dict:
+def parse_architecture(state: ThreatAnalysisState, config: RunnableConfig) -> dict:
     """
     LLM call to extract structured components and interfaces from raw
     architecture text.
@@ -333,7 +355,7 @@ def parse_architecture(state: ThreatAnalysisState, config: dict) -> dict:
     client.load_model()
 
     prompt = PARSE_ARCHITECTURE_PROMPT.render(
-        architecture_text=state["architecture_text"],
+        architecture_text=_trunc_arch(state["architecture_text"]),
         domain_context=_domain_ctx(domain),
         compliance_context=_compliance_ctx(compliance),
     )
@@ -341,7 +363,9 @@ def parse_architecture(state: ThreatAnalysisState, config: dict) -> dict:
     logger.debug("[PARSE] Prompt length: %d chars", len(prompt))
 
     try:
-        parsed_data = client.complete_json(prompt)
+        # JSON-only output; 2048 tokens is ample for component/interface lists.
+        # Using fewer output tokens preserves context headroom on small models.
+        parsed_data = client.complete_json(prompt, max_tokens=2048)
         pa = ParsedArchitecture(
             components=[_build_component(c) for c in parsed_data.get("components", [])],
             interfaces=[_build_interface(i) for i in parsed_data.get("interfaces", [])],
@@ -372,7 +396,7 @@ def parse_architecture(state: ThreatAnalysisState, config: dict) -> dict:
 # Node 2: retrieve_rag_context
 # ─────────────────────────────────────────────────────────────────────────────
 
-def retrieve_rag_context(state: ThreatAnalysisState, config: dict) -> dict:
+def retrieve_rag_context(state: ThreatAnalysisState, config: RunnableConfig) -> dict:
     """
     For each component, query the Qdrant security knowledge base and
     project history.  Assembles per-component context snippets for injection
@@ -483,7 +507,7 @@ def _analyze_single_component(
         )
 
 
-def analyze_components(state: ThreatAnalysisState, config: dict) -> dict:
+def analyze_components(state: ThreatAnalysisState, config: RunnableConfig) -> dict:
     """
     Fan-out: analyse each component independently.
     Uses a ThreadPoolExecutor for I/O-bound LLM calls so they run concurrently.
@@ -637,7 +661,7 @@ def _analyze_single_interaction(
         )
 
 
-def analyze_interactions(state: ThreatAnalysisState, config: dict) -> dict:
+def analyze_interactions(state: ThreatAnalysisState, config: RunnableConfig) -> dict:
     """Analyse each component interface for interaction-level threats."""
     import concurrent.futures
 
@@ -711,7 +735,7 @@ def analyze_interactions(state: ThreatAnalysisState, config: dict) -> dict:
 # Node 5: identify_design_flaws
 # ─────────────────────────────────────────────────────────────────────────────
 
-def identify_design_flaws(state: ThreatAnalysisState, config: dict) -> dict:
+def identify_design_flaws(state: ThreatAnalysisState, config: RunnableConfig) -> dict:
     """Identify systemic architectural weaknesses from the full analysis so far."""
     cfg: AnalysisConfig = config.get("configurable", {})
     llm_config: LLMConfig = cfg.get("llm_config", LLMConfig())
@@ -803,7 +827,7 @@ def identify_design_flaws(state: ThreatAnalysisState, config: dict) -> dict:
 # Node 6: generate_mitigations
 # ─────────────────────────────────────────────────────────────────────────────
 
-def generate_mitigations(state: ThreatAnalysisState, config: dict) -> dict:
+def generate_mitigations(state: ThreatAnalysisState, config: RunnableConfig) -> dict:
     """Generate prioritised mitigations for all threats and design flaws."""
     cfg: AnalysisConfig = config.get("configurable", {})
     llm_config: LLMConfig = cfg.get("llm_config", LLMConfig())
@@ -910,7 +934,7 @@ def generate_mitigations(state: ThreatAnalysisState, config: dict) -> dict:
 # Node 7: aggregate_report
 # ─────────────────────────────────────────────────────────────────────────────
 
-def aggregate_report(state: ThreatAnalysisState, config: dict) -> dict:
+def aggregate_report(state: ThreatAnalysisState, config: RunnableConfig) -> dict:
     """Assemble the final ThreatAnalysisReport from all pipeline outputs."""
     cfg: AnalysisConfig = config.get("configurable", {})
     llm_config: LLMConfig = cfg.get("llm_config", LLMConfig())

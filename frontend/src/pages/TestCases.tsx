@@ -254,13 +254,16 @@ const TestCases = () => {
 
   // Load saved threat model reports and TC reports on mount
   useEffect(() => {
-    setSavedReports(getThreatReports());
-    const saved = getTestCaseReports();
-    setTcReports(saved);
-    // Restore rawOutput from the most recent completed agent TC report
-    // so the "Raw JSON" download button survives a page refresh.
-    const latestWithRaw = saved.find((r) => r.status === "completed" && r.rawOutput);
-    if (latestWithRaw?.rawOutput) setRawOutput(latestWithRaw.rawOutput);
+    const load = async () => {
+      const [threats, saved] = await Promise.all([getThreatReports(), getTestCaseReports()]);
+      setSavedReports(threats);
+      setTcReports(saved);
+      // Restore rawOutput from the most recent completed agent TC report
+      // so the "Raw JSON" download button survives a page refresh.
+      const latestWithRaw = saved.find((r) => r.status === "completed" && r.rawOutput);
+      if (latestWithRaw?.rawOutput) setRawOutput(latestWithRaw.rawOutput);
+    };
+    load();
   }, []);
 
   const handleSelectReport = (report: ThreatReport) => {
