@@ -42,3 +42,9 @@ markdown>=3.5.0
 # Diagram Parsing
 vsdx>=0.5.10
 pillow>=10.0.0
+
+# Component-Wise Threat Analysis (LangGraph + RAG)
+langgraph>=0.2.0
+langchain-core>=0.3.0
+qdrant-client>=1.12.0
+sentence-transformers>=3.0.0

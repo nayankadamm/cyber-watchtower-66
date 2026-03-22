@@ -1,10 +1,13 @@
+import { API_BASE_URL } from "./api";
+
 export interface ThreatReport {
-  id: string;
+  id: number;
+  userId: number;
   filename: string;
   framework: string;
   frameworkLabel: string;
   analysisMode: string;
-  domain: string;
+  domain?: string;
   compliance: string[];
   model: string;
   service: string;
@@ -14,10 +17,12 @@ export interface ThreatReport {
   status?: "running" | "completed" | "failed";
   error?: string;
   sourceArchitecture?: string;
+  createdAt: string;
 }
 
 export interface TestCaseReport {
-  id: string;
+  id: number;
+  userId: number;
   sourceLabel: string;
   model: string;
   service: string;
@@ -32,7 +37,8 @@ export interface TestCaseReport {
   jobId?: string;
   status?: "running" | "completed" | "failed";
   error?: string;
-  rawOutput?: string;  // raw first-attempt LLM output — stored for manual repair & re-upload
+  rawOutput?: string;
+  createdAt: string;
 }
 
 export interface TestCaseMeta {
@@ -61,7 +67,6 @@ export interface TestCasePrecondition {
   type: string;
   url?: string;
   expected_status?: number;
-  /** Legacy plain-string precondition */
   label?: string;
 }
 
@@ -85,7 +90,6 @@ export interface TestCase {
   preconditions?: (TestCasePrecondition | string)[];
   assertions?: TestCaseAssertion[];
   references?: string[];
-  /** Legacy v1 fields — kept for backward compat */
   steps?: string[];
   expected_result?: string;
   tools?: string[];
@@ -97,102 +101,398 @@ export interface TestCaseSummary {
   coverage?: string[];
 }
 
-const STORAGE_KEY = "cyber_watchtower_threat_reports";
-const TC_STORAGE_KEY = "cyber_watchtower_tc_reports";
-
-/** Generate a UUID v4 string with broad compatibility (works without HTTPS / secure context). */
-function generateUUID(): string {
-  // Prefer native randomUUID when available (secure contexts)
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  // Fallback: use crypto.getRandomValues (works in all modern browsers, even over HTTP)
-  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
-    return "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => {
-      const n = Number(c);
-      return (n ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (n / 4)))).toString(16);
-    });
-  }
-  // Last resort: Math.random-based (not cryptographically secure but functional)
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
-  });
+/**
+ * Get the Bearer token from localStorage
+ */
+function getAuthToken(): string {
+  return localStorage.getItem("token") || "";
 }
 
-export function getThreatReports(): ThreatReport[] {
+/**
+ * Get all threat model reports for the current user
+ */
+export async function getThreatReports(): Promise<ThreatReport[]> {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw) as ThreatReport[];
-  } catch {
+    const token = getAuthToken();
+    const res = await fetch(`${API_BASE_URL}/api/v1/reports/threat-models`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (res.status === 401) {
+      window.location.href = "/login";
+      return [];
+    }
+
+    if (!res.ok) {
+      console.error("Failed to fetch threat reports:", res.statusText);
+      return [];
+    }
+
+    const data = await res.json();
+    return data as ThreatReport[];
+  } catch (error) {
+    console.error("Error fetching threat reports:", error);
     return [];
   }
 }
 
-export function saveThreatReport(report: Partial<ThreatReport> & Omit<ThreatReport, "id">): ThreatReport {
-  const reports = getThreatReports();
-  // Check if we are updating an existing report (e.g., job completion)
-  if (report.id) {
-    const index = reports.findIndex((r) => r.id === report.id);
-    if (index !== -1) {
-      reports[index] = { ...reports[index], ...report } as ThreatReport;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(reports));
-      return reports[index];
+/**
+ * Create a new threat model report
+ */
+export async function createThreatReport(
+  report: Omit<ThreatReport, "id" | "userId" | "createdAt">
+): Promise<ThreatReport | null> {
+  try {
+    const token = getAuthToken();
+    const res = await fetch(`${API_BASE_URL}/api/v1/reports/threat-models`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        filename: report.filename,
+        framework: report.framework,
+        framework_label: report.frameworkLabel,
+        analysis_mode: report.analysisMode,
+        domain: report.domain,
+        compliance: report.compliance,
+        model: report.model,
+        service: report.service,
+        timestamp: report.timestamp,
+        content: report.content,
+        job_id: report.jobId,
+        status: report.status,
+        error: report.error,
+        source_architecture: report.sourceArchitecture,
+      }),
+    });
+
+    if (res.status === 401) {
+      window.location.href = "/login";
+      return null;
     }
+
+    if (!res.ok) {
+      console.error("Failed to create threat report:", res.statusText);
+      return null;
+    }
+
+    const data = await res.json();
+    return data as ThreatReport;
+  } catch (error) {
+    console.error("Error creating threat report:", error);
+    return null;
   }
-  const newReport: ThreatReport = { ...report, id: report.id || generateUUID() } as ThreatReport;
-  // Most recent first
-  reports.unshift(newReport);
-  // Cap at 50 stored reports
-  const capped = reports.slice(0, 50);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(capped));
-  return newReport;
 }
 
-export function deleteThreatReport(id: string): void {
-  const reports = getThreatReports().filter((r) => r.id !== id);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(reports));
+/**
+ * Update an existing threat model report (partial update)
+ */
+export async function updateThreatReport(
+  id: number,
+  updates: Partial<Omit<ThreatReport, "id" | "userId" | "createdAt">>
+): Promise<ThreatReport | null> {
+  try {
+    const token = getAuthToken();
+    
+    const payload: Record<string, any> = {};
+    if (updates.filename !== undefined) payload.filename = updates.filename;
+    if (updates.framework !== undefined) payload.framework = updates.framework;
+    if (updates.frameworkLabel !== undefined) payload.framework_label = updates.frameworkLabel;
+    if (updates.analysisMode !== undefined) payload.analysis_mode = updates.analysisMode;
+    if (updates.domain !== undefined) payload.domain = updates.domain;
+    if (updates.compliance !== undefined) payload.compliance = updates.compliance;
+    if (updates.model !== undefined) payload.model = updates.model;
+    if (updates.service !== undefined) payload.service = updates.service;
+    if (updates.timestamp !== undefined) payload.timestamp = updates.timestamp;
+    if (updates.content !== undefined) payload.content = updates.content;
+    if (updates.jobId !== undefined) payload.job_id = updates.jobId;
+    if (updates.status !== undefined) payload.status = updates.status;
+    if (updates.error !== undefined) payload.error = updates.error;
+    if (updates.sourceArchitecture !== undefined) payload.source_architecture = updates.sourceArchitecture;
+
+    const res = await fetch(`${API_BASE_URL}/api/v1/reports/threat-models/${id}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (res.status === 401) {
+      window.location.href = "/login";
+      return null;
+    }
+
+    if (!res.ok) {
+      console.error("Failed to update threat report:", res.statusText);
+      return null;
+    }
+
+    const data = await res.json();
+    return data as ThreatReport;
+  } catch (error) {
+    console.error("Error updating threat report:", error);
+    return null;
+  }
 }
 
-export function clearThreatReports(): void {
-  localStorage.removeItem(STORAGE_KEY);
+/**
+ * Delete a specific threat model report
+ */
+export async function deleteThreatReport(id: number): Promise<boolean> {
+  try {
+    const token = getAuthToken();
+    const res = await fetch(`${API_BASE_URL}/api/v1/reports/threat-models/${id}`, {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (res.status === 401) {
+      window.location.href = "/login";
+      return false;
+    }
+
+    return res.ok;
+  } catch (error) {
+    console.error("Error deleting threat report:", error);
+    return false;
+  }
+}
+
+/**
+ * Delete all threat model reports for the current user
+ */
+export async function clearThreatReports(): Promise<boolean> {
+  try {
+    const token = getAuthToken();
+    const res = await fetch(`${API_BASE_URL}/api/v1/reports/threat-models`, {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (res.status === 401) {
+      window.location.href = "/login";
+      return false;
+    }
+
+    return res.ok;
+  } catch (error) {
+    console.error("Error clearing threat reports:", error);
+    return false;
+  }
 }
 
 // ── Test Case Reports ──────────────────────────────────────────────────────
 
-export function getTestCaseReports(): TestCaseReport[] {
+/**
+ * Get all test case reports for the current user
+ */
+export async function getTestCaseReports(): Promise<TestCaseReport[]> {
   try {
-    const raw = localStorage.getItem(TC_STORAGE_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw) as TestCaseReport[];
-  } catch {
+    const token = getAuthToken();
+    const res = await fetch(`${API_BASE_URL}/api/v1/reports/test-cases`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (res.status === 401) {
+      window.location.href = "/login";
+      return [];
+    }
+
+    if (!res.ok) {
+      console.error("Failed to fetch test case reports:", res.statusText);
+      return [];
+    }
+
+    const data = await res.json();
+    return data as TestCaseReport[];
+  } catch (error) {
+    console.error("Error fetching test case reports:", error);
     return [];
   }
 }
 
-export function saveTestCaseReport(report: Partial<TestCaseReport> & Omit<TestCaseReport, "id">): TestCaseReport {
-  const reports = getTestCaseReports();
-  if (report.id) {
-    const index = reports.findIndex((r) => r.id === report.id);
-    if (index !== -1) {
-      reports[index] = { ...reports[index], ...report } as TestCaseReport;
-      localStorage.setItem(TC_STORAGE_KEY, JSON.stringify(reports));
-      return reports[index];
+/**
+ * Create a new test case report
+ */
+export async function createTestCaseReport(
+  report: Omit<TestCaseReport, "id" | "userId" | "createdAt">
+): Promise<TestCaseReport | null> {
+  try {
+    const token = getAuthToken();
+    const res = await fetch(`${API_BASE_URL}/api/v1/reports/test-cases`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        source_label: report.sourceLabel,
+        model: report.model,
+        service: report.service,
+        timestamp: report.timestamp,
+        total_tests: report.totalTests,
+        by_risk: report.byRisk,
+        coverage: report.coverage,
+        test_cases: report.testCases,
+        summary: report.summary,
+        meta: report.meta,
+        content: report.content,
+        job_id: report.jobId,
+        status: report.status,
+        error: report.error,
+        raw_output: report.rawOutput,
+      }),
+    });
+
+    if (res.status === 401) {
+      window.location.href = "/login";
+      return null;
     }
+
+    if (!res.ok) {
+      console.error("Failed to create test case report:", res.statusText);
+      return null;
+    }
+
+    const data = await res.json();
+    return data as TestCaseReport;
+  } catch (error) {
+    console.error("Error creating test case report:", error);
+    return null;
   }
-  const newReport: TestCaseReport = { ...report, id: report.id || generateUUID() } as TestCaseReport;
-  reports.unshift(newReport);
-  const capped = reports.slice(0, 50);
-  localStorage.setItem(TC_STORAGE_KEY, JSON.stringify(capped));
-  return newReport;
 }
 
-export function deleteTestCaseReport(id: string): void {
-  const reports = getTestCaseReports().filter((r) => r.id !== id);
-  localStorage.setItem(TC_STORAGE_KEY, JSON.stringify(reports));
+/**
+ * Update an existing test case report (partial update)
+ */
+export async function updateTestCaseReport(
+  id: number,
+  updates: Partial<Omit<TestCaseReport, "id" | "userId" | "createdAt">>
+): Promise<TestCaseReport | null> {
+  try {
+    const token = getAuthToken();
+    
+    const payload: Record<string, any> = {};
+    if (updates.sourceLabel !== undefined) payload.source_label = updates.sourceLabel;
+    if (updates.model !== undefined) payload.model = updates.model;
+    if (updates.service !== undefined) payload.service = updates.service;
+    if (updates.timestamp !== undefined) payload.timestamp = updates.timestamp;
+    if (updates.totalTests !== undefined) payload.total_tests = updates.totalTests;
+    if (updates.byRisk !== undefined) payload.by_risk = updates.byRisk;
+    if (updates.coverage !== undefined) payload.coverage = updates.coverage;
+    if (updates.testCases !== undefined) payload.test_cases = updates.testCases;
+    if (updates.summary !== undefined) payload.summary = updates.summary;
+    if (updates.meta !== undefined) payload.meta = updates.meta;
+    if (updates.content !== undefined) payload.content = updates.content;
+    if (updates.jobId !== undefined) payload.job_id = updates.jobId;
+    if (updates.status !== undefined) payload.status = updates.status;
+    if (updates.error !== undefined) payload.error = updates.error;
+    if (updates.rawOutput !== undefined) payload.raw_output = updates.rawOutput;
+
+    const res = await fetch(`${API_BASE_URL}/api/v1/reports/test-cases/${id}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (res.status === 401) {
+      window.location.href = "/login";
+      return null;
+    }
+
+    if (!res.ok) {
+      console.error("Failed to update test case report:", res.statusText);
+      return null;
+    }
+
+    const data = await res.json();
+    return data as TestCaseReport;
+  } catch (error) {
+    console.error("Error updating test case report:", error);
+    return null;
+  }
 }
 
-export function clearTestCaseReports(): void {
-  localStorage.removeItem(TC_STORAGE_KEY);
+/**
+ * Delete a specific test case report
+ */
+export async function deleteTestCaseReport(id: number): Promise<boolean> {
+  try {
+    const token = getAuthToken();
+    const res = await fetch(`${API_BASE_URL}/api/v1/reports/test-cases/${id}`, {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (res.status === 401) {
+      window.location.href = "/login";
+      return false;
+    }
+
+    return res.ok;
+  } catch (error) {
+    console.error("Error deleting test case report:", error);
+    return false;
+  }
+}
+
+/**
+ * Delete all test case reports for the current user
+ */
+export async function clearTestCaseReports(): Promise<boolean> {
+  try {
+    const token = getAuthToken();
+    const res = await fetch(`${API_BASE_URL}/api/v1/reports/test-cases`, {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (res.status === 401) {
+      window.location.href = "/login";
+      return false;
+    }
+
+    return res.ok;
+  } catch (error) {
+    console.error("Error clearing test case reports:", error);
+    return false;
+  }
+}
+
+// Legacy compatibility: Old function names that map to create/update
+export async function saveThreatReport(
+  report: Omit<ThreatReport, "id" | "userId" | "createdAt">
+): Promise<ThreatReport | null> {
+  if ("id" in (report as any) && (report as any).id) {
+    return updateThreatReport((report as any).id, report);
+  }
+  return createThreatReport(report);
+}
+
+export async function saveTestCaseReport(
+  report: Omit<TestCaseReport, "id" | "userId" | "createdAt">
+): Promise<TestCaseReport | null> {
+  if ("id" in (report as any) && (report as any).id) {
+    return updateTestCaseReport((report as any).id, report);
+  }
+  return createTestCaseReport(report);
 }

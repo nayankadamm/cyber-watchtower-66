@@ -38,6 +38,8 @@ import {
   getTestCaseReports,
   deleteTestCaseReport,
   clearTestCaseReports,
+  updateThreatReport,
+  updateTestCaseReport,
   saveTestCaseReport,
   TestCaseReport,
   saveThreatReport
@@ -138,8 +140,7 @@ function ReportCard({ report, onDelete, onRefresh, onRetry }: { report: ThreatRe
         const job = await res.json();
         
         if (job.status === "completed" && job.result) {
-          saveThreatReport({
-            ...report,
+          await updateThreatReport(report.id, {
             status: "completed",
             content: job.result.threat_model,
           });
@@ -147,8 +148,7 @@ function ReportCard({ report, onDelete, onRefresh, onRetry }: { report: ThreatRe
           onRefresh();
           clearInterval(interval);
         } else if (job.status === "failed") {
-          saveThreatReport({
-            ...report,
+          await updateThreatReport(report.id, {
             status: "failed",
             error: job.error,
           });
@@ -368,8 +368,7 @@ function TestCaseReportCard({ report, onDelete, onRefresh, onRetry }: { report: 
             });
           }
 
-          saveTestCaseReport({
-            ...report,
+          await updateTestCaseReport(report.id, {
             status: "completed",
             totalTests: sum?.total_tests ?? cases.length,
             byRisk: sum?.by_risk ?? {},
@@ -382,8 +381,7 @@ function TestCaseReportCard({ report, onDelete, onRefresh, onRetry }: { report: 
           onRefresh();
           clearInterval(interval);
         } else if (job.status === "failed") {
-          saveTestCaseReport({
-            ...report,
+          await updateTestCaseReport(report.id, {
             status: "failed",
             error: job.error,
           });
@@ -735,37 +733,55 @@ const Reports = () => {
   const [reports, setReports] = useState<ThreatReport[]>([]);
   const [tcReports, setTcReports] = useState<TestCaseReport[]>([]);
 
-  const refreshReports = () => {
-    setReports(getThreatReports());
-    setTcReports(getTestCaseReports());
+  const refreshReports = async () => {
+    const threats = await getThreatReports();
+    const tests = await getTestCaseReports();
+    setReports(threats);
+    setTcReports(tests);
   };
 
   useEffect(() => {
     refreshReports();
   }, []);
 
-  const handleDelete = (id: string) => {
-    deleteThreatReport(id);
-    setReports(getThreatReports());
-    toast.success("Report deleted");
+  const handleDelete = async (id: number) => {
+    const success = await deleteThreatReport(id);
+    if (success) {
+      refreshReports();
+      toast.success("Report deleted");
+    } else {
+      toast.error("Failed to delete report");
+    }
   };
 
-  const handleClearAll = () => {
-    clearThreatReports();
-    setReports([]);
-    toast.success("All reports cleared");
+  const handleClearAll = async () => {
+    const success = await clearThreatReports();
+    if (success) {
+      setReports([]);
+      toast.success("All reports cleared");
+    } else {
+      toast.error("Failed to clear reports");
+    }
   };
 
-  const handleDeleteTC = (id: string) => {
-    deleteTestCaseReport(id);
-    setTcReports(getTestCaseReports());
-    toast.success("Test case report deleted");
+  const handleDeleteTC = async (id: number) => {
+    const success = await deleteTestCaseReport(id);
+    if (success) {
+      refreshReports();
+      toast.success("Test case report deleted");
+    } else {
+      toast.error("Failed to delete test case report");
+    }
   };
 
-  const handleClearAllTC = () => {
-    clearTestCaseReports();
-    setTcReports([]);
-    toast.success("All test case reports cleared");
+  const handleClearAllTC = async () => {
+    const success = await clearTestCaseReports();
+    if (success) {
+      setTcReports([]);
+      toast.success("All test case reports cleared");
+    } else {
+      toast.error("Failed to clear test case reports");
+    }
   };
 
   const handleRetryThreatModel = async (report: ThreatReport) => {
@@ -790,14 +806,15 @@ const Reports = () => {
       if (!response.ok) throw new Error("Failed to restart job");
       const { job_id } = await response.json();
 
-      saveThreatReport({
-        ...report,
+      const updated = await updateThreatReport(report.id, {
         jobId: job_id,
         status: "running",
         error: undefined
       });
       
-      refreshReports();
+      if (updated) {
+        refreshReports();
+      }
       toast.success("Job restarted successfully");
     } catch (e: any) {
       toast.error(`Retry failed: ${e.message}`);
@@ -828,15 +845,18 @@ const Reports = () => {
       if (!response.ok) throw new Error("Failed to restart job");
       const { job_id } = await response.json();
 
-      saveTestCaseReport({
-        ...report,
+      const updated = await updateTestCaseReport(report.id, {
         jobId: job_id,
         status: "running",
         error: undefined
       });
       
-      refreshReports();
-      toast.success("Test case job restarted successfully");
+      if (updated) {
+        refreshReports();
+        toast.success("Test case job restarted successfully");
+      } else {
+        toast.error("Failed to update report");
+      }
     } catch (e: any) {
       toast.error(`Retry failed: ${e.message}`);
     }

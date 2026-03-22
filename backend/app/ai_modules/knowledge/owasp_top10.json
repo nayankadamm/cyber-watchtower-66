@@ -1,0 +1,170 @@
+{
+  "items": [
+    {
+      "id": "A01-2021",
+      "title": "Broken Access Control",
+      "description": "Restrictions on what authenticated users are allowed to do are often not properly enforced. Attackers can exploit these flaws to access unauthorized functionality and/or data, such as access other users' accounts, view sensitive files, modify other users' data, change access rights, etc.",
+      "cwe_id": "CWE-284",
+      "category": "Authorization",
+      "examples": [
+        "Violation of the principle of least privilege or deny by default",
+        "Bypassing access control checks by modifying the URL, internal application state, or the HTML page",
+        "Permitting viewing or editing someone else's account, by providing its unique identifier (insecure direct object references)",
+        "Accessing API with missing access controls for POST, PUT and DELETE",
+        "Elevation of privilege — Acting as a user without being logged in, or acting as an admin when logged in as a user"
+      ],
+      "mitigation": "Implement access control as a trusted server-side module. Deny by default. Log access control failures, alert admins when appropriate. Rate limit API and controller access. Invalidate stateful session identifiers after logout. Use automated testing to find access control flaws.",
+      "attack_vector": "Network",
+      "severity": "Critical"
+    },
+    {
+      "id": "A02-2021",
+      "title": "Cryptographic Failures",
+      "description": "Sensitive data (passwords, credit card numbers, health records, personal information, business secrets) require extra protection, especially if data falls under privacy laws. Failures include transmitting data in clear text, weak or outdated algorithms, weak key generation, missing encryption at rest or in transit.",
+      "cwe_id": "CWE-310",
+      "category": "Cryptography",
+      "examples": [
+        "Data transmitted in clear text using HTTP, SMTP, FTP",
+        "Sensitive data stored in clear text including backups",
+        "Old or weak cryptographic algorithms still in use (MD5, SHA1, RC4, DES)",
+        "Weak cryptographic key generation or missing key rotation",
+        "Encryption not enforced — missing HSTS, certificate validation issues"
+      ],
+      "mitigation": "Classify all data processed. Apply controls based on classification. Don't store sensitive data unnecessarily. Encrypt all sensitive data at rest and in transit. Use strong adaptive and salted hashing for passwords. Disable caching for sensitive data responses.",
+      "attack_vector": "Network",
+      "severity": "High"
+    },
+    {
+      "id": "A03-2021",
+      "title": "Injection",
+      "description": "Injection flaws, such as SQL, NoSQL, OS command, LDAP, XPath injection occur when untrusted data is sent to an interpreter as part of a command or query. Hostile data can trick the interpreter into executing unintended commands or accessing data without proper authorization.",
+      "cwe_id": "CWE-89",
+      "category": "Injection",
+      "examples": [
+        "SQL injection via user-supplied parameters",
+        "OS Command injection when the application passes unsafe user data to a system shell",
+        "LDAP injection in directory queries",
+        "XPath/XML injection in XML parsers",
+        "NoSQL injection in MongoDB and other NoSQL databases"
+      ],
+      "mitigation": "Use a safe API that avoids using the interpreter entirely or provides a parameterized interface. Use positive server-side input validation. Escape special characters for dynamic queries. Use LIMIT and other SQL controls within queries to prevent mass disclosure.",
+      "attack_vector": "Network",
+      "severity": "Critical"
+    },
+    {
+      "id": "A04-2021",
+      "title": "Insecure Design",
+      "description": "A new category focused on risks related to design and architectural flaws. Insecure design is not the source of all other risk categories. There is a difference between insecure design and insecure implementation.",
+      "cwe_id": "CWE-657",
+      "category": "Design",
+      "examples": [
+        "A credential recovery workflow that uses secret questions — this is insecure design",
+        "Lack of threat modeling during design phase",
+        "Missing or ineffective control design for business logic attacks"
+      ],
+      "mitigation": "Use a secure development lifecycle (SDLC). Establish and use a library of secure design patterns. Use threat modeling for critical authentication, access control, business logic, and key flows. Integrate security language and controls into user stories.",
+      "attack_vector": "Multiple",
+      "severity": "High"
+    },
+    {
+      "id": "A05-2021",
+      "title": "Security Misconfiguration",
+      "description": "The most commonly seen issue. Includes missing appropriate security hardening, improperly configured cloud service permissions, unnecessary features enabled, default accounts/passwords, overly informative error messages, missing security headers.",
+      "cwe_id": "CWE-16",
+      "category": "Configuration",
+      "examples": [
+        "Unnecessary features enabled or installed (ports, services, accounts, privileges)",
+        "Default accounts and their passwords still enabled and unchanged",
+        "Error handling reveals stack traces or overly informative error messages",
+        "Missing or improperly configured security headers",
+        "Outdated or vulnerable components in use"
+      ],
+      "mitigation": "Implement repeatable hardening process. Remove or do not install unused features, frameworks, dependencies. Review and update configurations as part of patches. Automated process to verify the effectiveness of configurations in all environments. Segmented application architecture.",
+      "attack_vector": "Network",
+      "severity": "High"
+    },
+    {
+      "id": "A06-2021",
+      "title": "Vulnerable and Outdated Components",
+      "description": "Components (libraries, frameworks, other software modules) run with the same privileges as the application. If a vulnerable component is exploited, such an attack can facilitate serious data loss or server takeover.",
+      "cwe_id": "CWE-1035",
+      "category": "Dependencies",
+      "examples": [
+        "Using components with known CVEs",
+        "Unsupported software that no longer receives security patches",
+        "Software asset inventory not maintained",
+        "Dependencies not scanned regularly"
+      ],
+      "mitigation": "Remove unused dependencies, features, components, files, documentation. Continuously inventory versions using tools like OWASP Dependency Check, retire.js. Monitor NVD/CVE databases. Subscribe to security bulletins. Use SCA tools in CI/CD pipeline.",
+      "attack_vector": "Network",
+      "severity": "High"
+    },
+    {
+      "id": "A07-2021",
+      "title": "Identification and Authentication Failures",
+      "description": "This category includes authentication-related weaknesses: weak passwords, credential stuffing, poor session management, missing multi-factor authentication, insecure password recovery flows.",
+      "cwe_id": "CWE-287",
+      "category": "Authentication",
+      "examples": [
+        "Permits automated attacks such as credential stuffing",
+        "Permits brute force or automated attacks",
+        "Permits default/weak/well-known passwords",
+        "Uses weak or ineffective credential recovery and forgot-password processes",
+        "Stores passwords in plain text, encrypted, or with weak hashes",
+        "Missing or ineffective multi-factor authentication"
+      ],
+      "mitigation": "Implement MFA. Do not ship or deploy with default credentials. Implement weak-password checks. Align password length, complexity and rotation policies with NIST 800-63. Limit failed login attempt rates. Use server-side session manager that generates new random high-entropy session ID after login.",
+      "attack_vector": "Network",
+      "severity": "Critical"
+    },
+    {
+      "id": "A08-2021",
+      "title": "Software and Data Integrity Failures",
+      "description": "Code and infrastructure that does not protect against integrity violations. Includes insecure deserialization, unsigned updates, untrusted plugins/modules, CI/CD pipeline vulnerabilities, and XSS via CDN without Subresource Integrity.",
+      "cwe_id": "CWE-345",
+      "category": "Integrity",
+      "examples": [
+        "Insecure deserialization allowing remote code execution",
+        "Auto-update functionality without integrity verification",
+        "Untrusted code from npm/PyPI without verification in CI/CD",
+        "Using unsigned packages or libraries"
+      ],
+      "mitigation": "Use digital signatures or similar mechanisms to verify software and data is from the expected source. Ensure libraries and dependencies (e.g. npm, Maven) are consuming trusted repositories. Use a software supply chain security tool (e.g. OWASP Dependency Check, bundleaudit). Ensure CI/CD pipeline has proper segmentation, configuration, and access control to ensure the integrity of code flowing through the build and deploy processes.",
+      "attack_vector": "Network",
+      "severity": "High"
+    },
+    {
+      "id": "A09-2021",
+      "title": "Security Logging and Monitoring Failures",
+      "description": "Insufficient logging and monitoring, coupled with missing or ineffective integration with incident response, allows attackers to further attack systems, maintain persistence, pivot to more systems, and tamper, extract, or destroy data.",
+      "cwe_id": "CWE-778",
+      "category": "Monitoring",
+      "examples": [
+        "Auditable events (logins, failed logins, high-value transactions) are not logged",
+        "Warnings and errors generate no, inadequate, or unclear log messages",
+        "Logs of applications and APIs are not monitored for suspicious activity",
+        "Logs only stored locally",
+        "No alerting thresholds and response escalation processes"
+      ],
+      "mitigation": "Ensure all login, access control, and server-side input validation failures are logged with sufficient user context to identify suspicious or malicious accounts. Ensure logs are generated in a format that log management solutions can easily consume. Ensure log data is encoded correctly to prevent injections or attacks on the logging or monitoring systems. Ensure high-value transactions have an audit trail with integrity controls.",
+      "attack_vector": "Multiple",
+      "severity": "Medium"
+    },
+    {
+      "id": "A10-2021",
+      "title": "Server-Side Request Forgery (SSRF)",
+      "description": "SSRF flaws occur whenever a web application is fetching a remote resource without validating the user-supplied URL. It allows an attacker to coerce the application to send a crafted request to an unexpected destination, even when protected by a firewall, VPN, or another type of network access control list (ACL).",
+      "cwe_id": "CWE-918",
+      "category": "Injection",
+      "examples": [
+        "Fetching URLs from user input without validation",
+        "Accessing cloud metadata endpoints via SSRF (169.254.169.254)",
+        "Scanning internal network services via SSRF",
+        "Loading files from user-supplied paths"
+      ],
+      "mitigation": "Sanitize and validate all client-supplied input data. Enforce URL schema, port, and destination with a positive allow list. Do not send raw responses to clients. Disable HTTP redirections. Use network-level controls to block all but necessary intranet traffic in firewalls and network ACLs.",
+      "attack_vector": "Network",
+      "severity": "High"
+    }
+  ]
+}

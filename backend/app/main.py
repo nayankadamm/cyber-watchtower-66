@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 import os
 from app.database import get_db
 from app.models import User, Scan
-from app.api.v1.endpoints import auth, users, scans, ai_services
+from app.api.v1.endpoints import auth, users, scans, ai_services, reports, threat_analysis
 
 # NOTE: Schema is managed by Alembic migrations (alembic upgrade head).
 # Do NOT call Base.metadata.create_all() here — it conflicts with Alembic.
@@ -39,6 +39,32 @@ app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
 app.include_router(users.router, prefix="/api/v1/users", tags=["Users"])
 app.include_router(scans.router, prefix="/api/v1/scans", tags=["Scans"])
 app.include_router(ai_services.router, prefix="/api/v1/ai", tags=["AI Services"])
+app.include_router(reports.router, prefix="/api/v1/reports", tags=["Reports"])
+app.include_router(threat_analysis.router, prefix="/api/v1/threat-analysis", tags=["Threat Analysis"])
+
+
+@app.on_event("startup")
+async def startup_event():
+    """
+    On startup: warm up the RAG service (ingest security KB into Qdrant if not done yet).
+    Runs in a background thread so it doesn't block app startup.
+    """
+    import asyncio
+    import logging
+    logger = logging.getLogger("app.startup")
+    try:
+        loop = asyncio.get_event_loop()
+        from app.ai_modules.core.rag_service import get_rag_service
+        rag = get_rag_service()
+        if rag.is_available():
+            logger.info("[Startup] Bootstrapping RAG service in background …")
+            await loop.run_in_executor(None, lambda: rag.ensure_collections() or rag.ingest_security_kb())
+            logger.info("[Startup] RAG bootstrap complete")
+        else:
+            logger.warning("[Startup] Qdrant not available — RAG will be disabled at runtime")
+    except Exception as exc:
+        logging.getLogger("app.startup").warning("[Startup] RAG bootstrap failed (non-fatal): %s", exc)
+
 
 # Root endpoint
 @app.get("/")

@@ -12,7 +12,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TestTube, Loader2, Download, AlertCircle, CheckCircle, Info, RefreshCw, Brain, Clipboard, FileUp, History, FileText, X, Sparkles, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { getThreatReports, saveTestCaseReport, getTestCaseReports, deleteTestCaseReport, type ThreatReport, type TestCaseReport as TCReport } from "@/lib/threat-reports";
+import { getThreatReports, createTestCaseReport, updateTestCaseReport, getTestCaseReports, deleteTestCaseReport, type ThreatReport, type TestCaseReport as TCReport } from "@/lib/threat-reports";
 import { API_BASE_URL } from "@/lib/api";
 
 interface TestCaseTool {
@@ -348,7 +348,7 @@ const TestCases = () => {
         : "Free Text";
 
       // Save initial running report
-      const initialReport = saveTestCaseReport({
+      const initialReport = await createTestCaseReport({
         sourceLabel: srcLabel,
         model: selectedModel,
         service: serverType,
@@ -362,6 +362,12 @@ const TestCases = () => {
         jobId: job_id,
         status: "running"
       });
+      
+      if (!initialReport) {
+        toast.error("Failed to create test case report");
+        setIsGenerating(false);
+        return;
+      }
 
       // Polling mechanism
       const pollInterval = setInterval(async () => {
@@ -483,8 +489,7 @@ const TestCases = () => {
             }
 
             // Update Report
-            saveTestCaseReport({
-              ...initialReport,
+            await updateTestCaseReport(initialReport.id, {
               status: "completed",
               totalTests: sum?.total_tests ?? cases.length,
               byRisk: sum?.by_risk ?? {},
@@ -501,8 +506,7 @@ const TestCases = () => {
             setIsGenerating(false);
             setCurrentPhase("Job Failed");
             
-            saveTestCaseReport({
-              ...initialReport,
+            await updateTestCaseReport(initialReport.id, {
               status: "failed",
               error: jobData.error
             });
@@ -578,7 +582,7 @@ const TestCases = () => {
         ? inputFile.name
         : "Free Text";
 
-      const initialReport = saveTestCaseReport({
+      const initialReport = await createTestCaseReport({
         sourceLabel: srcLabel,
         model: selectedModel,
         service: serverType,
@@ -592,6 +596,12 @@ const TestCases = () => {
         jobId: job_id,
         status: "running",
       });
+      
+      if (!initialReport) {
+        toast.error("Failed to create test case report");
+        setIsGeneratingAgent(false);
+        return;
+      }
 
       const pollInterval = setInterval(async () => {
         try {
@@ -657,8 +667,7 @@ const TestCases = () => {
               });
             }
 
-            saveTestCaseReport({
-              ...initialReport,
+            await updateTestCaseReport(initialReport.id, {
               status: "completed",
               totalTests: sum?.total_tests ?? cases.length,
               byRisk: sum?.by_risk ?? {},
@@ -679,7 +688,7 @@ const TestCases = () => {
             clearInterval(pollInterval);
             setIsGeneratingAgent(false);
             setCurrentPhase("[Agent] Failed");
-            saveTestCaseReport({ ...initialReport, status: "failed", error: jobData.error });
+            await updateTestCaseReport(initialReport.id, { status: "failed", error: jobData.error });
             toast.error(`Agent job failed: ${jobData.error}`);
           } else {
             setCurrentPhase(`[Agent] Running reflexion loop... (${jobData.progress ?? 0}%)`);
@@ -752,7 +761,7 @@ const TestCases = () => {
       setSummary(sum);
       setCurrentPhase("Fixed JSON loaded!");
       const warns = data.validation_errors?.length ?? 0;
-      saveTestCaseReport({
+      const saved = await createTestCaseReport({
         sourceLabel: "Fixed JSON (manual repair)",
         model: "manual",
         service: "human",
@@ -765,7 +774,11 @@ const TestCases = () => {
         content: fixedText,
         status: "completed",
       });
-      setTcReports(getTestCaseReports());
+      
+      if (saved) {
+        const updated = await getTestCaseReports();
+        setTcReports(updated);
+      }
       if (warns > 0) {
         toast.warning(`Loaded ${cases.length} test cases with ${warns} validation warning(s)`);
       } else {

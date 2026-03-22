@@ -31,7 +31,7 @@ import {
   downloadThreatDragonJSON,
   extractMermaidFromMarkdown,
 } from "@/lib/export-utils";
-import { saveThreatReport, getThreatReports } from "@/lib/threat-reports";
+import { createThreatReport, updateThreatReport, getThreatReports } from "@/lib/threat-reports";
 
 type ServerType = "ollama" | "lmstudio" | "huggingface" | "copilot" | "openai" | "anthropic" | "gemini" | "azure" | "openrouter";
 
@@ -352,7 +352,7 @@ const ThreatModeler = () => {
       }
 
       // Save initial running report
-      const initialReport = saveThreatReport({
+      const initialReport = await createThreatReport({
         filename: selectedFile.name,
         framework,
         frameworkLabel: fw?.label ?? framework.toUpperCase(),
@@ -367,6 +367,13 @@ const ThreatModeler = () => {
         status: "running",
         sourceArchitecture: architectureContent
       });
+      
+      if (!initialReport) {
+        toast.error("Failed to create threat report");
+        setIsAnalyzing(false);
+        setIsStreaming(false);
+        return;
+      }
 
       // Rapid polling mechanism for active streaming view
       const pollInterval = setInterval(async () => {
@@ -388,9 +395,8 @@ const ThreatModeler = () => {
             });
             setCurrentPhase("Completed!");
             
-            // Re-fetch report by ID to merge updates
-            saveThreatReport({
-              ...initialReport,
+            // Update report with completed content
+            await updateThreatReport(initialReport.id, {
               status: "completed",
               content: jobData.result.threat_model
             });
@@ -401,8 +407,7 @@ const ThreatModeler = () => {
             setIsAnalyzing(false);
             setCurrentPhase("Job Failed");
             
-            saveThreatReport({
-              ...initialReport,
+            await updateThreatReport(initialReport.id, {
               status: "failed",
               error: jobData.error
             });
@@ -482,7 +487,7 @@ const ThreatModeler = () => {
 
       const fw = threatFrameworks.find((f) => f.value === framework);
 
-      const initialReport = saveThreatReport({
+      const initialReport = await createThreatReport({
         filename: selectedFile.name,
         framework,
         frameworkLabel: fw?.label ?? framework.toUpperCase(),
@@ -497,6 +502,13 @@ const ThreatModeler = () => {
         status: "running",
         sourceArchitecture: architectureContent,
       });
+      
+      if (!initialReport) {
+        toast.error("Failed to create threat report");
+        setIsAnalyzingAgent(false);
+        setIsStreaming(false);
+        return;
+      }
 
       const pollInterval = setInterval(async () => {
         try {
@@ -518,8 +530,7 @@ const ThreatModeler = () => {
               timestamp: jobData.result.timestamp,
             });
             setCurrentPhase(`Completed! (${jobData.result.retries ?? 0} repair retries)`);
-            saveThreatReport({
-              ...initialReport,
+            await updateThreatReport(initialReport.id, {
               status: "completed",
               content: threatModelText,
             });
@@ -529,7 +540,7 @@ const ThreatModeler = () => {
             setIsStreaming(false);
             setIsAnalyzingAgent(false);
             setCurrentPhase("Agent job failed");
-            saveThreatReport({ ...initialReport, status: "failed", error: jobData.error });
+            await updateThreatReport(initialReport.id, { status: "failed", error: jobData.error });
             toast.error(`Agent failed: ${jobData.error}`);
           } else {
             if (jobData.partial_content) setStreamingText(jobData.partial_content);

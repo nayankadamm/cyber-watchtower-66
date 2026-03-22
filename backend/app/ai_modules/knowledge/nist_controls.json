@@ -1,0 +1,157 @@
+{
+  "items": [
+    {
+      "id": "AC-1",
+      "control_id": "AC-1",
+      "title": "Access Control Policy and Procedures",
+      "description": "Develop, document, and disseminate an access control policy that addresses purpose, scope, roles, responsibilities, and enforcement. Review and update the policy at least annually.",
+      "category": "Access Control",
+      "mitigation": "Document and enforce access control policy. Role-based access control. Least-privilege principle. Regular access reviews.",
+      "severity": "High"
+    },
+    {
+      "id": "AC-2",
+      "control_id": "AC-2",
+      "title": "Account Management",
+      "description": "Manage information system accounts including establishing, activating, modifying, reviewing, disabling, and removing accounts. Review accounts for compliance at least annually. Automatically disable inactive accounts after a defined period.",
+      "category": "Access Control",
+      "mitigation": "Automated account provisioning/deprovisioning. Regular access reviews. Disable inactive accounts. Privileged account management (PAM). Service account inventory.",
+      "severity": "High"
+    },
+    {
+      "id": "AC-3",
+      "control_id": "AC-3",
+      "title": "Access Enforcement",
+      "description": "Enforce approved authorizations for logical access to information and system resources in accordance with applicable access control policies. Implement deny-by-default.",
+      "category": "Access Control",
+      "mitigation": "Server-side access enforcement. RBAC/ABAC implementation. Deny-by-default authorization. API authorization on every endpoint.",
+      "severity": "Critical"
+    },
+    {
+      "id": "AC-17",
+      "control_id": "AC-17",
+      "title": "Remote Access",
+      "description": "Establish and document usage restrictions, configuration/connection requirements, and implementation guidance for each type of remote access allowed. Authorize remote access to the information system prior to allowing connections.",
+      "category": "Access Control",
+      "mitigation": "VPN with MFA. Zero Trust Network Access (ZTNA). Session monitoring. Certificate-based authentication. Jump servers / bastion hosts.",
+      "severity": "High"
+    },
+    {
+      "id": "AU-2",
+      "control_id": "AU-2",
+      "title": "Audit Events",
+      "description": "Identify the types of events that the system is capable of auditing in support of the audit function and coordinate the event auditing function with other organizations to ensure access to needed audit records.",
+      "category": "Audit and Accountability",
+      "mitigation": "Define and capture audit events: authentication, authorization, access to sensitive data, configuration changes, admin actions. Centralize logs to SIEM.",
+      "severity": "High"
+    },
+    {
+      "id": "AU-9",
+      "control_id": "AU-9",
+      "title": "Protection of Audit Information",
+      "description": "Protect audit information and audit tools from unauthorized access, modification, and deletion. Alert in the event of audit processing failures within the timeframe defined by the organization.",
+      "category": "Audit and Accountability",
+      "mitigation": "Immutable log storage (WORM). Separate logging account permissions from application permissions. Encrypt log data in transit and at rest. Off-site log replication.",
+      "severity": "High"
+    },
+    {
+      "id": "CM-6",
+      "control_id": "CM-6",
+      "title": "Configuration Settings",
+      "description": "Establish and document configuration settings for IT products employed within the information system that reflect the most restrictive mode consistent with operational requirements. Implement the configuration settings. Identify, document, and approve any deviations from established configuration settings.",
+      "category": "Configuration Management",
+      "mitigation": "Security baseline configurations (CIS Benchmarks). Infrastructure-as-Code (IaC). Drift detection. Configuration compliance scanning. Disable unnecessary services and ports.",
+      "severity": "High"
+    },
+    {
+      "id": "CM-7",
+      "control_id": "CM-7",
+      "title": "Least Functionality",
+      "description": "Configure the information system to provide only essential capabilities and prohibit or restrict the use of functions, ports, protocols, and/or services not required to perform essential organizational missions or functions.",
+      "category": "Configuration Management",
+      "mitigation": "Disable unused ports, protocols and services. Remove non-essential software. Allowlist applications. Container image hardening — minimal base images.",
+      "severity": "High"
+    },
+    {
+      "id": "IA-2",
+      "control_id": "IA-2",
+      "title": "Identification and Authentication (Organizational Users)",
+      "description": "Uniquely identify and authenticate organizational users. Implement MFA for access to privileged and non-privileged accounts. Network access to non-privileged accounts should also use MFA.",
+      "category": "Identification and Authentication",
+      "mitigation": "MFA for all users. Strong password policy. SSO with centralized IdP. Privileged Identity Management (PIM). Passwordless authentication options.",
+      "severity": "Critical"
+    },
+    {
+      "id": "IA-5",
+      "control_id": "IA-5",
+      "title": "Authenticator Management",
+      "description": "Manage information system authenticators including establishing initial authenticator content, ensuring authenticators have sufficient strength of mechanism, establishing administrative procedures for initial authenticator distribution, and implementing mechanisms for changing and refreshing authenticators.",
+      "category": "Identification and Authentication",
+      "mitigation": "Password complexity and history requirements. Credential rotation policies. Secure credential storage (hashed with bcrypt/argon2). Secrets management systems. Certificate lifecycle management.",
+      "severity": "High"
+    },
+    {
+      "id": "RA-5",
+      "control_id": "RA-5",
+      "title": "Vulnerability Monitoring and Scanning",
+      "description": "Monitor and scan for vulnerabilities in the information system and hosted applications periodically and/or when new vulnerabilities potentially affecting the system are identified and reported. Employ vulnerability scanning tools and techniques.",
+      "category": "Risk Assessment",
+      "mitigation": "Regular SAST, DAST, and IAST scanning. SCA for dependencies. Container image scanning. Cloud security posture management (CSPM). Penetration testing.",
+      "severity": "High"
+    },
+    {
+      "id": "SC-8",
+      "control_id": "SC-8",
+      "title": "Transmission Confidentiality and Integrity",
+      "description": "Implement cryptographic mechanisms to prevent unauthorized disclosure of information and detect changes to information during transmission unless otherwise protected by alternative physical safeguards.",
+      "category": "System and Communications Protection",
+      "mitigation": "TLS 1.2+ for all data in transit. Certificate validation. HSTS. Mutual TLS for service-to-service. Disable weak cipher suites. Certificate transparency.",
+      "severity": "High"
+    },
+    {
+      "id": "SC-28",
+      "control_id": "SC-28",
+      "title": "Protection of Information at Rest",
+      "description": "Protect the confidentiality and integrity of information at rest. Use cryptographic mechanisms to prevent unauthorized disclosure and modification of information at rest in information system components.",
+      "category": "System and Communications Protection",
+      "mitigation": "Database encryption at rest. Disk encryption. Database Transparent Data Encryption (TDE). Key management service (KMS). Encrypted backups.",
+      "severity": "High"
+    },
+    {
+      "id": "SI-3",
+      "control_id": "SI-3",
+      "title": "Malicious Code Protection",
+      "description": "Implement malicious code protection mechanisms at information system entry and exit points to detect and eradicate malicious code. Update malicious code protection mechanisms when new releases are available.",
+      "category": "System and Information Integrity",
+      "mitigation": "Antivirus/EDR. Web Application Firewall. Input validation. Container image scanning. Runtime threat protection.",
+      "severity": "High"
+    },
+    {
+      "id": "SI-10",
+      "control_id": "SI-10",
+      "title": "Information Input Validation",
+      "description": "Check the validity of the inputs to all information system components. Validate data for accuracy, completeness, validity, and consistency.",
+      "category": "System and Information Integrity",
+      "mitigation": "Server-side input validation. Schema validation for APIs. Parameterized queries. Output encoding. Content security policies.",
+      "severity": "High"
+    },
+    {
+      "id": "IR-4",
+      "control_id": "IR-4",
+      "title": "Incident Handling",
+      "description": "Implement an incident handling capability for security incidents that includes preparation, detection and analysis, containment, eradication, and recovery.",
+      "category": "Incident Response",
+      "mitigation": "Incident response plan. Runbooks for common incident types. SIEM with alerting. On-call rotations. Evidence preservation procedures. Post-incident reviews.",
+      "severity": "High"
+    },
+    {
+      "id": "SA-15",
+      "control_id": "SA-15",
+      "title": "Development Process, Standards and Tools",
+      "description": "Require the developer of the information system to follow a documented development process that explicitly addresses security requirements. Include security in the SDLC.",
+      "category": "System and Services Acquisition",
+      "mitigation": "Secure SDLC. Threat modeling during design. SAST/DAST in CI/CD. Security code review. Developer security training.",
+      "severity": "Medium"
+    }
+  ]
+}

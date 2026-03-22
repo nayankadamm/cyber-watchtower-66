@@ -12,33 +12,37 @@ const AIStats = () => {
   });
 
   useEffect(() => {
-    // Load reports from local storage and calculate simple stats
-    const tReports = getThreatReports();
-    const tcReports = getTestCaseReports();
-    
-    let totalTCs = 0;
-    let running = 0;
-    let completed = 0;
-    
-    tReports.forEach(r => {
-      // Legacy reports (before async generation) have no status, treat them as completed
-      const isCompleted = r.status === "completed" || (!r.status && r.status !== "failed");
-      if (isCompleted) completed++;
-      if (r.status === "running") running++;
-    });
+    // Load reports from API and calculate simple stats
+    const loadStats = async () => {
+      const tReports = await getThreatReports();
+      const tcReports = await getTestCaseReports();
+      
+      let totalTCs = 0;
+      let running = 0;
+      let completed = 0;
+      
+      tReports.forEach(r => {
+        // Legacy reports (before async generation) have no status, treat them as completed
+        const isCompleted = r.status === "completed" || (!r.status && r.status !== "failed");
+        if (isCompleted) completed++;
+        if (r.status === "running") running++;
+      });
 
-    tcReports.forEach(r => {
-      totalTCs += r.totalTests || 0;
-      const isCompleted = r.status === "completed" || (!r.status && r.status !== "failed");
-      if (isCompleted) completed++;
-      if (r.status === "running") running++;
-    });
-    setStats({
-      totalModels: tReports.length,
-      totalTestCases: totalTCs,
-      runningJobs: running,
-      completedJobs: completed
-    });
+      tcReports.forEach(r => {
+        totalTCs += r.totalTests || 0;
+        const isCompleted = r.status === "completed" || (!r.status && r.status !== "failed");
+        if (isCompleted) completed++;
+        if (r.status === "running") running++;
+      });
+      setStats({
+        totalModels: tReports.length,
+        totalTestCases: totalTCs,
+        runningJobs: running,
+        completedJobs: completed
+      });
+    };
+    
+    loadStats();
   }, []);
 
   return (

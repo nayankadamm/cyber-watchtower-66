@@ -1,0 +1,495 @@
+"""
+rag_service.py — Retrieval-Augmented Generation service backed by Qdrant.
+
+Architecture:
+  - Two Qdrant collections:
+      security_knowledge  — static knowledge base: OWASP, MITRE ATT&CK, CWE, NIST
+      project_history     — dynamic: past threat analyses stored by the pipeline
+
+  - Embeddings: sentence-transformers/all-MiniLM-L6-v2  (CPU-friendly, 384-dim)
+    Falls back gracefully when sentence-transformers is not installed.
+
+  - RAGService degrades gracefully when Qdrant is unavailable (returns empty
+    context — pipeline continues without RAG augmentation).
+
+  - Thread-safe: model is loaded once per process via module-level singleton.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+import time
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+logger = logging.getLogger("threat_analysis.rag")
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Optional dependency guards
+# ─────────────────────────────────────────────────────────────────────────────
+
+HAS_QDRANT = False
+try:
+    from qdrant_client import QdrantClient  # type: ignore
+    from qdrant_client.models import (  # type: ignore
+        Distance,
+        FieldCondition,
+        Filter,
+        MatchValue,
+        PointStruct,
+        VectorParams,
+    )
+    HAS_QDRANT = True
+except ImportError:
+    pass
+
+HAS_SENTENCE_TRANSFORMERS = False
+_embed_model = None  # module-level singleton
+
+try:
+    from sentence_transformers import SentenceTransformer  # type: ignore
+    HAS_SENTENCE_TRANSFORMERS = True
+except ImportError:
+    pass
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Configuration
+# ─────────────────────────────────────────────────────────────────────────────
+
+_DEFAULT_QDRANT_URL = os.getenv("QDRANT_URL", "http://localhost:6333")
+_EMBED_MODEL_NAME = os.getenv("RAG_EMBED_MODEL", "all-MiniLM-L6-v2")
+_EMBED_DIM = 384  # dimension for all-MiniLM-L6-v2
+_COLLECTION_KNOWLEDGE = "security_knowledge"
+_COLLECTION_HISTORY = "project_history"
+_KB_DIR = Path(__file__).parent.parent / "knowledge"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Document model
+# ─────────────────────────────────────────────────────────────────────────────
+
+@dataclass
+class Document:
+    """A retrievable knowledge chunk."""
+
+    text: str
+    metadata: Dict[str, Any] = field(default_factory=dict)
+    score: float = 0.0
+    id: Optional[str] = None
+
+    def __post_init__(self) -> None:
+        if self.id is None:
+            self.id = hashlib.md5(self.text.encode()).hexdigest()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Embedding helper
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _get_embed_model() -> Optional[Any]:
+    """Lazy-load the sentence-transformers model (once per process)."""
+    global _embed_model
+    if _embed_model is not None:
+        return _embed_model
+    if not HAS_SENTENCE_TRANSFORMERS:
+        logger.warning("[RAG] sentence-transformers not installed — RAG disabled")
+        return None
+    logger.info("[RAG] Loading embedding model: %s", _EMBED_MODEL_NAME)
+    _embed_model = SentenceTransformer(_EMBED_MODEL_NAME)
+    logger.info("[RAG] Embedding model loaded (%d-dim)", _EMBED_DIM)
+    return _embed_model
+
+
+def _embed(texts: List[str]) -> List[List[float]]:
+    """Return embeddings as list-of-lists.  Returns empty if model unavailable."""
+    model = _get_embed_model()
+    if model is None:
+        return [[] for _ in texts]
+    vecs = model.encode(texts, convert_to_numpy=True, show_progress_bar=False)
+    return vecs.tolist()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# RAGService
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+class RAGService:
+    """
+    Qdrant-backed RAG service.
+
+    Usage::
+
+        rag = RAGService()
+        if rag.is_available():
+            rag.ensure_collections()          # idempotent — call on startup
+            rag.ingest_security_kb()           # one-time KB bootstrap
+            docs = rag.query("SQL injection attack vector", top_k=5)
+            context = rag.format_context(docs)
+    """
+
+    def __init__(self, qdrant_url: str = _DEFAULT_QDRANT_URL) -> None:
+        self._url = qdrant_url
+        self._client: Optional[Any] = None
+        self._available: Optional[bool] = None
+        logger.debug("[RAG] RAGService created, url=%s", qdrant_url)
+
+    # ── Connectivity ──────────────────────────────────────────────────────
+
+    def is_available(self) -> bool:
+        """Return True if Qdrant is reachable and sentence-transformers loaded."""
+        if not HAS_QDRANT or not HAS_SENTENCE_TRANSFORMERS:
+            if self._available is not False:
+                logger.warning(
+                    "[RAG] Unavailable — qdrant_client=%s sentence_transformers=%s",
+                    HAS_QDRANT, HAS_SENTENCE_TRANSFORMERS,
+                )
+            self._available = False
+            return False
+
+        if self._available is False:
+            return False  # already confirmed down
+
+        try:
+            self._get_client().get_collections()
+            self._available = True
+            return True
+        except Exception as exc:
+            logger.warning("[RAG] Qdrant not reachable: %s", exc)
+            self._available = False
+            return False
+
+    def _get_client(self) -> Any:
+        if self._client is None:
+            if not HAS_QDRANT:
+                raise RuntimeError("qdrant-client package not installed")
+            self._client = QdrantClient(url=self._url, timeout=10)
+        return self._client
+
+    # ── Collection management ─────────────────────────────────────────────
+
+    def ensure_collections(self) -> None:
+        """Create Qdrant collections if they don't already exist (idempotent)."""
+        if not self.is_available():
+            return
+        client = self._get_client()
+        existing = {c.name for c in client.get_collections().collections}
+
+        for name in (_COLLECTION_KNOWLEDGE, _COLLECTION_HISTORY):
+            if name not in existing:
+                client.create_collection(
+                    collection_name=name,
+                    vectors_config=VectorParams(size=_EMBED_DIM, distance=Distance.COSINE),
+                )
+                logger.info("[RAG] Created collection: %s", name)
+            else:
+                logger.debug("[RAG] Collection already exists: %s", name)
+
+    def collection_count(self, collection: str) -> int:
+        """Return point count for a collection, or 0 if unavailable."""
+        if not self.is_available():
+            return 0
+        try:
+            info = self._get_client().get_collection(collection)
+            return info.points_count or 0
+        except Exception:
+            return 0
+
+    # ── Ingestion ─────────────────────────────────────────────────────────
+
+    def ingest_documents(
+        self,
+        documents: List[Document],
+        collection: str = _COLLECTION_KNOWLEDGE,
+        batch_size: int = 64,
+    ) -> int:
+        """
+        Embed and upsert documents into `collection`.
+        Returns number of documents ingested.
+        """
+        if not self.is_available():
+            logger.warning("[RAG] ingest_documents: Qdrant not available — skip")
+            return 0
+
+        client = self._get_client()
+        self.ensure_collections()
+
+        ingested = 0
+        for i in range(0, len(documents), batch_size):
+            batch = documents[i : i + batch_size]
+            texts = [d.text for d in batch]
+            vectors = _embed(texts)
+            if not vectors or not vectors[0]:
+                logger.warning("[RAG] Embeddings unavailable — skipping batch")
+                break
+
+            points = [
+                PointStruct(
+                    id=str(uuid.uuid5(uuid.NAMESPACE_DNS, doc.id or doc.text)),
+                    vector=vec,
+                    payload={"text": doc.text, **doc.metadata},
+                )
+                for doc, vec in zip(batch, vectors)
+            ]
+            client.upsert(collection_name=collection, points=points)
+            ingested += len(batch)
+            logger.debug("[RAG] Ingested batch %d — %d docs", i // batch_size, len(batch))
+
+        logger.info("[RAG] ingest_documents: %d docs → %s", ingested, collection)
+        return ingested
+
+    def ingest_security_kb(self, force: bool = False) -> None:
+        """
+        One-time ingestion of bundled JSON knowledge base files into
+        the `security_knowledge` collection.
+
+        Skipped automatically if the collection already contains data
+        (unless force=True).
+        """
+        if not self.is_available():
+            logger.warning("[RAG] ingest_security_kb: Qdrant not available — skip")
+            return
+
+        count = self.collection_count(_COLLECTION_KNOWLEDGE)
+        if count > 0 and not force:
+            logger.info("[RAG] security_knowledge already has %d docs — skip (force=False)", count)
+            return
+
+        if not _KB_DIR.exists():
+            logger.error("[RAG] Knowledge base directory not found: %s", _KB_DIR)
+            return
+
+        all_docs: List[Document] = []
+        for kb_file in sorted(_KB_DIR.glob("*.json")):
+            docs = _load_kb_file(kb_file)
+            logger.info("[RAG] Loaded %d docs from %s", len(docs), kb_file.name)
+            all_docs.extend(docs)
+
+        if not all_docs:
+            logger.warning("[RAG] No knowledge base documents found in %s", _KB_DIR)
+            return
+
+        self.ingest_documents(all_docs, collection=_COLLECTION_KNOWLEDGE)
+        logger.info("[RAG] Security KB ingestion complete — %d total docs", len(all_docs))
+
+    def ingest_threat_report(
+        self,
+        analysis_id: str,
+        architecture_text: str,
+        report_summary: str,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        """
+        Index a completed threat analysis into `project_history` for
+        future retrieval.  Called after analysis persistence.
+        """
+        if not self.is_available():
+            return
+
+        docs = [
+            Document(
+                text=f"Architecture:\n{architecture_text[:2000]}",
+                metadata={"source": "project_history", "analysis_id": analysis_id, "chunk": "architecture", **(metadata or {})},
+                id=f"{analysis_id}-arch",
+            ),
+            Document(
+                text=f"Threat analysis summary:\n{report_summary[:2000]}",
+                metadata={"source": "project_history", "analysis_id": analysis_id, "chunk": "summary", **(metadata or {})},
+                id=f"{analysis_id}-summary",
+            ),
+        ]
+        self.ingest_documents(docs, collection=_COLLECTION_HISTORY)
+        logger.info("[RAG] Indexed analysis %s into project_history", analysis_id)
+
+    # ── Retrieval ─────────────────────────────────────────────────────────
+
+    def query(
+        self,
+        query_text: str,
+        collection: str = _COLLECTION_KNOWLEDGE,
+        top_k: int = 5,
+        filter_metadata: Optional[Dict[str, str]] = None,
+    ) -> List[Document]:
+        """
+        Similarity search.  Returns up to `top_k` documents.
+        Returns empty list if Qdrant unavailable.
+        """
+        if not self.is_available():
+            logger.debug("[RAG] query: unavailable — returning empty")
+            return []
+
+        vectors = _embed([query_text])
+        if not vectors or not vectors[0]:
+            return []
+
+        search_filter = None
+        if filter_metadata:
+            conditions = [
+                FieldCondition(key=k, match=MatchValue(value=v))
+                for k, v in filter_metadata.items()
+            ]
+            search_filter = Filter(must=conditions)
+
+        try:
+            results = self._get_client().search(
+                collection_name=collection,
+                query_vector=vectors[0],
+                limit=top_k,
+                query_filter=search_filter,
+                with_payload=True,
+            )
+            docs = [
+                Document(
+                    text=hit.payload.get("text", ""),
+                    metadata={k: v for k, v in hit.payload.items() if k != "text"},
+                    score=hit.score,
+                    id=str(hit.id),
+                )
+                for hit in results
+            ]
+            logger.debug("[RAG] query '%s…' → %d results", query_text[:50], len(docs))
+            if len(docs) < 3:
+                logger.warning("[RAG] Only %d results for query '%s…'", len(docs), query_text[:50])
+            return docs
+        except Exception as exc:
+            logger.error("[RAG] query failed: %s", exc)
+            return []
+
+    def query_multi(
+        self,
+        queries: List[str],
+        collection: str = _COLLECTION_KNOWLEDGE,
+        top_k_per_query: int = 3,
+    ) -> List[Document]:
+        """
+        Run multiple queries and return deduplicated results.
+        Useful for pulling context from several component names / types.
+        """
+        seen_ids: set = set()
+        all_docs: List[Document] = []
+
+        for q in queries:
+            for doc in self.query(q, collection=collection, top_k=top_k_per_query):
+                if doc.id not in seen_ids:
+                    seen_ids.add(doc.id)
+                    all_docs.append(doc)
+
+        # Sort by score descending
+        all_docs.sort(key=lambda d: d.score, reverse=True)
+        return all_docs
+
+    # ── Formatting ────────────────────────────────────────────────────────
+
+    @staticmethod
+    def format_context(docs: List[Document], max_chars: int = 3000) -> str:
+        """
+        Format retrieved documents into a prompt-ready context block.
+        Respects max_chars budget.
+        """
+        if not docs:
+            return ""
+
+        parts: List[str] = []
+        total = 0
+        for i, doc in enumerate(docs, start=1):
+            source = doc.metadata.get("source", "")
+            ref = doc.metadata.get("id", "")
+            header = f"[{i}] {source} {ref}".strip()
+            entry = f"{header}\n{doc.text}"
+            if total + len(entry) > max_chars:
+                remaining = max_chars - total
+                if remaining > 100:
+                    parts.append(entry[:remaining] + "…")
+                break
+            parts.append(entry)
+            total += len(entry) + 1
+
+        return "\n\n---\n\n".join(parts)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Knowledge-base file loader
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _load_kb_file(path: Path) -> List[Document]:
+    """
+    Load a JSON knowledge base file into Document objects.
+
+    Supported formats:
+      - List of objects with "text" key (preferred)
+      - List of objects with "title" + "description" (OWASP / CWE style)
+      - Object with a key that maps to a list of the above
+    """
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        logger.error("[RAG] Failed to load %s: %s", path, exc)
+        return []
+
+    items: List[Any] = []
+    if isinstance(data, list):
+        items = data
+    elif isinstance(data, dict):
+        # Try common wrapper keys
+        for key in ("items", "entries", "data", "techniques", "weaknesses", "controls"):
+            if key in data and isinstance(data[key], list):
+                items = data[key]
+                break
+        if not items:
+            # Fall back to all values
+            items = list(data.values()) if data else []
+
+    docs: List[Document] = []
+    for item in items:
+        if isinstance(item, str):
+            docs.append(Document(text=item, metadata={"source": path.stem}))
+            continue
+        if not isinstance(item, dict):
+            continue
+
+        if "text" in item:
+            text = item["text"]
+        elif "title" in item and "description" in item:
+            text = f"{item['title']}\n{item['description']}"
+            if "mitigation" in item:
+                text += f"\nMitigation: {item['mitigation']}"
+            if "examples" in item:
+                examples = item["examples"]
+                if isinstance(examples, list):
+                    text += "\nExamples: " + "; ".join(str(e) for e in examples[:3])
+        elif "name" in item and "description" in item:
+            text = f"{item['name']}\n{item['description']}"
+        else:
+            text = json.dumps(item)
+
+        if not text.strip():
+            continue
+
+        metadata = {"source": path.stem}
+        for meta_key in ("id", "cwe_id", "technique_id", "control_id", "category", "severity"):
+            if meta_key in item:
+                metadata[meta_key] = item[meta_key]
+
+        docs.append(Document(text=text, metadata=metadata, id=item.get("id")))
+
+    return docs
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Module-level singleton for production use
+# ─────────────────────────────────────────────────────────────────────────────
+
+_rag_service: Optional[RAGService] = None
+
+
+def get_rag_service() -> RAGService:
+    """Return the process-wide RAGService singleton (lazy-initialised)."""
+    global _rag_service
+    if _rag_service is None:
+        _rag_service = RAGService()
+    return _rag_service

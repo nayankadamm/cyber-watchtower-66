@@ -15,6 +15,7 @@ sys.path.append(str(Path(__file__).resolve().parents[1]))
 
 from app.database import Base
 from app.models import User, Scan  # Import all models so Alembic can detect them
+from app.models.report import ThreatReportModel, TCReportModel
 
 # Load environment variables
 from dotenv import load_dotenv
