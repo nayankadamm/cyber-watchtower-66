@@ -73,6 +73,13 @@ const Header = () => {
                 🛡️ Threat Modeler
               </NavLink>
               <NavLink
+                to="/component-analysis"
+                className="px-4 py-2 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                activeClassName="text-primary bg-primary/10"
+              >
+                ⚡ Component Analysis
+              </NavLink>
+              <NavLink
                 to="/test-cases"
                 className="px-4 py-2 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
                 activeClassName="text-primary bg-primary/10"
