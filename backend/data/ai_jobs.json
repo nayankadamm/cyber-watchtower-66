@@ -228,9 +228,13 @@
   "88e2ecb3-30eb-4b6c-b5b9-3392c58be0ea": {
     "id": "88e2ecb3-30eb-4b6c-b5b9-3392c58be0ea",
     "type": "threat_analysis",
-    "status": "running",
-    "progress": 25,
-    "result": null,
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "analysis_id": "aa7ca4e5-ad3b-475b-b106-fe9c1f326898",
+      "total_threats": 40,
+      "total_components": 5
+    },
     "error": null,
     "metadata": {
       "analysis_id": "aa7ca4e5-ad3b-475b-b106-fe9c1f326898",
@@ -238,7 +242,1879 @@
       "model": "meta-llama-3.1-8b-instruct"
     },
     "created_at": 1774189360.4356065,
-    "updated_at": 1774189360.4356074,
-    "message": "Analyzing 5 components in parallel\u2026"
+    "updated_at": 1774189705.6977549,
+    "message": "Analysis complete!"
+  },
+  "ag_tc_46f390bf": {
+    "id": "ag_tc_46f390bf",
+    "type": "agent_test_cases",
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "success": true,
+      "result": {
+        "meta": {
+          "schema_version": "2.0",
+          "execution": {
+            "parallel": false,
+            "timeout_per_test_seconds": 120,
+            "network": "isolated"
+          }
+        },
+        "test_cases": [
+          {
+            "id": "TC-001",
+            "title": "Spoofing: Session Hijacking via Stolen JWT Tokens",
+            "threat_id": "T1",
+            "category": "Authentication | Authorization",
+            "risk_level": "High",
+            "objective": "Test session hijacking vulnerability using stolen JWT tokens",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/login",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_body",
+                "operator": "contains",
+                "expected": "Invalid JWT token"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-384"
+            ]
+          },
+          {
+            "id": "TC-002",
+            "title": "Spoofing: OAuth2 Credential Spoofing",
+            "threat_id": "T2",
+            "category": "Authentication | Authorization",
+            "risk_level": "High",
+            "objective": "Test OAuth2 credential spoofing vulnerability",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "OWASP ZAP",
+                "docker_image": "owasp/zap2docker-weekend:latest",
+                "command": [
+                  "zap",
+                  "-config",
+                  "/zap.properties",
+                  "-target",
+                  "{{base_url}}/login"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_body",
+                "operator": "contains",
+                "expected": "Invalid OAuth2 credentials"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-384"
+            ]
+          },
+          {
+            "id": "TC-003",
+            "title": "Tampering: SQL Injection via User Input in API Requests",
+            "threat_id": "T3",
+            "category": "Input Validation | Data Tampering",
+            "risk_level": "High",
+            "objective": "Test SQL injection vulnerability using user input in API requests",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/products",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_body",
+                "operator": "contains",
+                "expected": "SQL injection detected"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-89"
+            ]
+          },
+          {
+            "id": "TC-004",
+            "title": "Tampering: Data Tampering using Redis or Elasticsearch APIs",
+            "threat_id": "T4",
+            "category": "Data Tampering | Input Validation",
+            "risk_level": "High",
+            "objective": "Test data tampering vulnerability using Redis or Elasticsearch APIs",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "OWASP ZAP",
+                "docker_image": "owasp/zap2docker-weekend:latest",
+                "command": [
+                  "zap",
+                  "-config",
+                  "/zap.properties",
+                  "-target",
+                  "{{base_url}}/admin"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_body",
+                "operator": "contains",
+                "expected": "Data tampering detected"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-384"
+            ]
+          },
+          {
+            "id": "TC-005",
+            "title": "Information Disclosure: Unrestricted Database Access via API Requests",
+            "threat_id": "T5",
+            "category": "Data Layer | Input Validation",
+            "risk_level": "High",
+            "objective": "Test information disclosure vulnerability using unrestricted database access via API requests",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/admin",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_body",
+                "operator": "contains",
+                "expected": "Sensitive data disclosed"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-200"
+            ]
+          },
+          {
+            "id": "TC-006",
+            "title": "Denial of Service: DDoS Attacks via CDN or Load Balancers",
+            "threat_id": "T6",
+            "category": "Infrastructure | Denial of Service",
+            "risk_level": "High",
+            "objective": "Test denial of service vulnerability using DDoS attacks via CDN or load balancers",
+            "execution": {
+              "mode": "manual",
+              "steps": [
+                {
+                  "step": "Configure a DDoS attack tool (e.g., Apache JMeter) to simulate a large number of requests to the target URL"
+                },
+                {
+                  "step": "Verify that the application becomes unresponsive or experiences performance degradation"
+                }
+              ]
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "response_time",
+                "operator": "gt",
+                "expected": 5
+              },
+              {
+                "type": "error_rate",
+                "operator": "gt",
+                "expected": 10
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-400"
+            ]
+          },
+          {
+            "id": "TC-007",
+            "title": "Elevation of Privilege: Compromised JWT Tokens for Privilege Escalation",
+            "threat_id": "T7",
+            "category": "Authentication | Authorization",
+            "risk_level": "High",
+            "objective": "Test elevation of privilege vulnerability using compromised JWT tokens",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "OWASP ZAP",
+                "docker_image": "owasp/zap2docker-weekend:latest",
+                "command": [
+                  "zap",
+                  "-config",
+                  "/zap.properties",
+                  "-target",
+                  "{{base_url}}/admin"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_body",
+                "operator": "contains",
+                "expected": "Privilege escalation detected"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-284"
+            ]
+          }
+        ],
+        "summary": {
+          "total_tests": 7,
+          "by_risk": {
+            "Critical": 0,
+            "High": 6,
+            "Medium": 1,
+            "Low": 0
+          },
+          "coverage": [
+            "Authentication | Authorization",
+            "Input Validation | Data Tampering",
+            "Data Layer | Input Validation",
+            "Infrastructure | Denial of Service"
+          ]
+        }
+      },
+      "retries": 0,
+      "errors": [],
+      "agent": "TestCaseAgent",
+      "raw_output": "{\n  \"meta\": {\n    \"schema_version\": \"2.0\",\n    \"execution\": {\"parallel\": false, \"timeout_per_test_seconds\": 120, \"network\": \"isolated\"}\n  },\n  \"test_cases\": [\n    {\n      \"id\": \"TC-001\",\n      \"title\": \"Spoofing: Session Hijacking via Stolen JWT Tokens\",\n      \"threat_id\": \"T1\",\n      \"category\": \"Authentication | Authorization\",\n      \"risk_level\": \"High\",\n      \"objective\": \"Test session hijacking vulnerability using stolen JWT tokens\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/login\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"response_body\", \"operator\": \"contains\", \"expected\": \"Invalid JWT token\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-384\"]\n    },\n    {\n      \"id\": \"TC-002\",\n      \"title\": \"Spoofing: OAuth2 Credential Spoofing\",\n      \"threat_id\": \"T2\",\n      \"category\": \"Authentication | Authorization\",\n      \"risk_level\": \"High\",\n      \"objective\": \"Test OAuth2 credential spoofing vulnerability\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"OWASP ZAP\",\n          \"docker_image\": \"owasp/zap2docker-weekend:latest\",\n          \"command\": [\"zap\", \"-config\", \"/zap.properties\", \"-target\", \"{{base_url}}/login\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"response_body\", \"operator\": \"contains\", \"expected\": \"Invalid OAuth2 credentials\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-384\"]\n    },\n    {\n      \"id\": \"TC-003\",\n      \"title\": \"Tampering: SQL Injection via User Input in API Requests\",\n      \"threat_id\": \"T3\",\n      \"category\": \"Input Validation | Data Tampering\",\n      \"risk_level\": \"High\",\n      \"objective\": \"Test SQL injection vulnerability using user input in API requests\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/products\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"response_body\", \"operator\": \"contains\", \"expected\": \"SQL injection detected\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-89\"]\n    },\n    {\n      \"id\": \"TC-004\",\n      \"title\": \"Tampering: Data Tampering using Redis or Elasticsearch APIs\",\n      \"threat_id\": \"T4\",\n      \"category\": \"Data Tampering | Input Validation\",\n      \"risk_level\": \"High\",\n      \"objective\": \"Test data tampering vulnerability using Redis or Elasticsearch APIs\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"OWASP ZAP\",\n          \"docker_image\": \"owasp/zap2docker-weekend:latest\",\n          \"command\": [\"zap\", \"-config\", \"/zap.properties\", \"-target\", \"{{base_url}}/admin\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"response_body\", \"operator\": \"contains\", \"expected\": \"Data tampering detected\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-384\"]\n    },\n    {\n      \"id\": \"TC-005\",\n      \"title\": \"Information Disclosure: Unrestricted Database Access via API Requests\",\n      \"threat_id\": \"T5\",\n      \"category\": \"Data Layer | Input Validation\",\n      \"risk_level\": \"High\",\n      \"objective\": \"Test information disclosure vulnerability using unrestricted database access via API requests\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/admin\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"response_body\", \"operator\": \"contains\", \"expected\": \"Sensitive data disclosed\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-200\"]\n    },\n    {\n      \"id\": \"TC-006\",\n      \"title\": \"Denial of Service: DDoS Attacks via CDN or Load Balancers\",\n      \"threat_id\": \"T6\",\n      \"category\": \"Infrastructure | Denial of Service\",\n      \"risk_level\": \"High\",\n      \"objective\": \"Test denial of service vulnerability using DDoS attacks via CDN or load balancers\",\n      \"execution\": {\n        \"mode\": \"manual\",\n        \"steps\": [\n          {\"step\": \"Configure a DDoS attack tool (e.g., Apache JMeter) to simulate a large number of requests to the target URL\"},\n          {\"step\": \"Verify that the application becomes unresponsive or experiences performance degradation\"}\n        ]\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"response_time\", \"operator\": \"gt\", \"expected\": 5},\n        {\"type\": \"error_rate\", \"operator\": \"gt\", \"expected\": 10}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-400\"]\n    },\n    {\n      \"id\": \"TC-007\",\n      \"title\": \"Elevation of Privilege: Compromised JWT Tokens for Privilege Escalation\",\n      \"threat_id\": \"T7\",\n      \"category\": \"Authentication | Authorization\",\n      \"risk_level\": \"High\",\n      \"objective\": \"Test elevation of privilege vulnerability using compromised JWT tokens\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"OWASP ZAP\",\n          \"docker_image\": \"owasp/zap2docker-weekend:latest\",\n          \"command\": [\"zap\", \"-config\", \"/zap.properties\", \"-target\", \"{{base_url}}/admin\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"response_body\", \"operator\": \"contains\", \"expected\": \"Privilege escalation detected\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-284\"]\n    }\n  ],\n  \"summary\": {\n    \"total_tests\": 7,\n    \"by_risk\": {\"Critical\": 0, \"High\": 6, \"Medium\": 1, \"Low\": 0},\n    \"coverage\": [\"Authentication | Authorization\", \"Input Validation | Data Tampering\", \"Data Layer | Input Validation\", \"Infrastructure | Denial of Service\"]\n  }\n}",
+      "timestamp": "2026-03-22T15:10:30.302051"
+    },
+    "error": null,
+    "metadata": {
+      "source": "threat_model.txt",
+      "backend": "lmstudio",
+      "model": "meta-llama-3.1-8b-instruct"
+    },
+    "created_at": 1774192167.6299713,
+    "updated_at": 1774192230.302069
+  },
+  "930d27fd-6a5e-415d-93af-324aeb89002d": {
+    "id": "930d27fd-6a5e-415d-93af-324aeb89002d",
+    "type": "threat_analysis",
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "analysis_id": "ad92c7ff-1421-4507-b542-6ca3c49fc2b8",
+      "total_threats": 45,
+      "total_components": 5
+    },
+    "error": null,
+    "metadata": {
+      "analysis_id": "ad92c7ff-1421-4507-b542-6ca3c49fc2b8",
+      "backend": "lmstudio",
+      "model": "meta-llama-3.1-8b-instruct"
+    },
+    "created_at": 1774192303.1684618,
+    "updated_at": 1774192665.07709,
+    "message": "Analysis complete!"
+  },
+  "517d17aa-3bec-4892-b901-3ea6667f675a": {
+    "id": "517d17aa-3bec-4892-b901-3ea6667f675a",
+    "type": "threat_analysis",
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "analysis_id": "707ff27e-229c-4544-8d2b-23a80eddee79",
+      "total_threats": 64,
+      "total_components": 9
+    },
+    "error": null,
+    "metadata": {
+      "analysis_id": "707ff27e-229c-4544-8d2b-23a80eddee79",
+      "backend": "lmstudio",
+      "model": "meta-llama-3.1-8b-instruct"
+    },
+    "created_at": 1774193159.7295284,
+    "updated_at": 1774193601.9699829,
+    "message": "Analysis complete!"
+  },
+  "ag_tc_87ea3d63": {
+    "id": "ag_tc_87ea3d63",
+    "type": "agent_test_cases",
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "success": true,
+      "result": {
+        "meta": {
+          "schema_version": "2.0",
+          "execution": {
+            "parallel": false,
+            "timeout_per_test_seconds": 120,
+            "network": "isolated"
+          }
+        },
+        "test_cases": [
+          {
+            "id": "TC-001",
+            "title": "Unauthorized Access to Charging Session Data",
+            "threat_id": "T1",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "High",
+            "objective": "Test unauthorized access to charging session data",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/charging_session_data",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "sensitive information"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-200"
+            ]
+          },
+          {
+            "id": "TC-002",
+            "title": "Denial of Service (DoS) on Charging Session Communication",
+            "threat_id": "T2",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "Medium",
+            "objective": "Test denial of service on charging session communication",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "locust",
+                "docker_image": "locustio/locust:latest",
+                "command": [
+                  "locust",
+                  "-f",
+                  "/tests/charging_session_communication.py"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_time",
+                "operator": "gt",
+                "expected": 10000
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-1001"
+            ]
+          },
+          {
+            "id": "TC-003",
+            "title": "Unauthorized Access to PECC Configuration Data",
+            "threat_id": "T3",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "Critical",
+            "objective": "Test unauthorized access to PECC configuration data",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/pecc_config_data",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "sensitive information"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-200"
+            ]
+          },
+          {
+            "id": "TC-004",
+            "title": "Denial of Service (DoS) Attack on PECC",
+            "threat_id": "T4",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "Critical",
+            "objective": "Test denial of service attack on PECC",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "locust",
+                "docker_image": "locustio/locust:latest",
+                "command": [
+                  "locust",
+                  "-f",
+                  "/tests/pecc_dos.py"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_time",
+                "operator": "gt",
+                "expected": 10000
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-400"
+            ]
+          },
+          {
+            "id": "TC-005",
+            "title": "Elevation of Privilege (EoP) Attack on PECC",
+            "threat_id": "T5",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "Critical",
+            "objective": "Test elevation of privilege attack on PECC",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/pecc_config_data",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "sensitive information"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-269"
+            ]
+          },
+          {
+            "id": "TC-006",
+            "title": "Unauthorized Access to Charging Session Data",
+            "threat_id": "T6",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "High",
+            "objective": "Test unauthorized access to charging session data",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/charging_session_data",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "sensitive information"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-200"
+            ]
+          },
+          {
+            "id": "TC-007",
+            "title": "Denial of Service (DoS) Attack on CSMS",
+            "threat_id": "T7",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "Critical",
+            "objective": "Test denial of service attack on CSMS",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "locust",
+                "docker_image": "locustio/locust:latest",
+                "command": [
+                  "locust",
+                  "-f",
+                  "/tests/csms_dos.py"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_time",
+                "operator": "gt",
+                "expected": 10000
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-400"
+            ]
+          },
+          {
+            "id": "TC-008",
+            "title": "Elevation of Privilege (EoP) Attack on CSMS",
+            "threat_id": "T8",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "Critical",
+            "objective": "Test elevation of privilege attack on CSMS",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/csms_config_data",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "sensitive information"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-269"
+            ]
+          },
+          {
+            "id": "TC-009",
+            "title": "Spoofing Attack on CSMS MQTT Interface",
+            "threat_id": "T9",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "High",
+            "objective": "Test spoofing attack on CSMS MQTT interface",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "mosquitto",
+                "docker_image": "eclipse-mosquitto/mosquitto:latest",
+                "command": [
+                  "mosquitto_sub",
+                  "-h",
+                  "{{base_url}}/csms_mqtt_interface"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "mqtt_message",
+                "operator": "contains",
+                "expected": "spoofed message"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-304"
+            ]
+          },
+          {
+            "id": "TC-010",
+            "title": "Tampering Attack on CSMS Configuration Data",
+            "threat_id": "T10",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "Critical",
+            "objective": "Test tampering attack on CSMS configuration data",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/csms_config_data",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "tampered message"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-345"
+            ]
+          },
+          {
+            "id": "TC-011",
+            "title": "Repudiation Attack on CSMS Charging Sessions",
+            "threat_id": "T11",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "Critical",
+            "objective": "Test repudiation attack on CSMS charging sessions",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/csms_charging_sessions",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "repudiated message"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-384"
+            ]
+          },
+          {
+            "id": "TC-012",
+            "title": "Spoofing: Impersonating the On-premises HMI",
+            "threat_id": "T12",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "High",
+            "objective": "Test spoofing attack on on-premises HMI",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "mosquitto",
+                "docker_image": "eclipse-mosquitto/mosquitto:latest",
+                "command": [
+                  "mosquitto_sub",
+                  "-h",
+                  "{{base_url}}/on-premises_hmi_mqtt_interface"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "mqtt_message",
+                "operator": "contains",
+                "expected": "spoofed message"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-304"
+            ]
+          },
+          {
+            "id": "TC-013",
+            "title": "Tampering: Modifying On-premises HMI Configuration Data",
+            "threat_id": "T13",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "Critical",
+            "objective": "Test tampering attack on on-premises HMI configuration data",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/on-premises_hmi_config_data",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "tampered message"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-345"
+            ]
+          },
+          {
+            "id": "TC-014",
+            "title": "Information Disclosure: Exposing User Session Data",
+            "threat_id": "T14",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "High",
+            "objective": "Test information disclosure attack on user session data",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/user_session_data",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "sensitive information"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-200"
+            ]
+          },
+          {
+            "id": "TC-015",
+            "title": "Denial of Service: Disrupting On-premises HMI Communication",
+            "threat_id": "T15",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "Critical",
+            "objective": "Test denial of service attack on on-premises HMI communication",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "locust",
+                "docker_image": "gabriel-mp/locust:latest",
+                "command": [
+                  "locust",
+                  "-f",
+                  "/tests/on-premises_hmi_dos.py"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_time",
+                "operator": "gt",
+                "expected": 10000
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-400"
+            ]
+          },
+          {
+            "id": "TC-016",
+            "title": "Elevation of Privilege: Gaining Unauthorized Access to Sensitive Data",
+            "threat_id": "T16",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "Critical",
+            "objective": "Test elevation of privilege attack on sensitive data",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/sensitive_data",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "sensitive information"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-269"
+            ]
+          },
+          {
+            "id": "TC-017",
+            "title": "Spoofing of PECC Connection",
+            "threat_id": "T17",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "Critical",
+            "objective": "Test spoofing attack on PECC connection",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "mosquitto",
+                "docker_image": "eclipse-mosquitto/mosquitto:latest",
+                "command": [
+                  "mosquitto_sub",
+                  "-h",
+                  "{{base_url}}/pecc_mqtt_interface"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "mqtt_message",
+                "operator": "contains",
+                "expected": "spoofed message"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-304"
+            ]
+          },
+          {
+            "id": "TC-018",
+            "title": "Tampering with Local HMI User Data",
+            "threat_id": "T18",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "High",
+            "objective": "Test tampering attack on local HMI user data",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/local_hmi_user_data",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "sensitive information"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-345"
+            ]
+          },
+          {
+            "id": "TC-019",
+            "title": "Information Disclosure of PECC Connection Details",
+            "threat_id": "T19",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "Critical",
+            "objective": "Test information disclosure attack on PECC connection details",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/pecc_connection_details",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "sensitive information"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-200"
+            ]
+          },
+          {
+            "id": "TC-020",
+            "title": "Denial of Service (DoS) Attack on Local HMI",
+            "threat_id": "T20",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "High",
+            "objective": "Test denial of service attack on local HMI",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "locust",
+                "docker_image": "gabriel-mp/locust:latest",
+                "command": [
+                  "locust",
+                  "-f",
+                  "/tests/local_hmi_dos.py"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_time",
+                "operator": "gt",
+                "expected": 10000
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-400"
+            ]
+          },
+          {
+            "id": "TC-021",
+            "title": "Elevation of Privilege (EoP) Attack on Local HMI",
+            "threat_id": "T21",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "High",
+            "objective": "Test elevation of privilege attack on local HMI",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/local_hmi_eop",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "sensitive information"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-250"
+            ]
+          },
+          {
+            "id": "TC-022",
+            "title": "Eavesdropping on Payment Data",
+            "threat_id": "T22",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "High",
+            "objective": "Test eavesdropping attack on payment data",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/payment_data",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "sensitive information"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-310"
+            ]
+          },
+          {
+            "id": "TC-023",
+            "title": "Man-in-the-Middle Attack on Payment Data",
+            "threat_id": "T23",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "High",
+            "objective": "Test man-in-the-middle attack on payment data",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/payment_data_mitm",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "sensitive information"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-304"
+            ]
+          },
+          {
+            "id": "TC-024",
+            "title": "Denial of Service on Payment Gateway",
+            "threat_id": "T24",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "Medium",
+            "objective": "Test denial of service attack on payment gateway",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "locust",
+                "docker_image": "gabriel-mp/locust:latest",
+                "command": [
+                  "locust",
+                  "-f",
+                  "/tests/payment_gateway_dos.py"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_time",
+                "operator": "gt",
+                "expected": 10000
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-400"
+            ]
+          },
+          {
+            "id": "TC-025",
+            "title": "Spoofing of MQTT Broker",
+            "threat_id": "T25",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "High",
+            "objective": "Test spoofing attack on MQTT broker",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/mqtt_broker_spoofing",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "sensitive information"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-306"
+            ]
+          },
+          {
+            "id": "TC-026",
+            "title": "Tampering with HMI Data",
+            "threat_id": "T26",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "Critical",
+            "objective": "Test tampering attack on HMI data",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/hmi_data_tampering",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "sensitive information"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-306"
+            ]
+          },
+          {
+            "id": "TC-027",
+            "title": "Information Disclosure through MQTT Broker",
+            "threat_id": "T27",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "High",
+            "objective": "Test information disclosure attack on MQTT broker",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/mqtt_broker_info_disclosure",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "sensitive information"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-200"
+            ]
+          },
+          {
+            "id": "TC-028",
+            "title": "Denial of Service through MQTT Broker",
+            "threat_id": "T28",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "Critical",
+            "objective": "Test denial of service attack on MQTT broker",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "locust",
+                "docker_image": "gabriel-mp/locust:latest",
+                "command": [
+                  "locust",
+                  "-f",
+                  "/tests/mqtt_broker_dos.py"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_time",
+                "operator": "gt",
+                "expected": 10000
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-400"
+            ]
+          },
+          {
+            "id": "TC-029",
+            "title": "Elevation of Privilege through Database Connection",
+            "threat_id": "T29",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "Critical",
+            "objective": "Test elevation of privilege attack on database connection",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/database_connection_eop",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "sensitive information"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-306"
+            ]
+          },
+          {
+            "id": "TC-030",
+            "title": "Spoofing: Unauthorized Access via Phishing",
+            "threat_id": "T30",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "Critical",
+            "objective": "Test spoofing attack on unauthorized access via phishing",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/phishing_spoofing",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "sensitive information"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-307"
+            ]
+          },
+          {
+            "id": "TC-031",
+            "title": "Tampering: Malware Injection via Vulnerable Web Application",
+            "threat_id": "T31",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "Critical",
+            "objective": "Test tampering attack on malware injection via vulnerable web application",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/web_application_tampering",
+                  "--batch",
+                  "--output-dir",
+                  "/results"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "sensitive information"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-94"
+            ]
+          },
+          {
+            "id": "TC-032",
+            "title": "Information Disclosure: Exposed Sensitive Data via Unsecured API",
+            "threat_id": "T32",
+            "category": "Authentication | Authorization | Input Validation",
+            "risk_level": "Critical",
+            "objective": "Test information disclosure attack on exposed sensitive data via unsecured API",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "retries": 0,
+      "errors": [],
+      "agent": "TestCaseAgent",
+      "raw_output": "{\n  \"meta\": {\n    \"schema_version\": \"2.0\",\n    \"execution\": {\"parallel\": false, \"timeout_per_test_seconds\": 120, \"network\": \"isolated\"}\n  },\n  \"test_cases\": [\n    {\n      \"id\": \"TC-001\",\n      \"title\": \"Unauthorized Access to Charging Session Data\",\n      \"threat_id\": \"T1\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"High\",\n      \"objective\": \"Test unauthorized access to charging session data\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/charging_session_data\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"sensitive information\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-200\"]\n    },\n    {\n      \"id\": \"TC-002\",\n      \"title\": \"Denial of Service (DoS) on Charging Session Communication\",\n      \"threat_id\": \"T2\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"Medium\",\n      \"objective\": \"Test denial of service on charging session communication\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"locust\",\n          \"docker_image\": \"locustio/locust:latest\",\n          \"command\": [\"locust\", \"-f\", \"/tests/charging_session_communication.py\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"response_time\", \"operator\": \"gt\", \"expected\": 10000}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-1001\"]\n    },\n    {\n      \"id\": \"TC-003\",\n      \"title\": \"Unauthorized Access to PECC Configuration Data\",\n      \"threat_id\": \"T3\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"Critical\",\n      \"objective\": \"Test unauthorized access to PECC configuration data\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/pecc_config_data\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"sensitive information\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-200\"]\n    },\n    {\n      \"id\": \"TC-004\",\n      \"title\": \"Denial of Service (DoS) Attack on PECC\",\n      \"threat_id\": \"T4\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"Critical\",\n      \"objective\": \"Test denial of service attack on PECC\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"locust\",\n          \"docker_image\": \"locustio/locust:latest\",\n          \"command\": [\"locust\", \"-f\", \"/tests/pecc_dos.py\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"response_time\", \"operator\": \"gt\", \"expected\": 10000}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-400\"]\n    },\n    {\n      \"id\": \"TC-005\",\n      \"title\": \"Elevation of Privilege (EoP) Attack on PECC\",\n      \"threat_id\": \"T5\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"Critical\",\n      \"objective\": \"Test elevation of privilege attack on PECC\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/pecc_config_data\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"sensitive information\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-269\"]\n    },\n    {\n      \"id\": \"TC-006\",\n      \"title\": \"Unauthorized Access to Charging Session Data\",\n      \"threat_id\": \"T6\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"High\",\n      \"objective\": \"Test unauthorized access to charging session data\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/charging_session_data\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"sensitive information\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-200\"]\n    },\n    {\n      \"id\": \"TC-007\",\n      \"title\": \"Denial of Service (DoS) Attack on CSMS\",\n      \"threat_id\": \"T7\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"Critical\",\n      \"objective\": \"Test denial of service attack on CSMS\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"locust\",\n          \"docker_image\": \"locustio/locust:latest\",\n          \"command\": [\"locust\", \"-f\", \"/tests/csms_dos.py\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"response_time\", \"operator\": \"gt\", \"expected\": 10000}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-400\"]\n    },\n    {\n      \"id\": \"TC-008\",\n      \"title\": \"Elevation of Privilege (EoP) Attack on CSMS\",\n      \"threat_id\": \"T8\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"Critical\",\n      \"objective\": \"Test elevation of privilege attack on CSMS\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/csms_config_data\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"sensitive information\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-269\"]\n    },\n    {\n      \"id\": \"TC-009\",\n      \"title\": \"Spoofing Attack on CSMS MQTT Interface\",\n      \"threat_id\": \"T9\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"High\",\n      \"objective\": \"Test spoofing attack on CSMS MQTT interface\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"mosquitto\", \"name\": \"mosquitto\",\n          \"docker_image\": \"eclipse-mosquitto/mosquitto:latest\",\n          \"command\": [\"mosquitto_sub\", \"-h\", \"{{base_url}}/csms_mqtt_interface\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"mqtt_message\", \"operator\": \"contains\", \"expected\": \"spoofed message\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-304\"]\n    },\n    {\n      \"id\": \"TC-010\",\n      \"title\": \"Tampering Attack on CSMS Configuration Data\",\n      \"threat_id\": \"T10\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"Critical\",\n      \"objective\": \"Test tampering attack on CSMS configuration data\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/csms_config_data\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"tampered message\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-345\"]\n    },\n    {\n      \"id\": \"TC-011\",\n      \"title\": \"Repudiation Attack on CSMS Charging Sessions\",\n      \"threat_id\": \"T11\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"Critical\",\n      \"objective\": \"Test repudiation attack on CSMS charging sessions\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/csms_charging_sessions\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"repudiated message\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-384\"]\n    },\n    {\n      \"id\": \"TC-012\",\n      \"title\": \"Spoofing: Impersonating the On-premises HMI\",\n      \"threat_id\": \"T12\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"High\",\n      \"objective\": \"Test spoofing attack on on-premises HMI\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"mosquitto\", \"name\": \"mosquitto\",\n          \"docker_image\": \"eclipse-mosquitto/mosquitto:latest\",\n          \"command\": [\"mosquitto_sub\", \"-h\", \"{{base_url}}/on-premises_hmi_mqtt_interface\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"mqtt_message\", \"operator\": \"contains\", \"expected\": \"spoofed message\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-304\"]\n    },\n    {\n      \"id\": \"TC-013\",\n      \"title\": \"Tampering: Modifying On-premises HMI Configuration Data\",\n      \"threat_id\": \"T13\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"Critical\",\n      \"objective\": \"Test tampering attack on on-premises HMI configuration data\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/on-premises_hmi_config_data\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"tampered message\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-345\"]\n    },\n    {\n      \"id\": \"TC-014\",\n      \"title\": \"Information Disclosure: Exposing User Session Data\",\n      \"threat_id\": \"T14\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"High\",\n      \"objective\": \"Test information disclosure attack on user session data\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/user_session_data\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"sensitive information\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-200\"]\n    },\n    {\n      \"id\": \"TC-015\",\n      \"title\": \"Denial of Service: Disrupting On-premises HMI Communication\",\n      \"threat_id\": \"T15\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"Critical\",\n      \"objective\": \"Test denial of service attack on on-premises HMI communication\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"locust\", \"name\": \"locust\",\n          \"docker_image\": \"gabriel-mp/locust:latest\",\n          \"command\": [\"locust\", \"-f\", \"/tests/on-premises_hmi_dos.py\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"response_time\", \"operator\": \"gt\", \"expected\": 10000}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-400\"]\n    },\n    {\n      \"id\": \"TC-016\",\n      \"title\": \"Elevation of Privilege: Gaining Unauthorized Access to Sensitive Data\",\n      \"threat_id\": \"T16\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"Critical\",\n      \"objective\": \"Test elevation of privilege attack on sensitive data\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/sensitive_data\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"sensitive information\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-269\"]\n    },\n    {\n      \"id\": \"TC-017\",\n      \"title\": \"Spoofing of PECC Connection\",\n      \"threat_id\": \"T17\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"Critical\",\n      \"objective\": \"Test spoofing attack on PECC connection\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"mosquitto\", \"name\": \"mosquitto\",\n          \"docker_image\": \"eclipse-mosquitto/mosquitto:latest\",\n          \"command\": [\"mosquitto_sub\", \"-h\", \"{{base_url}}/pecc_mqtt_interface\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"mqtt_message\", \"operator\": \"contains\", \"expected\": \"spoofed message\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-304\"]\n    },\n    {\n      \"id\": \"TC-018\",\n      \"title\": \"Tampering with Local HMI User Data\",\n      \"threat_id\": \"T18\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"High\",\n      \"objective\": \"Test tampering attack on local HMI user data\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/local_hmi_user_data\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"sensitive information\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-345\"]\n    },\n    {\n      \"id\": \"TC-019\",\n      \"title\": \"Information Disclosure of PECC Connection Details\",\n      \"threat_id\": \"T19\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"Critical\",\n      \"objective\": \"Test information disclosure attack on PECC connection details\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/pecc_connection_details\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"sensitive information\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-200\"]\n    },\n    {\n      \"id\": \"TC-020\",\n      \"title\": \"Denial of Service (DoS) Attack on Local HMI\",\n      \"threat_id\": \"T20\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"High\",\n      \"objective\": \"Test denial of service attack on local HMI\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"locust\", \"name\": \"locust\",\n          \"docker_image\": \"gabriel-mp/locust:latest\",\n          \"command\": [\"locust\", \"-f\", \"/tests/local_hmi_dos.py\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"response_time\", \"operator\": \"gt\", \"expected\": 10000}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-400\"]\n    },\n    {\n      \"id\": \"TC-021\",\n      \"title\": \"Elevation of Privilege (EoP) Attack on Local HMI\",\n      \"threat_id\": \"T21\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"High\",\n      \"objective\": \"Test elevation of privilege attack on local HMI\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/local_hmi_eop\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"sensitive information\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-250\"]\n    },\n    {\n      \"id\": \"TC-022\",\n      \"title\": \"Eavesdropping on Payment Data\",\n      \"threat_id\": \"T22\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"High\",\n      \"objective\": \"Test eavesdropping attack on payment data\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/payment_data\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"sensitive information\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-310\"]\n    },\n    {\n      \"id\": \"TC-023\",\n      \"title\": \"Man-in-the-Middle Attack on Payment Data\",\n      \"threat_id\": \"T23\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"High\",\n      \"objective\": \"Test man-in-the-middle attack on payment data\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/payment_data_mitm\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"sensitive information\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-304\"]\n    },\n    {\n      \"id\": \"TC-024\",\n      \"title\": \"Denial of Service on Payment Gateway\",\n      \"threat_id\": \"T24\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"Medium\",\n      \"objective\": \"Test denial of service attack on payment gateway\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"locust\", \"name\": \"locust\",\n          \"docker_image\": \"gabriel-mp/locust:latest\",\n          \"command\": [\"locust\", \"-f\", \"/tests/payment_gateway_dos.py\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"response_time\", \"operator\": \"gt\", \"expected\": 10000}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-400\"]\n    },\n    {\n      \"id\": \"TC-025\",\n      \"title\": \"Spoofing of MQTT Broker\",\n      \"threat_id\": \"T25\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"High\",\n      \"objective\": \"Test spoofing attack on MQTT broker\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/mqtt_broker_spoofing\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"sensitive information\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-306\"]\n    },\n    {\n      \"id\": \"TC-026\",\n      \"title\": \"Tampering with HMI Data\",\n      \"threat_id\": \"T26\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"Critical\",\n      \"objective\": \"Test tampering attack on HMI data\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/hmi_data_tampering\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"sensitive information\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-306\"]\n    },\n    {\n      \"id\": \"TC-027\",\n      \"title\": \"Information Disclosure through MQTT Broker\",\n      \"threat_id\": \"T27\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"High\",\n      \"objective\": \"Test information disclosure attack on MQTT broker\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/mqtt_broker_info_disclosure\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"sensitive information\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-200\"]\n    },\n    {\n      \"id\": \"TC-028\",\n      \"title\": \"Denial of Service through MQTT Broker\",\n      \"threat_id\": \"T28\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"Critical\",\n      \"objective\": \"Test denial of service attack on MQTT broker\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"locust\", \"name\": \"locust\",\n          \"docker_image\": \"gabriel-mp/locust:latest\",\n          \"command\": [\"locust\", \"-f\", \"/tests/mqtt_broker_dos.py\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"response_time\", \"operator\": \"gt\", \"expected\": 10000}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-400\"]\n    },\n    {\n      \"id\": \"TC-029\",\n      \"title\": \"Elevation of Privilege through Database Connection\",\n      \"threat_id\": \"T29\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"Critical\",\n      \"objective\": \"Test elevation of privilege attack on database connection\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/database_connection_eop\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"sensitive information\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-306\"]\n    },\n    {\n      \"id\": \"TC-030\",\n      \"title\": \"Spoofing: Unauthorized Access via Phishing\",\n      \"threat_id\": \"T30\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"Critical\",\n      \"objective\": \"Test spoofing attack on unauthorized access via phishing\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/phishing_spoofing\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"sensitive information\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-307\"]\n    },\n    {\n      \"id\": \"TC-031\",\n      \"title\": \"Tampering: Malware Injection via Vulnerable Web Application\",\n      \"threat_id\": \"T31\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"Critical\",\n      \"objective\": \"Test tampering attack on malware injection via vulnerable web application\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\", \"-u\", \"{{base_url}}/web_application_tampering\", \"--batch\", \"--output-dir\", \"/results\"]\n        }\n      },\n      \"preconditions\": [\n        {\"type\": \"http_check\", \"url\": \"{{base_url}}/health\", \"expected_status\": 200}\n      ],\n      \"assertions\": [\n        {\"type\": \"exit_code\", \"operator\": \"eq\", \"expected\": 0},\n        {\"type\": \"sql_injection\", \"operator\": \"contains\", \"expected\": \"sensitive information\"}\n      ],\n      \"references\": [\"OWASP ASVS 2.1.1\", \"CWE-94\"]\n    },\n    {\n      \"id\": \"TC-032\",\n      \"title\": \"Information Disclosure: Exposed Sensitive Data via Unsecured API\",\n      \"threat_id\": \"T32\",\n      \"category\": \"Authentication | Authorization | Input Validation\",\n      \"risk_level\": \"Critical\",\n      \"objective\": \"Test information disclosure attack on exposed sensitive data via unsecured API\",\n      \"execution\": {\n        \"mode\": \"automated\",\n        \"tool\": {\n          \"name\": \"sqlmap\",\n          \"docker_image\": \"sqlmap/sqlmap:latest\",\n          \"command\": [\"sqlmap\",",
+      "timestamp": "2026-03-22T15:48:56.027185"
+    },
+    "error": null,
+    "metadata": {
+      "source": "threat_model.txt",
+      "backend": "lmstudio",
+      "model": "meta-llama-3.1-8b-instruct"
+    },
+    "created_at": 1774194234.9639783,
+    "updated_at": 1774194536.0272372
+  },
+  "ea3e5ef1-dcd5-424e-a140-03c401eff8e8": {
+    "id": "ea3e5ef1-dcd5-424e-a140-03c401eff8e8",
+    "type": "threat_analysis",
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "analysis_id": "d67c8f26-fd42-4b0d-966a-85cef36c11d2",
+      "total_threats": 0,
+      "total_components": 0
+    },
+    "error": null,
+    "metadata": {
+      "analysis_id": "d67c8f26-fd42-4b0d-966a-85cef36c11d2",
+      "backend": "lmstudio",
+      "model": "meta-llama-3.1-8b-instruct"
+    },
+    "created_at": 1774243326.4612966,
+    "updated_at": 1774243415.5338612,
+    "message": "Analysis complete!"
   }
 }
