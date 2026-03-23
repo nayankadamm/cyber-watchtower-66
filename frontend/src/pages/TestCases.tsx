@@ -587,17 +587,23 @@ const TestCases = () => {
     }
   };
 
-  // Extract variables from test command/steps (looking for ${VAR} patterns)
+  // Extract variables from test command/steps (looking for {{VAR}} or ${VAR} patterns)
   const extractVariablesFromTestSteps = (testCase: TestCase): string[] => {
     const variables = new Set<string>();
     
     // Extract from command if this is an automated test
     if (testCase.execution?.mode === "automated" && testCase.execution.tool?.command) {
       testCase.execution.tool.command.forEach(cmd => {
-        const matches = cmd.match(/\$\{([^}]+)\}/g);
+        // Match both {{VAR}} and ${VAR} patterns
+        const matches = cmd.match(/\{\{([^}]+)\}\}|\$\{([^}]+)\}/g);
         if (matches) {
           matches.forEach(match => {
-            const varName = match.slice(2, -1); // Remove ${ and }
+            let varName: string;
+            if (match.startsWith("{{")) {
+              varName = match.slice(2, -2); // Remove {{ and }}
+            } else {
+              varName = match.slice(2, -1); // Remove ${ and }
+            }
             variables.add(varName);
           });
         }
@@ -608,10 +614,15 @@ const TestCases = () => {
     if (testCase.preconditions) {
       testCase.preconditions.forEach(p => {
         if (typeof p === "string") {
-          const matches = p.match(/\$\{([^}]+)\}/g);
+          const matches = p.match(/\{\{([^}]+)\}\}|\$\{([^}]+)\}/g);
           if (matches) {
             matches.forEach(match => {
-              const varName = match.slice(2, -1);
+              let varName: string;
+              if (match.startsWith("{{")) {
+                varName = match.slice(2, -2);
+              } else {
+                varName = match.slice(2, -1);
+              }
               variables.add(varName);
             });
           }
@@ -623,10 +634,15 @@ const TestCases = () => {
     if (testCase.assertions) {
       testCase.assertions.forEach(a => {
         if (typeof a.expected === "string") {
-          const matches = a.expected.match(/\$\{([^}]+)\}/g);
+          const matches = a.expected.match(/\{\{([^}]+)\}\}|\$\{([^}]+)\}/g);
           if (matches) {
             matches.forEach(match => {
-              const varName = match.slice(2, -1);
+              let varName: string;
+              if (match.startsWith("{{")) {
+                varName = match.slice(2, -2);
+              } else {
+                varName = match.slice(2, -1);
+              }
               variables.add(varName);
             });
           }

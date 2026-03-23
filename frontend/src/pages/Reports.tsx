@@ -291,16 +291,22 @@ function TestCaseReportCard({ report, onDelete }: { report: TestCaseReport; onDe
     }
   };
 
-  // Extract variables from test steps (${VAR} pattern)
+  // Extract variables from test steps ({{VAR}} or ${VAR} pattern)
   const extractVariablesFromTestSteps = (testCase: any): string[] => {
     const variables = new Set<string>();
     
     if (testCase.execution?.mode === "automated" && testCase.execution.tool?.command) {
       testCase.execution.tool.command.forEach((cmd: string) => {
-        const matches = cmd.match(/\$\{([^}]+)\}/g);
+        // Match both {{VAR}} and ${VAR} patterns
+        const matches = cmd.match(/\{\{([^}]+)\}\}|\$\{([^}]+)\}/g);
         if (matches) {
           matches.forEach((match: string) => {
-            const varName = match.slice(2, -1);
+            let varName: string;
+            if (match.startsWith("{{")) {
+              varName = match.slice(2, -2); // Remove {{ and }}
+            } else {
+              varName = match.slice(2, -1); // Remove ${ and }
+            }
             variables.add(varName);
           });
         }
@@ -310,10 +316,15 @@ function TestCaseReportCard({ report, onDelete }: { report: TestCaseReport; onDe
     if (testCase.preconditions) {
       testCase.preconditions.forEach((p: any) => {
         if (typeof p === "string") {
-          const matches = p.match(/\$\{([^}]+)\}/g);
+          const matches = p.match(/\{\{([^}]+)\}\}|\$\{([^}]+)\}/g);
           if (matches) {
             matches.forEach((match: string) => {
-              const varName = match.slice(2, -1);
+              let varName: string;
+              if (match.startsWith("{{")) {
+                varName = match.slice(2, -2);
+              } else {
+                varName = match.slice(2, -1);
+              }
               variables.add(varName);
             });
           }
@@ -324,10 +335,15 @@ function TestCaseReportCard({ report, onDelete }: { report: TestCaseReport; onDe
     if (testCase.assertions) {
       testCase.assertions.forEach((a: any) => {
         if (typeof a.expected === "string") {
-          const matches = a.expected.match(/\$\{([^}]+)\}/g);
+          const matches = a.expected.match(/\{\{([^}]+)\}\}|\$\{([^}]+)\}/g);
           if (matches) {
             matches.forEach((match: string) => {
-              const varName = match.slice(2, -1);
+              let varName: string;
+              if (match.startsWith("{{")) {
+                varName = match.slice(2, -2);
+              } else {
+                varName = match.slice(2, -1);
+              }
               variables.add(varName);
             });
           }
