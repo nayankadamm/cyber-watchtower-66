@@ -19,9 +19,6 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    # Create TestExecutionStatus enum
-    sa.Enum('pending', 'progress', 'success', 'failure', name='testexecutionstatus').create(op.get_bind(), checkfirst=True)
-    
     # Create test_cases table
     op.create_table('test_cases',
     sa.Column('id', sa.String(), nullable=False),
@@ -83,6 +80,3 @@ def downgrade() -> None:
     # Drop tables
     op.drop_table('test_results')
     op.drop_table('test_cases')
-    
-    # Drop enum
-    sa.Enum('pending', 'progress', 'success', 'failure', name='testexecutionstatus').drop(op.get_bind(), checkfirst=True)
