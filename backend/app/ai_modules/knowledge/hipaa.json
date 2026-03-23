@@ -1,0 +1,94 @@
+{
+  "items": [
+    {
+      "id": "HIPAA-164.308(a)(1)",
+      "control_id": "HIPAA-164.308(a)(1)",
+      "title": "Security Management Process",
+      "description": "Implement policies and procedures to prevent, detect, contain, and correct security violations. Conduct a risk analysis to identify potential risks and vulnerabilities to ePHI. Implement security measures sufficient to reduce risks and vulnerabilities to a reasonable and appropriate level.",
+      "category": "Risk Management",
+      "mitigation": "Conduct annual risk assessments of systems handling ePHI. Develop a risk management plan with remediation timelines. Implement and document security policies. Establish sanctions for workforce members who violate policies.",
+      "severity": "Critical"
+    },
+    {
+      "id": "HIPAA-164.308(a)(2)",
+      "control_id": "HIPAA-164.308(a)(2)",
+      "title": "Assigned Security Responsibility",
+      "description": "Identify the security official who is responsible for the development and implementation of the policies and procedures required for HIPAA Security Rule compliance.",
+      "category": "Governance",
+      "mitigation": "Designate a HIPAA Security Officer. Document the role and responsibilities. Ensure the Security Officer has authority and resources to implement security controls. Communicate the Security Officer's contact information to all workforce members.",
+      "severity": "High"
+    },
+    {
+      "id": "HIPAA-164.308(a)(3)",
+      "control_id": "HIPAA-164.308(a)(3)",
+      "title": "Workforce Security",
+      "description": "Implement policies and procedures to ensure that all workforce members have appropriate access to ePHI and to prevent those workforce members who do not have access from obtaining access. Implement procedures for terminating access when employment ends.",
+      "category": "Access Control",
+      "mitigation": "Screen workforce members before granting access to ePHI. Implement access authorization based on role. Revoke all access immediately upon termination. Document access provisioning and deprovisioning procedures.",
+      "severity": "High"
+    },
+    {
+      "id": "HIPAA-164.308(a)(4)",
+      "control_id": "HIPAA-164.308(a)(4)",
+      "title": "Access Control and Validation Procedures",
+      "description": "Implement policies and procedures for authorizing access to ePHI including how access is granted, monitored, and revoked. This includes both technical and physical access controls.",
+      "category": "Access Control",
+      "mitigation": "Implement unique user IDs for each ePHI system. Require MFA for access to ePHI. Enforce automatic logoff after period of inactivity. Implement audit controls to record activity in ePHI systems. Use role-based access control.",
+      "severity": "Critical"
+    },
+    {
+      "id": "HIPAA-164.308(a)(5)",
+      "control_id": "HIPAA-164.308(a)(5)",
+      "title": "Security Awareness and Training",
+      "description": "Implement a security awareness and training program for all workforce members including management. Training must address malicious software, log-in monitoring, and password management.",
+      "category": "Training and Awareness",
+      "mitigation": "Conduct HIPAA security training during onboarding and annually. Include phishing simulation testing. Train workforce to recognize and report security incidents. Maintain training records.",
+      "severity": "High"
+    },
+    {
+      "id": "HIPAA-164.308(a)(6)",
+      "control_id": "HIPAA-164.308(a)(6)",
+      "title": "Security Incident Procedures",
+      "description": "Implement policies and procedures to address security incidents including identification responses, and documentation. Covered entities must identify and respond to suspected or known security incidents and mitigate the effects of security incidents.",
+      "category": "Incident Response",
+      "mitigation": "Develop and test an incident response plan specific to ePHI breaches. Establish a 60-day breach notification process (HHS + affected individuals). Document all security incidents including outcome. Conduct post-incident reviews.",
+      "severity": "Critical"
+    },
+    {
+      "id": "HIPAA-164.308(a)(7)",
+      "control_id": "HIPAA-164.308(a)(7)",
+      "title": "Contingency Plan",
+      "description": "Establish and implement policies and procedures for responding to an emergency or other occurrence that damages systems containing ePHI. This includes data backup, disaster recovery, and emergency mode operations.",
+      "category": "Business Continuity",
+      "mitigation": "Create and test a data backup plan. Develop and test a disaster recovery plan. Define emergency mode operation procedures. Establish an applications and data criticality analysis. Test contingency plans annually.",
+      "severity": "High"
+    },
+    {
+      "id": "HIPAA-164.312(a)(1)",
+      "control_id": "HIPAA-164.312(a)(1)",
+      "title": "Technical Access Control",
+      "description": "Implement technical policies and procedures for electronic information systems that maintain ePHI to allow access only to those persons or software programs that have been granted access rights.",
+      "category": "Technical Security",
+      "mitigation": "Implement unique user identification. Use automatic logoff after inactivity. Use encryption and decryption for ePHI access. Implement emergency access procedures. Record audit logs for user activity.",
+      "severity": "Critical"
+    },
+    {
+      "id": "HIPAA-164.312(e)(1)",
+      "control_id": "HIPAA-164.312(e)(1)",
+      "title": "Transmission Security",
+      "description": "Implement technical security measures to guard against unauthorized access to ePHI that is being transmitted over an electronic communications network. All ePHI must be encrypted during transmission.",
+      "category": "Encryption in Transit",
+      "mitigation": "Encrypt all ePHI in transit using TLS 1.2 or higher. Disable weak cipher suites. Use end-to-end encryption for all ePHI communications. Monitor network traffic for unencrypted ePHI. Implement email encryption for ePHI communications.",
+      "severity": "Critical"
+    },
+    {
+      "id": "HIPAA-164.314(a)(1)",
+      "control_id": "HIPAA-164.314(a)(1)",
+      "title": "Business Associate Contracts",
+      "description": "A covered entity may permit a business associate to create, receive, maintain, or transmit ePHI on the covered entity's behalf only if the covered entity obtains satisfactory assurances that the BA will appropriately safeguard the information.",
+      "category": "Third-Party Management",
+      "mitigation": "Execute Business Associate Agreements (BAA) before sharing ePHI. Assess BA security controls during vendor selection. Include right-to-audit in BAA. Monitor BA compliance. Require BAs to report incidents within required timeframes.",
+      "severity": "High"
+    }
+  ]
+}

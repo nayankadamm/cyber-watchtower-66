@@ -1,0 +1,103 @@
+{
+  "items": [
+    {
+      "id": "GDPR-Art5",
+      "control_id": "GDPR-Art5",
+      "title": "Principles of Personal Data Processing",
+      "description": "Personal data must be processed lawfully, fairly, and transparently. Data must be collected for specified, explicit, and legitimate purposes. Data must be adequate, relevant, and limited to what is necessary (data minimization). Data must be accurate and kept up to date. Data must not be kept longer than necessary (storage limitation). Data must be processed with appropriate security.",
+      "category": "Data Processing Principles",
+      "mitigation": "Document data processing activities and lawful bases. Implement data minimization practices. Establish data retention policies and automated deletion. Conduct privacy impact assessments for new data processing. Appoint a DPO if required.",
+      "severity": "Critical"
+    },
+    {
+      "id": "GDPR-Art6",
+      "control_id": "GDPR-Art6",
+      "title": "Lawful Basis for Processing",
+      "description": "Processing of personal data is lawful only if at least one lawful basis applies: consent, contract performance, legal obligation, vital interests, public task, or legitimate interests. Consent must be freely given, specific, informed and unambiguous.",
+      "category": "Lawful Processing",
+      "mitigation": "Document the lawful basis for each category of processing in the ROPA. Implement consent management platforms. Provide clear, plain-language privacy notices. Allow users to withdraw consent easily. Regularly review lawful bases for continued validity.",
+      "severity": "Critical"
+    },
+    {
+      "id": "GDPR-Art12-14",
+      "control_id": "GDPR-Art12-14",
+      "title": "Transparency and Privacy Notices",
+      "description": "Data subjects must be informed about data collection and processing in a concise, transparent, intelligible, and easily accessible form using clear and plain language, at the time of collection or before first contact.",
+      "category": "Transparency",
+      "mitigation": "Maintain up-to-date layered privacy notices. Include all GDPR-required elements: controller identity, purposes, lawful basis, recipients, retention periods, data subject rights. Make privacy notices easily accessible. Notify users of material changes.",
+      "severity": "High"
+    },
+    {
+      "id": "GDPR-Art15-22",
+      "control_id": "GDPR-Art15-22",
+      "title": "Data Subject Rights",
+      "description": "Data subjects have the right to access their personal data, rectify inaccurate data, erase data ('right to be forgotten'), restrict processing, receive data in portable format, and object to processing. Requests must be fulfilled within one month.",
+      "category": "Individual Rights",
+      "mitigation": "Implement a Data Subject Access Request (DSAR) process. Build self-service portals for data access, correction, and deletion. Respond to all requests within 30 days. Train staff to recognize and handle DSARs. Document DSAR outcomes.",
+      "severity": "High"
+    },
+    {
+      "id": "GDPR-Art25",
+      "control_id": "GDPR-Art25",
+      "title": "Data Protection by Design and by Default",
+      "description": "Controllers must implement appropriate technical and organisational measures at the time of design and by default to ensure only personal data necessary for each specific purpose are processed. Privacy must be considered from the outset of system design.",
+      "category": "Privacy Engineering",
+      "mitigation": "Conduct Privacy Impact Assessments (PIAs) / Data Protection Impact Assessments (DPIAs) during design. Apply privacy-enhancing technologies (PETs). Default settings must be most privacy-friendly. Minimize data collection at the point of design.",
+      "severity": "High"
+    },
+    {
+      "id": "GDPR-Art28",
+      "control_id": "GDPR-Art28",
+      "title": "Processor Agreements",
+      "description": "Where processing is carried out on behalf of a controller, the controller must only use processors providing sufficient guarantees to implement appropriate technical and organisational measures. A binding contract (DPA) must be in place with all processors.",
+      "category": "Third-Party Management",
+      "mitigation": "Execute Data Processing Agreements (DPAs) with all third-party processors. Audit processor compliance annually. Maintain a processor register. Include sub-processor notification clauses. Conduct vendor privacy assessments during procurement.",
+      "severity": "High"
+    },
+    {
+      "id": "GDPR-Art30",
+      "control_id": "GDPR-Art30",
+      "title": "Records of Processing Activities (ROPA)",
+      "description": "Controllers and processors shall maintain records of processing activities under their responsibility. The ROPA must include: controller name and contact, processing purposes, data subject categories, recipient categories, international transfers, retention periods, and security measures.",
+      "category": "Documentation",
+      "mitigation": "Maintain and regularly update a ROPA. Include all required fields per Article 30. Make ROPA available to supervisory authorities on request. Review and update ROPA at least annually and upon any new processing activity.",
+      "severity": "High"
+    },
+    {
+      "id": "GDPR-Art32",
+      "control_id": "GDPR-Art32",
+      "title": "Security of Processing",
+      "description": "Controllers and processors must implement appropriate technical and organisational measures to ensure a level of security appropriate to the risk, including pseudonymisation, encryption, ability to ensure ongoing confidentiality, integrity, availability, and resilience of processing systems.",
+      "category": "Technical Security",
+      "mitigation": "Encrypt personal data at rest and in transit. Implement access controls and authentication. Conduct regular security testing. Establish backup and recovery procedures. Document security measures. Review security appropriateness annually.",
+      "severity": "Critical"
+    },
+    {
+      "id": "GDPR-Art33-34",
+      "control_id": "GDPR-Art33-34",
+      "title": "Personal Data Breach Notification",
+      "description": "Controllers must notify the supervisory authority of a personal data breach without undue delay and, where feasible, within 72 hours of becoming aware of it. Where a breach is likely to result in high risk to individuals, those individuals must also be notified.",
+      "category": "Incident Response",
+      "mitigation": "Develop a breach response plan with 72-hour notification workflow. Train staff to identify and report breaches immediately. Maintain a breach register including all near-misses. Establish communication templates for authority and individual notification.",
+      "severity": "Critical"
+    },
+    {
+      "id": "GDPR-Art35",
+      "control_id": "GDPR-Art35",
+      "title": "Data Protection Impact Assessment (DPIA)",
+      "description": "Where processing is likely to result in a high risk to natural persons, the controller must carry out a DPIA prior to processing. DPIAs are mandatory for large-scale processing of special category data, systematic monitoring, and new technologies.",
+      "category": "Risk Management",
+      "mitigation": "Define DPIA triggers in policy. Conduct DPIAs for all high-risk processing. Document DPIA outcomes and implemented mitigations. Consult the supervisory authority when residual risk remains high. Keep DPIAs under review.",
+      "severity": "High"
+    },
+    {
+      "id": "GDPR-Art44-49",
+      "control_id": "GDPR-Art44-49",
+      "title": "International Transfers of Personal Data",
+      "description": "Personal data may only be transferred to third countries if an adequacy decision exists, or appropriate safeguards are in place (e.g., Standard Contractual Clauses, Binding Corporate Rules). Derogations for specific situations apply in limited circumstances.",
+      "category": "Cross-Border Data Transfer",
+      "mitigation": "Map all international data transfers. Rely on SCCs, BCRs, or adequacy decisions as the transfer mechanism. Conduct Transfer Impact Assessments (TIAs). Document transfer justifications. Review transfer mechanisms annually.",
+      "severity": "High"
+    }
+  ]
+}

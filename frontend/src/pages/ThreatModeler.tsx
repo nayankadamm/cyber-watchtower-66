@@ -80,10 +80,14 @@ function getApiKeyHint(type: ServerType): string {
 }
 
 const ThreatModeler = () => {
-  const [serverType, setServerType] = useState<ServerType>("lmstudio");
-  const [serverUrl, setServerUrl] = useState(
-    () => localStorage.getItem("cw_server_url_lmstudio") ?? "http://localhost:1234"
+  const [serverType, setServerType] = useState<ServerType>(
+    () => (localStorage.getItem("cw_server_type") as ServerType) ?? "lmstudio"
   );
+  const [serverUrl, setServerUrl] = useState(() => {
+    const savedType = (localStorage.getItem("cw_server_type") as ServerType) ?? "lmstudio";
+    const INIT_DEFAULTS: Record<string, string> = { ollama: "http://localhost:11434", lmstudio: "http://localhost:1234", huggingface: "http://localhost:8080" };
+    return localStorage.getItem(`cw_server_url_${savedType}`) ?? INIT_DEFAULTS[savedType] ?? "";
+  });
   const [models, setModels] = useState<any[]>([]);
   const [selectedModel, setSelectedModel] = useState("");
   const [isLoadingModels, setIsLoadingModels] = useState(false);
@@ -833,7 +837,7 @@ const ThreatModeler = () => {
               {/* Server Type Selection */}
               <div className="space-y-2">
                 <Label>🖥️ AI Server Type</Label>
-                <Select value={serverType} onValueChange={(value: any) => setServerType(value)}>
+                <Select value={serverType} onValueChange={(value: any) => { setServerType(value); localStorage.setItem("cw_server_type", value); }}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select AI server type" />
                   </SelectTrigger>

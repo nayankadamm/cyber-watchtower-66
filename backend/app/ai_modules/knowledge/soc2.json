@@ -1,0 +1,112 @@
+{
+  "items": [
+    {
+      "id": "CC1.1",
+      "control_id": "CC1.1",
+      "title": "COSO Principle 1 - Commitment to Integrity and Ethical Values",
+      "description": "The organization demonstrates a commitment to integrity and ethical values through management direction-setting, oversight, and example. Policies exist for appropriate employee conduct and ethical behavior.",
+      "category": "Control Environment",
+      "mitigation": "Maintain a code of conduct. Provide ethics training to all employees. Establish a confidential ethics hotline. Conduct background checks for new hires. Have management visibly model ethical behavior.",
+      "severity": "Medium"
+    },
+    {
+      "id": "CC2.2",
+      "control_id": "CC2.2",
+      "title": "Board Oversight of Information Security",
+      "description": "The board of directors demonstrates independence from management and exercises oversight of the development and performance of internal controls including controls for information security and availability.",
+      "category": "Governance",
+      "mitigation": "Establish a board-level security and risk committee. Provide regular security briefings to the board. Document board approval of security policies. Engage and report on third-party audits at board level.",
+      "severity": "Medium"
+    },
+    {
+      "id": "CC3.1",
+      "control_id": "CC3.1",
+      "title": "Risk Assessment Process",
+      "description": "The entity specifies objectives with sufficient clarity to enable the identification and assessment of risks relating to the objectives. Risk assessments must consider both internal and external risks and changes in the operating environment.",
+      "category": "Risk Management",
+      "mitigation": "Conduct annual enterprise risk assessments. Document risks in a risk register. Assign risk owners. Prioritize risks by likelihood and impact. Track risk remediation progress quarterly.",
+      "severity": "High"
+    },
+    {
+      "id": "CC5.1",
+      "control_id": "CC5.1",
+      "title": "Control Activities to Mitigate Risk",
+      "description": "The entity selects and develops control activities that contribute to the mitigation of risks to the achievement of objectives to acceptable levels. Controls are implemented at all levels of the organization.",
+      "category": "Control Activities",
+      "mitigation": "Map controls to identified risks. Implement preventive, detective, and corrective controls. Test controls regularly. Document control failures and remediation. Use automated controls where possible to reduce human error.",
+      "severity": "High"
+    },
+    {
+      "id": "CC6.1",
+      "control_id": "CC6.1",
+      "title": "Logical Access Security",
+      "description": "The entity implements logical access security software, infrastructure and policies to restrict authorized access to information and systems. Logical access includes network controls, authentication, and authorization.",
+      "category": "Access Control",
+      "mitigation": "Implement multi-factor authentication for all system access. Apply least privilege access. Conduct quarterly access reviews. Automate deprovisioning upon termination. Use privileged access management (PAM) for administrative accounts.",
+      "severity": "Critical"
+    },
+    {
+      "id": "CC6.2",
+      "control_id": "CC6.2",
+      "title": "Authentication and Authorization",
+      "description": "Prior to issuing system credentials and granting system access, the entity registers and authorizes new internal and external users. Credentials are protected against unauthorized use.",
+      "category": "Authentication",
+      "mitigation": "Require strong passwords (minimum 12 characters, complexity). Enforce MFA. Implement account lockout after failed attempts. Review and revalidate accounts quarterly. Prohibit credential sharing.",
+      "severity": "High"
+    },
+    {
+      "id": "CC6.7",
+      "control_id": "CC6.7",
+      "title": "Restriction of Data Transmission",
+      "description": "The entity restricts the transmission, movement, and removal of information to authorized users and processes, and protects against unauthorized or unsecured transmissions. Encryption must be applied to data in transit.",
+      "category": "Data Protection",
+      "mitigation": "Encrypt all data in transit using TLS 1.2+. Implement DLP controls. Monitor data egress. Restrict use of removable media. Log all data transfers.",
+      "severity": "High"
+    },
+    {
+      "id": "CC7.1",
+      "control_id": "CC7.1",
+      "title": "Detection of Configuration Changes and Vulnerabilities",
+      "description": "To meet its objectives, the entity uses detection and monitoring procedures to identify changes to configurations that result in the introduction of new vulnerabilities.",
+      "category": "Vulnerability Management",
+      "mitigation": "Implement CSPM and configuration drift detection. Run vulnerability scans weekly. Apply critical patches within 30 days. Maintain an asset inventory. Alert on unauthorized configuration changes.",
+      "severity": "High"
+    },
+    {
+      "id": "CC7.2",
+      "control_id": "CC7.2",
+      "title": "Security Event Monitoring",
+      "description": "The entity monitors system components and the operation of those components for anomalies that are indicative of malicious acts, natural disasters, and errors affecting the entity's ability to meet its objectives.",
+      "category": "Monitoring",
+      "mitigation": "Implement SIEM with correlation rules. Set up real-time alerting for anomalous behavior. Monitor user activity logs. Establish a Security Operations Center (SOC) or use MSSP. Review security events daily.",
+      "severity": "High"
+    },
+    {
+      "id": "CC7.3",
+      "control_id": "CC7.3",
+      "title": "Security Incident Response",
+      "description": "The entity evaluates security events to determine whether they could or have resulted in a failure of the entity to meet its objectives and, if so, takes actions to prevent or address such failures.",
+      "category": "Incident Response",
+      "mitigation": "Define incident severity classification. Develop and test incident response runbooks. Establish communication templates. Conduct post-incident reviews. Maintain incident response retainer with a security firm.",
+      "severity": "High"
+    },
+    {
+      "id": "A1.2",
+      "control_id": "A1.2",
+      "title": "Availability - System Capacity",
+      "description": "The entity authorizes, designs, develops or acquires, implements, operates, approves, maintains, and monitors environmental protections, software, data backup processes, and recovery infrastructure to meet its objectives. Capacity is managed to ensure availability.",
+      "category": "Availability",
+      "mitigation": "Monitor system capacity and performance. Implement auto-scaling. Define SLAs and SLOs. Test disaster recovery procedures quarterly. Use redundant infrastructure across availability zones.",
+      "severity": "High"
+    },
+    {
+      "id": "PI1.2",
+      "control_id": "PI1.2",
+      "title": "Processing Integrity - Complete and Accurate Processing",
+      "description": "System processing is complete, valid, accurate, timely, and authorized to meet the entity's objectives. Input and output validation controls ensure data integrity throughout processing.",
+      "category": "Processing Integrity",
+      "mitigation": "Implement input validation for all data entry points. Use checksums and hash verification for data transfers. Monitor for and alert on processing errors. Implement reconciliation procedures. Log all processing activities.",
+      "severity": "High"
+    }
+  ]
+}

@@ -196,3 +196,55 @@ export async function resetPipelineConfig(): Promise<PipelineConfig> {
   return res.json();
 }
 
+
+// ─── RAG Knowledge Sources ───────────────────────────────────────────────────
+
+export interface RAGSource {
+  id: string;
+  label: string;
+  description: string;
+  filename: string;
+  builtin: boolean;
+  enabled: boolean;
+  ingested: boolean;
+}
+
+export async function getRagSources(): Promise<RAGSource[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/ai/rag/sources`, {
+      headers: authHeaders(),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return data.sources ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function toggleRagSource(sourceId: string, enabled: boolean): Promise<RAGSource | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/ai/rag/sources/${sourceId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...authHeaders() },
+      body: JSON.stringify({ enabled }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return data.source ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function reingestRagSources(sourceIds?: string[]): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/ai/rag/reingest`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify(sourceIds ? { source_ids: sourceIds } : {}),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail ?? `HTTP ${res.status}`);
+  }
+}

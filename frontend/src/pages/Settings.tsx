@@ -17,10 +17,12 @@ import {
   getAgentConfig, saveAgentConfig, AGENT_DEFAULTS,
   resetAllAIConfig,
   getPipelineConfig, savePipelineConfig, resetPipelineConfig, PIPELINE_DEFAULTS,
+  getRagSources, toggleRagSource, reingestRagSources,
   type LLMGenerationConfig,
   type RAGConfig,
   type AgentConfig,
   type PipelineConfig,
+  type RAGSource,
 } from "@/lib/ai-settings";
 
 const Settings = () => {
@@ -41,10 +43,14 @@ const Settings = () => {
   const [agentConfig, setAgentConfig] = useState<AgentConfig>(getAgentConfig());
   const [pipelineConfig, setPipelineConfig] = useState<PipelineConfig>({ ...PIPELINE_DEFAULTS });
   const [pipelineSaving, setPipelineSaving] = useState(false);
+  const [ragSources, setRagSources] = useState<RAGSource[]>([]);
+  const [ragSourcesLoading, setRagSourcesLoading] = useState(false);
+  const [ragReingesting, setRagReingesting] = useState(false);
 
   useEffect(() => {
     loadUserProfile();
     getPipelineConfig().then(setPipelineConfig);
+    getRagSources().then(setRagSources);
   }, []);
 
   const handlePipelineSave = async (updates: Partial<PipelineConfig>) => {
@@ -67,6 +73,36 @@ const Settings = () => {
       toast.success("Pipeline config reset to defaults");
     } catch (err: any) {
       toast.error(`Reset failed: ${err.message}`);
+    }
+  };
+
+  const handleRagSourceToggle = async (sourceId: string, enabled: boolean) => {
+    setRagSourcesLoading(true);
+    // Optimistically update the UI
+    setRagSources(prev => prev.map(s => s.id === sourceId ? { ...s, enabled } : s));
+    const updated = await toggleRagSource(sourceId, enabled);
+    if (updated) {
+      setRagSources(prev => prev.map(s => s.id === sourceId ? updated : s));
+      toast.success(enabled ? `${updated.label} enabled — ingestion queued` : `${updated.label} disabled — removal queued`);
+    } else {
+      toast.error("Failed to update source");
+      // Revert optimistic update
+      setRagSources(prev => prev.map(s => s.id === sourceId ? { ...s, enabled: !enabled } : s));
+    }
+    setRagSourcesLoading(false);
+  };
+
+  const handleRagReingest = async () => {
+    setRagReingesting(true);
+    try {
+      await reingestRagSources();
+      toast.success("Re-ingestion queued for all enabled sources");
+      // Reload source statuses after a short delay
+      setTimeout(() => getRagSources().then(setRagSources), 2000);
+    } catch (err: any) {
+      toast.error(`Re-ingest failed: ${err.message}`);
+    } finally {
+      setRagReingesting(false);
     }
   };
 
@@ -522,6 +558,55 @@ const Settings = () => {
                   <p className="text-xs text-muted-foreground">
                     Max characters of RAG context injected into prompts (500–10000). Higher uses more of the model's context window.
                   </p>
+                </div>
+
+                {/* ── Knowledge Sources ── */}
+                <Separator />
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <Label className="text-sm font-medium">Knowledge Sources</Label>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Enable or disable compliance frameworks ingested into the RAG knowledge base.
+                        Changes trigger background Qdrant ingestion / deletion.
+                      </p>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={ragReingesting}
+                      onClick={handleRagReingest}
+                      className="ml-4 shrink-0"
+                    >
+                      <RotateCcw className={`h-3.5 w-3.5 mr-1.5 ${ragReingesting ? "animate-spin" : ""}`} />
+                      {ragReingesting ? "Queuing…" : "Re-ingest All"}
+                    </Button>
+                  </div>
+
+                  {ragSources.length === 0 ? (
+                    <p className="text-xs text-muted-foreground italic">Loading sources…</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {ragSources.map((src) => (
+                        <div key={src.id} className="flex items-center justify-between rounded-lg border border-border/40 bg-muted/20 p-3">
+                          <div className="min-w-0 flex-1 mr-3">
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-medium leading-none">{src.label}</span>
+                              {src.ingested && (
+                                <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4">ingested</Badge>
+                              )}
+                            </div>
+                            <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{src.description}</p>
+                          </div>
+                          <Switch
+                            checked={src.enabled}
+                            disabled={ragSourcesLoading}
+                            onCheckedChange={(v) => handleRagSourceToggle(src.id, v)}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </CardContent>
             </Card>

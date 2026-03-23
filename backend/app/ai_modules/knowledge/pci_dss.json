@@ -1,0 +1,112 @@
+{
+  "items": [
+    {
+      "id": "PCI-1",
+      "control_id": "PCI-1",
+      "title": "Install and Maintain Network Security Controls",
+      "description": "Network security controls (NSCs) such as firewalls and network access control must be deployed between trusted and untrusted networks. All inbound and outbound traffic must be restricted to only that which is necessary for the cardholder data environment (CDE).",
+      "category": "Network Security",
+      "mitigation": "Deploy stateful firewalls between all network zones. Restrict inbound and outbound traffic with deny-by-default rules. Segment the CDE from other networks. Document all network connections to and from the CDE.",
+      "severity": "Critical"
+    },
+    {
+      "id": "PCI-2",
+      "control_id": "PCI-2",
+      "title": "Apply Secure Configurations to All System Components",
+      "description": "Malicious individuals often use vendor default passwords and other default settings to compromise systems. Default settings must be changed. All unnecessary services, protocols, and ports must be disabled.",
+      "category": "Secure Configuration",
+      "mitigation": "Change all vendor-supplied defaults before installation. Remove unnecessary software, functions, and accounts. Implement a vulnerability management process. Harden all system components according to CIS Benchmarks or similar.",
+      "severity": "High"
+    },
+    {
+      "id": "PCI-3",
+      "control_id": "PCI-3",
+      "title": "Protect Stored Account Data",
+      "description": "Protection methods such as encryption, truncation, masking, and hashing are critical components of cardholder data protection. Primary account numbers (PAN) must be rendered unreadable anywhere stored. Sensitive authentication data (SAD) must not be stored after authorization.",
+      "category": "Data Protection",
+      "mitigation": "Use strong cryptography (AES-256 or RSA-2048) to encrypt stored PAN. Implement tokenization or truncation. Never store CVV2/CVC2 data after authorization. Maintain an inventory of all locations where cardholder data is stored.",
+      "severity": "Critical"
+    },
+    {
+      "id": "PCI-4",
+      "control_id": "PCI-4",
+      "title": "Protect Cardholder Data with Strong Cryptography During Transmission",
+      "description": "Sensitive information must be encrypted during transmission over open, public networks. Accept only trusted keys/certificates. TLS 1.2+ is required; never use SSL or TLS 1.0. Payment card data must not be sent via end-user messaging such as email or chat.",
+      "category": "Encryption in Transit",
+      "mitigation": "Implement TLS 1.2 or higher for all transmissions of cardholder data. Configure certificate pinning where appropriate. Disable SSL, TLS 1.0, and TLS 1.1. Do not transmit PAN in unencrypted channels.",
+      "severity": "Critical"
+    },
+    {
+      "id": "PCI-5",
+      "control_id": "PCI-5",
+      "title": "Protect All Systems Against Malware",
+      "description": "Malicious software (malware) exploits system vulnerabilities to gain access to systems. Anti-malware solutions must be deployed on all systems commonly affected by malware. All anti-malware mechanisms must be kept current.",
+      "category": "Malware Protection",
+      "mitigation": "Deploy anti-malware on all applicable systems. Keep anti-malware definitions updated. Enable automatic scanning, active protection, and logging. Regularly evaluate systems not typically affected by malware for current threats.",
+      "severity": "High"
+    },
+    {
+      "id": "PCI-6",
+      "control_id": "PCI-6",
+      "title": "Develop and Maintain Secure Systems and Software",
+      "description": "Unscrupulous individuals use security vulnerabilities to gain privileged access to systems. Security vulnerabilities are fixed with vendor-supplied security patches/updates. Security patches/updates must be installed promptly. Bespoke and custom software must be developed securely.",
+      "category": "Secure Development",
+      "mitigation": "Apply security patches within one month (critical: within one month, faster for critical vulnerabilities). Follow OWASP Top 10 guidance. Perform code reviews. Conduct penetration tests at least annually. Maintain a software vulnerability management process.",
+      "severity": "High"
+    },
+    {
+      "id": "PCI-7",
+      "control_id": "PCI-7",
+      "title": "Restrict Access to System Components and Cardholder Data by Business Need to Know",
+      "description": "Ensure critical data can only be accessed by authorized personnel with a legitimate business need. Access control systems must be in place to deny all access except that specifically granted.",
+      "category": "Access Control",
+      "mitigation": "Implement role-based access control (RBAC). Grant only necessary access. Document access privileges for each role. Annually review and confirm access privileges. Remove access for terminated employees immediately.",
+      "severity": "High"
+    },
+    {
+      "id": "PCI-8",
+      "control_id": "PCI-8",
+      "title": "Identify Users and Authenticate Access to System Components",
+      "description": "Assigning unique IDs to each person with access ensures that actions are traced to known and authorized users. Multi-factor authentication must be implemented for all non-console access and all remote access to the CDE.",
+      "category": "Authentication",
+      "mitigation": "Assign unique user IDs. Require MFA for all access to the CDE and all remote network access. Enforce strong password policies (length ≥12 chars, complexity). Change passwords every 90 days for non-MFA accounts. Lock accounts after maximum 10 failed attempts.",
+      "severity": "Critical"
+    },
+    {
+      "id": "PCI-9",
+      "control_id": "PCI-9",
+      "title": "Restrict Physical Access to Cardholder Data",
+      "description": "Physical access to systems that store, process, or transmit cardholder data could allow access to devices or data and removal of systems and should be appropriately restricted.",
+      "category": "Physical Security",
+      "mitigation": "Use video cameras and/or other access control mechanisms to monitor individual physical access to sensitive areas. Maintain media inventory and control access. Destroy media containing cardholder data so the data is unrecoverable.",
+      "severity": "High"
+    },
+    {
+      "id": "PCI-10",
+      "control_id": "PCI-10",
+      "title": "Log and Monitor All Access to System Components and Cardholder Data",
+      "description": "Logging mechanisms and ability to track user activities are critical for forensics and are important for preventing, detecting, or minimizing the impact of a data compromise. Logs must be retained for at least 12 months.",
+      "category": "Logging and Monitoring",
+      "mitigation": "Implement audit logging for all system components. Retain logs for 12 months minimum (3 months immediately available). Use Security Information and Event Management (SIEM). Review logs daily. Protect log files from modifications.",
+      "severity": "High"
+    },
+    {
+      "id": "PCI-11",
+      "control_id": "PCI-11",
+      "title": "Test Security of Systems and Networks Regularly",
+      "description": "Vulnerabilities are continuously being discovered. Systems, processes, and custom software should be tested frequently to ensure security controls continue to reflect a changing environment.",
+      "category": "Security Testing",
+      "mitigation": "Perform internal and external penetration testing at least annually and after significant changes. Use automated tools (e.g., DAST, SAST) in CI/CD pipeline. Conduct quarterly internal vulnerability scans. Perform external penetration tests annually.",
+      "severity": "High"
+    },
+    {
+      "id": "PCI-12",
+      "control_id": "PCI-12",
+      "title": "Support Information Security with Organizational Policies and Programs",
+      "description": "A strong security policy sets the security tone for the whole entity and informs personnel what is expected of them. Personnel must be aware of the sensitivity of cardholder data and their responsibilities for protecting it.",
+      "category": "Governance",
+      "mitigation": "Maintain an overall information security policy reviewed annually. Implement security awareness training for all personnel annually. Maintain an incident response plan. Screen personnel before hiring. Manage third-party service providers via a formal program.",
+      "severity": "Medium"
+    }
+  ]
+}

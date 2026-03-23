@@ -68,6 +68,16 @@ _COLLECTION_KNOWLEDGE = "security_knowledge"
 _COLLECTION_HISTORY = "project_history"
 _KB_DIR = Path(__file__).parent.parent / "knowledge"
 
+# Lazy import to avoid circular deps — resolved at runtime
+def _get_rag_sources():
+    try:
+        from app.core.rag_sources import (  # noqa: PLC0415
+            get_all_sources, mark_ingested, reset_all_ingested_flags, get_source_by_id,
+        )
+        return get_all_sources, mark_ingested, reset_all_ingested_flags, get_source_by_id
+    except ImportError:
+        return None, None, None, None
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Document model
@@ -245,37 +255,132 @@ class RAGService:
 
     def ingest_security_kb(self, force: bool = False) -> None:
         """
-        One-time ingestion of bundled JSON knowledge base files into
-        the `security_knowledge` collection.
+        Ingest enabled knowledge base sources into the `security_knowledge` collection.
 
-        Skipped automatically if the collection already contains data
-        (unless force=True).
+        Behaviour:
+          - Only ingests sources that are enabled in rag_sources_config.json.
+          - Skips a source if it's already marked as ingested (unless force=True).
+          - On first run (collection empty) all enabled sources are ingested.
+          - Updates the ``ingested`` flag in rag_sources_config.json after success.
         """
         if not self.is_available():
             logger.warning("[RAG] ingest_security_kb: Qdrant not available — skip")
-            return
-
-        count = self.collection_count(_COLLECTION_KNOWLEDGE)
-        if count > 0 and not force:
-            logger.info("[RAG] security_knowledge already has %d docs — skip (force=False)", count)
             return
 
         if not _KB_DIR.exists():
             logger.error("[RAG] Knowledge base directory not found: %s", _KB_DIR)
             return
 
-        all_docs: List[Document] = []
-        for kb_file in sorted(_KB_DIR.glob("*.json")):
-            docs = _load_kb_file(kb_file)
-            logger.info("[RAG] Loaded %d docs from %s", len(docs), kb_file.name)
-            all_docs.extend(docs)
+        get_all_sources, mark_ingested, reset_all_ingested_flags, _ = _get_rag_sources()
 
-        if not all_docs:
-            logger.warning("[RAG] No knowledge base documents found in %s", _KB_DIR)
+        # Determine which sources to ingest
+        if get_all_sources is not None:
+            all_sources = get_all_sources()
+            # On force, reset ingested flags so all enabled sources re-ingest
+            if force and reset_all_ingested_flags is not None:
+                reset_all_ingested_flags()
+                all_sources = get_all_sources()  # reload after reset
+            sources_to_ingest = [
+                s for s in all_sources
+                if s.get("enabled", False) and (force or not s.get("ingested", False))
+            ]
+        else:
+            # Fallback: ingest all JSON files in KB dir (legacy behaviour)
+            count = self.collection_count(_COLLECTION_KNOWLEDGE)
+            if count > 0 and not force:
+                logger.info("[RAG] security_knowledge already has %d docs — skip (force=False)", count)
+                return
+            sources_to_ingest = [
+                {"id": p.stem, "filename": p.name}
+                for p in sorted(_KB_DIR.glob("*.json"))
+            ]
+
+        if not sources_to_ingest:
+            logger.info("[RAG] ingest_security_kb: no sources need ingestion (all up-to-date or disabled)")
             return
 
-        self.ingest_documents(all_docs, collection=_COLLECTION_KNOWLEDGE)
-        logger.info("[RAG] Security KB ingestion complete — %d total docs", len(all_docs))
+        total = 0
+        for src in sources_to_ingest:
+            kb_file = _KB_DIR / src["filename"]
+            if not kb_file.exists():
+                logger.warning("[RAG] KB file not found, skipping: %s", src["filename"])
+                continue
+            docs = _load_kb_file(kb_file)
+            if not docs:
+                logger.warning("[RAG] No docs loaded from %s", src["filename"])
+                continue
+            self.ingest_documents(docs, collection=_COLLECTION_KNOWLEDGE)
+            total += len(docs)
+            logger.info("[RAG] Ingested %d docs from %s (%s)", len(docs), src["filename"], src["id"])
+            if mark_ingested is not None:
+                mark_ingested(src["id"], True)
+
+        logger.info("[RAG] Security KB ingestion complete — %d total docs ingested", total)
+
+    def ingest_source(self, source_id: str) -> int:
+        """
+        Force-ingest a single knowledge source by ID into `security_knowledge`.
+        Existing documents from this source are deleted first to avoid duplicates.
+        Returns number of documents ingested.
+        """
+        if not self.is_available():
+            logger.warning("[RAG] ingest_source: Qdrant not available")
+            return 0
+
+        _, mark_ingested, _, get_source_by_id = _get_rag_sources()
+        if get_source_by_id is None:
+            logger.error("[RAG] rag_sources module not available")
+            return 0
+
+        src = get_source_by_id(source_id)
+        if src is None:
+            logger.error("[RAG] ingest_source: unknown source_id %s", source_id)
+            return 0
+
+        kb_file = _KB_DIR / src["filename"]
+        if not kb_file.exists():
+            logger.error("[RAG] KB file not found: %s", src["filename"])
+            return 0
+
+        # Remove stale docs for this source to avoid duplicates
+        self.delete_source_docs(source_id)
+
+        docs = _load_kb_file(kb_file)
+        if not docs:
+            logger.warning("[RAG] No docs loaded from %s", src["filename"])
+            return 0
+
+        n = self.ingest_documents(docs, collection=_COLLECTION_KNOWLEDGE)
+        if mark_ingested is not None:
+            mark_ingested(source_id, True)
+        logger.info("[RAG] ingest_source: ingested %d docs for %s", n, source_id)
+        return n
+
+    def delete_source_docs(self, source_id: str) -> None:
+        """
+        Delete all Qdrant points whose ``source`` metadata field matches *source_id*.
+        This enables clean re-ingestion without duplicate chunks.
+        """
+        if not self.is_available() or not HAS_QDRANT:
+            return
+        try:
+            client = self._get_client()
+            client.delete(
+                collection_name=_COLLECTION_KNOWLEDGE,
+                points_selector=Filter(
+                    must=[FieldCondition(key="source", match=MatchValue(value=source_id))]
+                ),
+            )
+            logger.info("[RAG] Deleted docs with source=%s from %s", source_id, _COLLECTION_KNOWLEDGE)
+            # Reset the ingested flag so the source can be re-ingested
+            _, _, _, _ = _get_rag_sources()
+            try:
+                from app.core.rag_sources import mark_ingested as _mi  # noqa: PLC0415
+                _mi(source_id, False)
+            except ImportError:
+                pass
+        except Exception as exc:
+            logger.error("[RAG] delete_source_docs failed for %s: %s", source_id, exc)
 
     def ingest_threat_report(
         self,

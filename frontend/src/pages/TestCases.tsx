@@ -109,10 +109,14 @@ const TestCases = () => {
   const [inputFile, setInputFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const tcRawUploadRef = useRef<HTMLInputElement>(null);
-  const [serverType, setServerType] = useState<ServerType>("lmstudio");
-  const [serverUrl, setServerUrl] = useState(
-    () => localStorage.getItem("cw_server_url_lmstudio") ?? "http://localhost:1234"
+  const [serverType, setServerType] = useState<ServerType>(
+    () => (localStorage.getItem("cw_server_type") as ServerType) ?? "lmstudio"
   );
+  const [serverUrl, setServerUrl] = useState(() => {
+    const savedType = (localStorage.getItem("cw_server_type") as ServerType) ?? "lmstudio";
+    const INIT_DEFAULTS: Record<string, string> = { ollama: "http://localhost:11434", lmstudio: "http://localhost:1234", huggingface: "http://localhost:8080" };
+    return localStorage.getItem(`cw_server_url_${savedType}`) ?? INIT_DEFAULTS[savedType] ?? "";
+  });
   const [apiKey, setApiKey] = useState("");
   const [selectedModel, setSelectedModel] = useState("");
   const [models, setModels] = useState<Model[]>([]);
@@ -968,7 +972,7 @@ const TestCases = () => {
               {/* Server Type Selection */}
               <div className="space-y-2">
                 <Label>🖥️ AI Server Type</Label>
-                <Select value={serverType} onValueChange={(value: any) => setServerType(value)}>
+                <Select value={serverType} onValueChange={(value: any) => { setServerType(value); localStorage.setItem("cw_server_type", value); }}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select AI server type" />
                   </SelectTrigger>

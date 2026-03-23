@@ -1,0 +1,130 @@
+{
+  "items": [
+    {
+      "id": "ISO-5.1",
+      "control_id": "ISO-5.1",
+      "title": "Information Security Policies",
+      "description": "Policies for information security and topic-specific policies shall be defined, approved by management, published, communicated to and acknowledged by relevant personnel and interested parties, and reviewed at planned intervals or when significant changes occur.",
+      "category": "Governance",
+      "mitigation": "Define and publish an information security policy signed by top management. Conduct annual policy reviews. Communicate policies through onboarding and regular training. Maintain version control and evidence of acknowledgment.",
+      "severity": "High"
+    },
+    {
+      "id": "ISO-5.15",
+      "control_id": "ISO-5.15",
+      "title": "Access Control",
+      "description": "Rules to control physical and logical access to information and other associated assets shall be established and implemented based on information security and business requirements. Access rights shall be granted, reviewed, modified and removed based on the principle of least privilege.",
+      "category": "Access Control",
+      "mitigation": "Implement role-based access control. Provision and deprovision access through a formal process. Review user access rights at least annually. Apply least privilege principle. Remove access immediately when employment ends.",
+      "severity": "High"
+    },
+    {
+      "id": "ISO-5.16",
+      "control_id": "ISO-5.16",
+      "title": "Identity Management",
+      "description": "The full life cycle of identities shall be managed. Unique identifiers must be assigned to individuals and systems. Shared accounts must be avoided where possible.",
+      "category": "Identity Management",
+      "mitigation": "Assign unique IDs to every user. Implement automated provisioning/deprovisioning tied to HR systems. Prohibit shared/generic accounts. Enforce MFA for privileged and remote access. Regularly audit identity registers.",
+      "severity": "High"
+    },
+    {
+      "id": "ISO-5.17",
+      "control_id": "ISO-5.17",
+      "title": "Authentication Information",
+      "description": "Management of authentication information shall be controlled by a formal management process, including advising personnel on appropriate handling. Default authenticators shall be changed at first use.",
+      "category": "Authentication",
+      "mitigation": "Enforce strong password/passphrase policies. Require password changes on first login. Store passwords using adaptive hashing (bcrypt, Argon2). Implement MFA for privileged users. Prohibit password reuse.",
+      "severity": "High"
+    },
+    {
+      "id": "ISO-5.23",
+      "control_id": "ISO-5.23",
+      "title": "Information Security for Use of Cloud Services",
+      "description": "Processes for acquisition, use, management and exit from cloud services shall be established in accordance with the organization's information security requirements. Cloud service providers shall be assessed for their security controls.",
+      "category": "Cloud Security",
+      "mitigation": "Assess cloud provider security controls and certifications (e.g., ISO 27001, SOC 2). Define data residency requirements. Ensure contract includes data portability and exit provisions. Encrypt data at rest and in transit in the cloud. Monitor cloud configurations continuously.",
+      "severity": "High"
+    },
+    {
+      "id": "ISO-5.24",
+      "control_id": "ISO-5.24",
+      "title": "Information Security Incident Management Planning and Preparation",
+      "description": "The organization shall plan and prepare for managing information security incidents by defining, establishing and communicating information security incident management processes, roles and responsibilities.",
+      "category": "Incident Management",
+      "mitigation": "Develop and test an incident response plan. Define escalation paths and communication templates. Train IR team members. Conduct tabletop exercises annually. Maintain contact lists for authorities (e.g., CERT, regulators).",
+      "severity": "High"
+    },
+    {
+      "id": "ISO-5.29",
+      "control_id": "ISO-5.29",
+      "title": "Information Security During Disruption",
+      "description": "The organization shall plan how to maintain information security at an appropriate level during disruption. Business continuity plans shall include information security requirements.",
+      "category": "Business Continuity",
+      "mitigation": "Integrate information security requirements into Business Continuity Plans (BCP). Test BCP annually. Define Recovery Time Objectives (RTO) and Recovery Point Objectives (RPO). Maintain offsite/cloud backups.",
+      "severity": "Medium"
+    },
+    {
+      "id": "ISO-8.7",
+      "control_id": "ISO-8.7",
+      "title": "Protection Against Malware",
+      "description": "Protection against malware shall be implemented and supported by appropriate user awareness. Malware protection software shall be kept up to date.",
+      "category": "Malware Protection",
+      "mitigation": "Deploy endpoint detection and response (EDR) solutions. Keep AV signatures and engines up to date. Enable real-time scanning. Train users to identify phishing and social engineering. Implement email filtering and web proxies.",
+      "severity": "High"
+    },
+    {
+      "id": "ISO-8.9",
+      "control_id": "ISO-8.9",
+      "title": "Configuration Management",
+      "description": "Configurations, including security configurations, of hardware, software, services and networks shall be established, documented, implemented, monitored and reviewed. Deviations from baseline configurations shall be detected and corrected.",
+      "category": "Configuration Management",
+      "mitigation": "Define security baseline configurations for all system types. Use Infrastructure as Code (IaC) to enforce baselines. Continuously monitor for configuration drift using CSPM tools. Document all configuration changes via a formal change management process.",
+      "severity": "High"
+    },
+    {
+      "id": "ISO-8.12",
+      "control_id": "ISO-8.12",
+      "title": "Data Leakage Prevention",
+      "description": "Data leakage prevention measures shall be applied to systems, networks, and any other devices that process, store or transmit sensitive information.",
+      "category": "Data Protection",
+      "mitigation": "Implement DLP tools to detect and prevent unauthorized transfer of sensitive data. Classify data based on sensitivity. Monitor egress traffic. Control use of removable media. Apply encryption for data in transit and at rest.",
+      "severity": "Critical"
+    },
+    {
+      "id": "ISO-8.20",
+      "control_id": "ISO-8.20",
+      "title": "Networks Security",
+      "description": "Networks and network devices shall be secured, managed and controlled to protect information in systems and applications. Networks shall be segregated, filtered and monitored.",
+      "category": "Network Security",
+      "mitigation": "Segment networks using VLANs and firewalls. Apply zero-trust network architecture principles. Monitor traffic with IDS/IPS. Disable unused ports and protocols. Encrypt inter-service communications.",
+      "severity": "High"
+    },
+    {
+      "id": "ISO-8.24",
+      "control_id": "ISO-8.24",
+      "title": "Use of Cryptography",
+      "description": "Rules for the effective use of cryptography, including cryptographic key management, shall be defined and implemented to protect information. Appropriate cryptographic algorithms, key lengths, and usage procedures shall be mandated.",
+      "category": "Cryptography",
+      "mitigation": "Adopt an approved cryptography policy. Use AES-256 for symmetric encryption, RSA-2048/4096 or ECDSA-256 for asymmetric. Enforce TLS 1.2+. Manage cryptographic keys through a dedicated KMS. Define and enforce key rotation schedules.",
+      "severity": "Critical"
+    },
+    {
+      "id": "ISO-8.25",
+      "control_id": "ISO-8.25",
+      "title": "Secure Development Life Cycle",
+      "description": "Rules for the secure development of software and systems shall be established and applied. Security requirements shall be included throughout the software development life cycle (SDLC).",
+      "category": "Secure Development",
+      "mitigation": "Integrate security into every SDLC phase (requirements, design, code, test, deploy). Perform threat modeling for new features. Use SAST and DAST tools in CI/CD pipelines. Conduct security code reviews. Train developers on secure coding practices.",
+      "severity": "High"
+    },
+    {
+      "id": "ISO-8.28",
+      "control_id": "ISO-8.28",
+      "title": "Secure Coding",
+      "description": "Secure coding principles shall be applied to software development. Developers shall be trained in secure coding techniques. Code shall be reviewed for security vulnerabilities before deployment.",
+      "category": "Secure Development",
+      "mitigation": "Apply OWASP Secure Coding Practices guide. Prohibit dangerous functions (e.g., strcpy, eval). Enforce input validation and output encoding. Implement parameterized queries to prevent SQL injection. Perform peer code reviews with security focus.",
+      "severity": "High"
+    }
+  ]
+}

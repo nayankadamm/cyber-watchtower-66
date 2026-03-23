@@ -29,6 +29,7 @@ from app.ai_modules.test_case_generator.tc_runner import TestCaseRunner
 from app.ai_modules.test_case_generator.tc_graph import CoverageConfig
 from app.ai_modules.core.llm_client import LLMConfig
 from app.core.pipeline_config import get_pipeline_config, update_pipeline_config, reset_pipeline_config as reset_pipe_cfg
+from app.core.rag_sources import get_all_sources as _get_all_rag_sources, update_source as _update_rag_source
 
 # Check for Hugging Face dependencies
 HAS_HUGGINGFACE = False
@@ -2517,3 +2518,76 @@ def patch_tc_pipeline_config(body: PipelineConfigUpdate):
 def reset_tc_pipeline_config():
     """Reset pipeline_config.json to factory defaults."""
     return reset_pipe_cfg().to_dict()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# RAG Knowledge Sources Management
+# ─────────────────────────────────────────────────────────────────────────────
+
+@router.get("/rag/sources")
+def get_rag_sources():
+    """
+    Return all RAG knowledge sources with their enabled / ingested status.
+    """
+    try:
+        sources = _get_all_rag_sources()
+        return {"sources": sources}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+class RAGSourceToggle(BaseModel):
+    enabled: bool
+
+
+@router.patch("/rag/sources/{source_id}")
+def toggle_rag_source(source_id: str, body: RAGSourceToggle, background_tasks: BackgroundTasks):
+    """
+    Enable or disable a RAG knowledge source.
+    When enabling a source that has not yet been ingested, ingestion runs in the background.
+    When disabling a source, its documents are removed from the Qdrant collection.
+    """
+    updated = _update_rag_source(source_id, enabled=body.enabled)
+    if updated is None:
+        raise HTTPException(status_code=404, detail=f"Source '{source_id}' not found")
+
+    def _background_action():
+        try:
+            from app.ai_modules.core.rag_service import get_rag_service  # noqa: PLC0415
+            rag = get_rag_service()
+            if body.enabled:
+                rag.ingest_source(source_id)
+            else:
+                rag.delete_source_docs(source_id)
+        except Exception as exc:
+            import logging  # noqa: PLC0415
+            logging.getLogger(__name__).error("[RAG] background action failed: %s", exc)
+
+    background_tasks.add_task(_background_action)
+    action = "ingestion queued" if body.enabled else "deletion queued"
+    return {"source": updated, "action": action}
+
+
+@router.post("/rag/reingest")
+def reingest_rag_sources(background_tasks: BackgroundTasks, source_ids: Optional[List[str]] = None):
+    """
+    Force re-ingest one or more sources (or all enabled sources if source_ids is None).
+    Existing documents for the selected sources are deleted from Qdrant first.
+    """
+    def _do_reingest():
+        try:
+            from app.ai_modules.core.rag_service import get_rag_service  # noqa: PLC0415
+            rag = get_rag_service()
+            if source_ids:
+                for sid in source_ids:
+                    rag.ingest_source(sid)
+            else:
+                # Force full re-ingest of all enabled sources
+                rag.ingest_security_kb(force=True)
+        except Exception as exc:
+            import logging  # noqa: PLC0415
+            logging.getLogger(__name__).error("[RAG] reingest failed: %s", exc)
+
+    background_tasks.add_task(_do_reingest)
+    scope = source_ids if source_ids else "all enabled sources"
+    return {"status": "reingest queued", "scope": scope}
