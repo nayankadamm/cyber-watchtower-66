@@ -4,7 +4,13 @@
  * Centralised localStorage-backed configuration for LLM generation
  * parameters and RAG settings. Used by Settings page, ThreatModeler,
  * TestCases, and any future AI-powered pages.
+ *
+ * Pipeline config (TC pipeline tuning) is backed by the server-side
+ * config/pipeline_config.json — read/write via the /api/v1/ai/pipeline-config
+ * REST endpoints instead of localStorage.
  */
+
+import { API_BASE_URL } from "@/lib/api";
 
 // ─── LLM Generation Config ──────────────────────────────────────────────────
 
@@ -118,3 +124,75 @@ export function resetAllAIConfig(): void {
   localStorage.removeItem(RAG_STORAGE_KEY);
   localStorage.removeItem(AGENT_STORAGE_KEY);
 }
+
+// ─── TC Pipeline Config (server-side) ───────────────────────────────────────
+
+export interface PipelineConfig {
+  /** Below this size (chars) the threat model is parsed in a single LLM call. */
+  parse_single_chunk_limit: number;
+  /** Max chars per chunk when input exceeds the single-chunk limit. Lower = less KV pressure. */
+  parse_chunk_max_chars: number;
+  /** Max output tokens for each parse call (extract components/threats). */
+  parse_max_output_tokens: number;
+  /** Max output tokens for each per-component TC generation call. */
+  tc_max_tokens: number;
+  /** Max simultaneous LLM calls in the parallel fan-out node. Lower = less KV contention. */
+  max_parallel_workers: number;
+  /** Maximum coverage → gap-fill loop iterations before giving up. */
+  max_gap_fill_iterations: number;
+  /** Default min fraction of threat IDs that must have TCs (0.0–1.0). */
+  default_coverage_threshold: number;
+}
+
+export const PIPELINE_DEFAULTS: PipelineConfig = {
+  parse_single_chunk_limit: 14000,
+  parse_chunk_max_chars: 8000,
+  parse_max_output_tokens: 2048,
+  tc_max_tokens: 4096,
+  max_parallel_workers: 2,
+  max_gap_fill_iterations: 2,
+  default_coverage_threshold: 1.0,
+};
+
+function authHeaders(): Record<string, string> {
+  const token = localStorage.getItem("access_token");
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export async function getPipelineConfig(): Promise<PipelineConfig> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/ai/pipeline-config`, {
+      headers: authHeaders(),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return { ...PIPELINE_DEFAULTS, ...data };
+  } catch {
+    return { ...PIPELINE_DEFAULTS };
+  }
+}
+
+export async function savePipelineConfig(
+  updates: Partial<PipelineConfig>
+): Promise<PipelineConfig> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/ai/pipeline-config`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify(updates),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail ?? `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function resetPipelineConfig(): Promise<PipelineConfig> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/ai/pipeline-config/reset`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+

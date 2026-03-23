@@ -3,7 +3,28 @@
 Security Test Case Generator using Ollama or LM Studio + Local LLMs
 Generates penetration testing & security test cases from threat models.
 Supports both Ollama and LM Studio as AI providers.
+
+.. deprecated::
+    This module is superseded by the LangGraph-based pipeline introduced in
+    ``tc_graph.py`` / ``tc_runner.py``.  It is retained for backward
+    compatibility but will be removed in a future release.
+
+    Prefer::
+
+        from app.ai_modules.test_case_generator.tc_runner import TestCaseRunner
+        runner = TestCaseRunner(llm_config=LLMConfig(...))
+        result = runner.run(input_report=report)   # or raw_markdown=...
 """
+
+import warnings
+
+warnings.warn(
+    "gen_tc_from_threatmodel is deprecated and will be removed in a future release. "
+    "Use app.ai_modules.test_case_generator.tc_runner.TestCaseRunner instead.",
+    DeprecationWarning,
+    stacklevel=2,
+)
+
 
 import argparse
 import json

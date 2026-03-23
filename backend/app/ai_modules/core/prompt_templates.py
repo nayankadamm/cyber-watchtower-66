@@ -444,10 +444,202 @@ Each threat MUST have at least one mitigation entry.
 # Export registry
 # ─────────────────────────────────────────────────────────────────────────────
 
+# ─────────────────────────────────────────────────────────────────────────────
+# 6. Parse Markdown threat model → structured JSON  (tc_graph Node 0)
+# ─────────────────────────────────────────────────────────────────────────────
+
+PARSE_THREAT_MODEL_PROMPT = PromptTemplate(
+    """\
+You are a senior security analyst. A Markdown threat-model document is provided below.
+Extract its structured content and return it as a single JSON object.
+
+## THREAT MODEL DOCUMENT
+```
+{threat_model_text}
+```
+
+## OUTPUT REQUIREMENTS
+
+Return ONLY a single valid JSON object (no markdown, no explanations) with this schema:
+
+{{
+  "components": [
+    {{
+      "name": "<unique human-readable component name>",
+      "type": "<Service|Database|Gateway|External|User|Queue|Cache|Storage|LoadBalancer|CDN|Auth|Scheduler|Monitor|CI/CD|Unknown>",
+      "technology": "<specific tech stack if mentioned, else empty string>",
+      "trust_zone": "<Internet|DMZ|Internal|Data Tier|Private — or empty>",
+      "data_classification": "<Public|Internal|Confidential|Restricted|Secret>",
+      "description": "<role and responsibility>"
+    }}
+  ],
+  "threats": [
+    {{
+      "id": "<original ID from document, e.g. T-001>",
+      "title": "<threat title>",
+      "description": "<detailed description>",
+      "stride_category": "<Spoofing|Tampering|Repudiation|InformationDisclosure|DenialOfService|ElevationOfPrivilege>",
+      "affected_components": ["<exact component name from components list>"],
+      "risk_level": "<Critical|High|Medium|Low>",
+      "cwe_id": "<CWE-NNN or null>",
+      "mitre_technique_id": "<TNNNN or null>"
+    }}
+  ],
+  "interfaces": [
+    {{
+      "source_component": "<exact component name>",
+      "target_component": "<exact component name>",
+      "protocol": "<HTTPS|gRPC|AMQP|TCP|WebSocket|SQL|etc>",
+      "port": <integer or null>,
+      "data_types": [],
+      "authentication_method": "<JWT|mTLS|API Key|Basic Auth|None>",
+      "encryption": <true|false>,
+      "description": ""
+    }}
+  ]
+}}
+
+Rules:
+- Preserve all threat IDs exactly as they appear (T-001, T-API-003, etc.)
+- If a threat doesn't specify affected_components, infer from context
+- List ALL threats found in the document — do not omit any
+"""
+)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 7. Generate test cases for a SINGLE component  (tc_graph Node 3 fan-out)
+# ─────────────────────────────────────────────────────────────────────────────
+
+GENERATE_COMPONENT_TEST_CASES_PROMPT = PromptTemplate(
+    """\
+You are a senior penetration tester and application security expert.
+Generate machine-executable security test cases for the component described below.
+You MUST produce at least one test case for EVERY threat listed — no omissions.
+
+## COMPONENT
+Name:       {component_name}
+Type:       {component_type}
+Technology: {technology}
+Trust Zone: {trust_zone}
+
+## THREATS TO COVER (cover ALL of them)
+{threats_json}
+
+## INTERFACES / DATA FLOWS
+{interfaces_text}
+
+## ASSETS
+{assets_text}
+
+## SECURITY KNOWLEDGE BASE CONTEXT
+{rag_context}
+
+## RULES
+- Each test case MUST reference its source threat via the `threat_id` field
+- Use execution.mode "automated" when a CLI tool can execute the test
+- Automated tests MUST include tool.name, tool.docker_image, and tool.command[]
+  (use {{{{base_url}}}} as placeholder for the target URL)
+- Manual tests MUST include step-by-step instructions[] and checklist[]
+- preconditions must be structured objects (type, url, expected_status) — not plain strings
+- assertions must specify type, operator, and expected value
+- Reference STRIDE category, OWASP Top 10, MITRE ATT&CK, and CWE where relevant
+- Prefer well-known tools: sqlmap, nmap, nikto, testssl.sh, zaproxy, nuclei, jwt_tool, hydra
+
+## OUTPUT — return ONLY valid JSON, no explanations outside the JSON:
+{{
+  "test_cases": [
+    {{
+      "id": "PLACEHOLDER",
+      "title": "<short descriptive title>",
+      "threat_id": "<exact ID from THREATS TO COVER list>",
+      "category": "<Authentication|Authorization|Input Validation|Cryptography|Configuration|Network|etc>",
+      "risk_level": "<Critical|High|Medium|Low>",
+      "objective": "<one sentence: what we are testing and why>",
+      "execution": {{
+        "mode": "automated",
+        "tool": {{
+          "name": "sqlmap",
+          "docker_image": "sqlmap/sqlmap:latest",
+          "command": ["sqlmap", "-u", "{{{{base_url}}}}", "--batch"]
+        }}
+      }},
+      "preconditions": [
+        {{"type": "http_check", "url": "{{{{base_url}}}}/health", "expected_status": 200}}
+      ],
+      "assertions": [
+        {{"type": "exit_code", "operator": "eq", "expected": 0}}
+      ],
+      "references": ["OWASP ASVS 2.1.1", "CWE-89"]
+    }}
+  ]
+}}
+"""
+)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 8. Fill-gaps: generate test cases only for uncovered threats  (tc_graph Node 5)
+# ─────────────────────────────────────────────────────────────────────────────
+
+FILL_GAPS_TEST_CASES_PROMPT = PromptTemplate(
+    """\
+You are a senior penetration tester. The threats listed below are NOT yet covered by any
+test case in the current test suite. Generate at least one test case for EACH threat.
+
+## UNCOVERED THREATS
+{uncovered_threats_json}
+
+## RELEVANT COMPONENT CONTEXT
+{component_context}
+
+## SECURITY KNOWLEDGE BASE CONTEXT
+{rag_context}
+
+## RULES
+- Every test case MUST include the `threat_id` field matching an ID from the list above
+- Follow the same automation/manual and schema rules as the main generator
+- Be concise — only generate what is needed to cover the gap
+
+## OUTPUT — return ONLY valid JSON:
+{{
+  "test_cases": [
+    {{
+      "id": "PLACEHOLDER",
+      "title": "<descriptive title>",
+      "threat_id": "<exact ID from uncovered threats list>",
+      "category": "<category>",
+      "risk_level": "<Critical|High|Medium|Low>",
+      "objective": "<one sentence>",
+      "execution": {{
+        "mode": "automated",
+        "tool": {{
+          "name": "<tool>",
+          "docker_image": "<image>",
+          "command": ["<cmd>", "{{{{base_url}}}}"]
+        }}
+      }},
+      "preconditions": [],
+      "assertions": [{{"type": "exit_code", "operator": "eq", "expected": 0}}],
+      "references": []
+    }}
+  ]
+}}
+"""
+)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Export registry
+# ─────────────────────────────────────────────────────────────────────────────
+
 TEMPLATES: Dict[str, PromptTemplate] = {
     "parse_architecture": PARSE_ARCHITECTURE_PROMPT,
     "analyze_component": ANALYZE_COMPONENT_PROMPT,
     "analyze_interaction": ANALYZE_INTERACTION_PROMPT,
     "identify_design_flaws": IDENTIFY_DESIGN_FLAWS_PROMPT,
     "generate_mitigations": GENERATE_MITIGATIONS_PROMPT,
+    "parse_threat_model": PARSE_THREAT_MODEL_PROMPT,
+    "generate_component_test_cases": GENERATE_COMPONENT_TEST_CASES_PROMPT,
+    "fill_gaps_test_cases": FILL_GAPS_TEST_CASES_PROMPT,
 }

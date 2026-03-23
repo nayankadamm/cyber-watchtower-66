@@ -119,6 +119,7 @@ const TestCases = () => {
   const [isLoadingModels, setIsLoadingModels] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isGeneratingAgent, setIsGeneratingAgent] = useState(false);
+  const [coverageThreshold, setCoverageThreshold] = useState(100); // % of threats that must have test cases
   const [rawOutput, setRawOutput] = useState<string>("");         // first-attempt LLM output from agent run
   const [tcReports, setTcReports] = useState<TCReport[]>([]);    // saved TC generation history
   const [isSubmittingFixed, setIsSubmittingFixed] = useState(false);
@@ -548,7 +549,7 @@ const TestCases = () => {
     }
 
     setIsGeneratingAgent(true);
-    setCurrentPhase("[Agent] Initialising reflexion loop...");
+    setCurrentPhase("[Agent] Initialising LangGraph pipeline…");
     setTestCases([]);
     setSummary(null);
     setStreamingText("");
@@ -567,6 +568,7 @@ const TestCases = () => {
     if (serverUrl) formData.append("server_url", serverUrl);
     formData.append("temperature", String(getLLMConfig().temperature));
     formData.append("max_tokens", String(getAgentConfig().agentMaxTokens));
+    formData.append("coverage_threshold", String(coverageThreshold / 100));
 
     try {
       const response = await fetch(`${API_BASE_URL}/api/v1/ai/agent/test-cases`, {
@@ -631,7 +633,9 @@ const TestCases = () => {
             clearInterval(pollInterval);
             setIsGeneratingAgent(false);
             const retries: number = jobData.result.retries ?? 0;
-            setCurrentPhase(`[Agent] Completed! (${retries} repair ${retries === 1 ? "retry" : "retries"})`);
+            const covMeta = jobData.result.coverage ?? {};
+            const covPct = covMeta.coverage_pct != null ? ` | ${covMeta.coverage_pct}% coverage` : "";
+            setCurrentPhase(`[Agent] Completed!${covPct} (${retries} repair ${retries === 1 ? "retry" : "retries"})`);
 
             // Agent wraps the tc JSON inside an extra .result field
             const tcData = jobData.result.result ?? jobData.result;
@@ -704,7 +708,7 @@ const TestCases = () => {
             await updateTestCaseReport(initialReport.id, { status: "failed", error: jobData.error });
             toast.error(`Agent job failed: ${jobData.error}`);
           } else {
-            setCurrentPhase(`[Agent] Running reflexion loop... (${jobData.progress ?? 0}%)`);
+            setCurrentPhase(`[Agent] LangGraph running… (${jobData.progress ?? 0}%)`);
           }
         } catch (err) {
           console.error("Agent poll error", err);
@@ -1284,6 +1288,29 @@ const TestCases = () => {
                   </CardContent>
                 </Card>
               )}
+
+              {/* Coverage Threshold — only relevant for Generate with Agent */}
+              <div className="mt-4 space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <label className="font-medium text-muted-foreground">
+                    Coverage threshold
+                    <span className="ml-1 text-[10px] text-muted-foreground/60">(agent gap-fill loop)</span>
+                  </label>
+                  <span className="font-mono font-semibold tabular-nums">{coverageThreshold}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={50}
+                  max={100}
+                  step={5}
+                  value={coverageThreshold}
+                  onChange={(e) => setCoverageThreshold(Number(e.target.value))}
+                  className="w-full h-1.5 accent-primary cursor-pointer"
+                />
+                <p className="text-[10px] text-muted-foreground">
+                  Minimum % of identified threats that must have test cases before generation is considered complete.
+                </p>
+              </div>
 
               {/* Generate Buttons — stacked vertically to avoid overflow in narrow column */}
               <div className="flex flex-col gap-2 mt-4">

@@ -27,6 +27,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from pydantic import BaseModel, field_validator, model_validator
 from typing import Literal
 
+from app.ai_modules.core.llm_client import LLMClient, LLMConfig
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Optional cloud-SDK guards — same pattern as UniversalThreatModeler
 # ─────────────────────────────────────────────────────────────────────────────
@@ -183,7 +185,24 @@ class BaseReflectionAgent(abc.ABC):
         self.max_tokens = max_tokens
         self.job_id = job_id  # Optional — for AIJobManager progress updates
 
-        # Lazy-init cloud SDK clients
+        # Build a shared LLMClient from the same parameters so we delegate
+        # to the single canonical dispatch implementation.
+        self._llm_client = LLMClient(
+            LLMConfig(
+                backend=self.backend,
+                model=self.model,
+                ollama_url=self.ollama_url,
+                lmstudio_url=self.lmstudio_url,
+                api_key=self.api_key or None,
+                azure_url=self.azure_url,
+                temperature=self.temperature,
+                max_tokens=self.max_tokens,
+            )
+        )
+        self._llm_client.load_model()
+
+        # Keep legacy attributes so subclasses that reference them directly
+        # (e.g. for detection) don't break.  They are no longer used internally.
         self._openai_client = None
         self._anthropic_client = None
         self._gemini_model_obj = None
@@ -283,144 +302,18 @@ class BaseReflectionAgent(abc.ABC):
 
     def _dispatch_llm(self, prompt: str, system_prompt: Optional[str] = None) -> str:
         """
-        Backend-agnostic LLM call. Mirrors the dispatch of
-        UniversalThreatModeler.generate_analysis() so the same backends are
-        supported without duplicating configuration logic.
+        Backend-agnostic LLM call — delegates to the shared LLMClient from
+        ``app.ai_modules.core.llm_client`` so there is a single canonical
+        dispatch implementation across the project.
+
+        The ``_json_mode`` class attribute (set on ``TestCaseAgent`` and
+        ``ScanResultParserAgent``) is forwarded to LLMClient as the
+        ``json_mode`` parameter so backends that support grammar-constrained
+        JSON output (Ollama, LMStudio, OpenAI) are activated automatically.
         """
-        import requests  # noqa: PLC0415 — local import keeps module lightweight
-
-        if self.backend == "ollama":
-            full = f"{system_prompt}\n\n{prompt}" if system_prompt else prompt
-            resp = requests.post(
-                f"{self.ollama_url}/api/generate",
-                json={
-                    "model": self.model,
-                    "prompt": full,
-                    "stream": False,
-                    "format": "json",
-                    "options": {
-                        "temperature": self.temperature,
-                        "num_predict": self.max_tokens,
-                    },
-                },
-                timeout=600,
-            )
-            resp.raise_for_status()
-            return resp.json().get("response", "")
-
-        elif self.backend == "lmstudio":
-            messages = []
-            if system_prompt:
-                messages.append({"role": "system", "content": system_prompt})
-            messages.append({"role": "user", "content": prompt})
-            payload: Dict[str, Any] = {
-                "model": self.model,
-                "messages": messages,
-                "temperature": self.temperature,
-                "max_tokens": self.max_tokens,
-                "stream": False,
-            }
-            # LMStudio uses json_schema (not json_object like OpenAI).
-            # We pass a permissive {"type":"object"} schema so the model
-            # is grammar-constrained to output a valid JSON object without
-            # needing to enumerate every property.
-            if getattr(self, "_json_mode", False):
-                payload["response_format"] = {
-                    "type": "json_schema",
-                    "json_schema": {
-                        "name": "result",
-                        "strict": False,
-                        "schema": {"type": "object"},
-                    },
-                }
-            resp = requests.post(
-                f"{self.lmstudio_url}/v1/chat/completions",
-                json=payload,
-                # Use a (connect, read) tuple — large read timeout prevents
-                # "Client disconnected" when LMStudio is still ingesting a big
-                # prompt before it starts generating tokens.
-                timeout=(30, 900),
-            )
-            resp.raise_for_status()
-            return resp.json()["choices"][0]["message"]["content"]
-
-        elif self.backend == "openai":
-            if not HAS_OPENAI:
-                raise RuntimeError("openai package not installed (pip install openai)")
-            if self._openai_client is None:
-                self._openai_client = _openai_lib.OpenAI(api_key=self.api_key)
-            messages = []
-            if system_prompt:
-                messages.append({"role": "system", "content": system_prompt})
-            messages.append({"role": "user", "content": prompt})
-            kwargs_extra: Dict[str, Any] = {}
-            if getattr(self, "_json_mode", False):
-                kwargs_extra["response_format"] = {"type": "json_object"}
-            resp = self._openai_client.chat.completions.create(
-                model=self.model,
-                messages=messages,
-                temperature=self.temperature,
-                max_tokens=self.max_tokens,
-                **kwargs_extra,
-            )
-            return resp.choices[0].message.content
-
-        elif self.backend == "anthropic":
-            if not HAS_ANTHROPIC:
-                raise RuntimeError("anthropic package not installed (pip install anthropic)")
-            if self._anthropic_client is None:
-                self._anthropic_client = _anthropic_lib.Anthropic(api_key=self.api_key)
-            kwargs: Dict[str, Any] = {}
-            if system_prompt:
-                kwargs["system"] = system_prompt
-            resp = self._anthropic_client.messages.create(
-                model=self.model,
-                max_tokens=self.max_tokens,
-                messages=[{"role": "user", "content": prompt}],
-                **kwargs,
-            )
-            return resp.content[0].text
-
-        elif self.backend == "gemini":
-            if not HAS_GEMINI:
-                raise RuntimeError("google-generativeai package not installed")
-            if self._gemini_model_obj is None:
-                _genai_lib.configure(api_key=self.api_key)
-                self._gemini_model_obj = _genai_lib.GenerativeModel(self.model)
-            full = f"{system_prompt}\n\n{prompt}" if system_prompt else prompt
-            resp = self._gemini_model_obj.generate_content(full)
-            return resp.text
-
-        elif self.backend in ("azure", "openrouter", "copilot"):
-            if not HAS_OPENAI:
-                raise RuntimeError("openai package not installed (pip install openai)")
-            base_url_map = {
-                "openrouter": "https://openrouter.ai/api/v1",
-                "copilot": "https://models.inference.ai.azure.com",
-            }
-            base_url = (
-                self.azure_url
-                if self.backend == "azure"
-                else base_url_map.get(self.backend)
-            )
-            if self._openai_client is None:
-                self._openai_client = _openai_lib.OpenAI(
-                    api_key=self.api_key, base_url=base_url
-                )
-            messages = []
-            if system_prompt:
-                messages.append({"role": "system", "content": system_prompt})
-            messages.append({"role": "user", "content": prompt})
-            resp = self._openai_client.chat.completions.create(
-                model=self.model,
-                messages=messages,
-                temperature=self.temperature,
-                max_tokens=self.max_tokens,
-            )
-            return resp.choices[0].message.content
-
-        else:
-            raise ValueError(f"Unsupported backend: {self.backend!r}")
+        json_mode = bool(getattr(self, "_json_mode", False))
+        sys_prompt = system_prompt or "You are a cybersecurity expert."
+        return self._llm_client.complete(prompt, system_prompt=sys_prompt, json_mode=json_mode)
 
     # ── Helpers ─────────────────────────────────────────────────────────────────
 

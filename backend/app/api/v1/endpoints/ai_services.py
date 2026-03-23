@@ -25,6 +25,10 @@ from app.ai_modules.test_case_generator.tc_agent import (
     TestCaseAgent,
     ScanResultParserAgent,
 )
+from app.ai_modules.test_case_generator.tc_runner import TestCaseRunner
+from app.ai_modules.test_case_generator.tc_graph import CoverageConfig
+from app.ai_modules.core.llm_client import LLMConfig
+from app.core.pipeline_config import get_pipeline_config, update_pipeline_config, reset_pipeline_config as reset_pipe_cfg
 
 # Check for Hugging Face dependencies
 HAS_HUGGINGFACE = False
@@ -1235,6 +1239,44 @@ def _make_agent_kwargs(req: AgentRequest, job_id: str) -> dict:
     )
 
 
+async def _run_tc_graph_background(
+    threat_model_text: str,
+    job_id: str,
+    llm_config: LLMConfig,
+    coverage_config: CoverageConfig,
+) -> None:
+    """Background task that runs the LangGraph test-case generation pipeline."""
+    import asyncio as _asyncio
+    try:
+        runner = TestCaseRunner(llm_config=llm_config, enable_rag=True)
+        loop = _asyncio.get_event_loop()
+        suite = await loop.run_in_executor(
+            None,
+            lambda: runner.run(
+                raw_markdown=threat_model_text,
+                coverage_config=coverage_config,
+                job_id=job_id,
+            ),
+        )
+        errors = suite.get("errors", [])
+        if errors and not suite.get("test_cases"):
+            ai_job_manager.update_job_error(job_id, "; ".join(str(e) for e in errors))
+        else:
+            ai_job_manager.update_job_success(job_id, {
+                "success": True,
+                "result": suite,
+                "agent": "TestCaseRunner (LangGraph)",
+                "test_case_count": len(suite.get("test_cases", [])),
+                "coverage": suite.get("summary", {}).get("coverage_metadata", {}),
+                "errors": errors,
+                "timestamp": datetime.now().isoformat(),
+            })
+    except Exception as exc:
+        import traceback
+        print(f"[tc_graph:{job_id}] Unhandled error:\n{traceback.format_exc()}", flush=True)
+        ai_job_manager.update_job_error(job_id, f"LangGraph TC pipeline error: {exc}")
+
+
 async def _run_agent_background(agent_class, input_data, job_id: str, agent_kwargs: dict):
     """Generic background runner for any BaseReflectionAgent subclass."""
     import asyncio
@@ -1337,6 +1379,8 @@ async def agent_test_cases(
     max_retries: int = Form(3),
     temperature: float = Form(0.3),
     max_tokens: int = Form(8000),
+    coverage_threshold: float = Form(1.0),
+    enforce_on: str = Form(""),
 ):
     """
     Stage-2 agent: generate and validate JSON test cases from a threat model.
@@ -1361,25 +1405,42 @@ async def agent_test_cases(
         )
 
     job_id = f"ag_tc_{uuid.uuid4().hex[:8]}"
-    req = AgentRequest(
-        service_type=service_type, model=model, api_key=api_key,
-        server_url=server_url, max_retries=max_retries,
-        temperature=temperature, max_tokens=max_tokens,
+
+    # Build LLMConfig for the new LangGraph runner
+    ollama_url = server_url if service_type == "ollama" else "http://localhost:11434"
+    lmstudio_url = server_url if service_type == "lmstudio" else "http://localhost:1234"
+    llm_cfg = LLMConfig(
+        backend=service_type,
+        model=model,
+        api_key=api_key or None,
+        ollama_url=ollama_url,
+        lmstudio_url=lmstudio_url,
+        temperature=temperature,
+        max_tokens=max_tokens,
     )
+    enforce_list = [e.strip() for e in enforce_on.split(",") if e.strip()] if enforce_on else []
+    _pipe = get_pipeline_config()
+    cov_cfg = CoverageConfig(
+        min_threshold=max(0.0, min(1.0, coverage_threshold)),
+        enforce_on=enforce_list or ["Critical", "High", "Medium", "Low"],
+        max_gap_fill_iterations=_pipe.max_gap_fill_iterations,
+    )
+
     ai_job_manager.create_job(job_id, "agent_test_cases", metadata={
         "source": source_label,
         "backend": service_type,
         "model": model,
+        "pipeline": "LangGraph",
     })
     background_tasks.add_task(
-        _run_agent_background,
-        TestCaseAgent,
+        _run_tc_graph_background,
         threat_model_content,
         job_id,
-        _make_agent_kwargs(req, job_id),
+        llm_cfg,
+        cov_cfg,
     )
     background_tasks.add_task(ai_job_manager.cleanup_old_jobs)
-    return {"job_id": job_id, "status": "running", "agent": "TestCaseAgent"}
+    return {"job_id": job_id, "status": "running", "agent": "TestCaseRunner (LangGraph)"}
 
 
 @router.post("/agent/parse-scan")
@@ -2416,3 +2477,43 @@ Return ONLY valid JSON, no markdown formatting."""
         import traceback
         print(f"Test case generation error: {traceback.format_exc()}")
         raise HTTPException(status_code=500, detail=f"Test case generation failed: {str(e)}")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# TC Pipeline Configuration  (GET / PATCH / reset)
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+@router.get("/pipeline-config")
+def get_tc_pipeline_config():
+    """Return the current TC pipeline tuning configuration."""
+    return get_pipeline_config().to_dict()
+
+
+class PipelineConfigUpdate(BaseModel):
+    parse_single_chunk_limit: Optional[int] = None
+    parse_chunk_max_chars: Optional[int] = None
+    parse_max_output_tokens: Optional[int] = None
+    tc_max_tokens: Optional[int] = None
+    max_parallel_workers: Optional[int] = None
+    max_gap_fill_iterations: Optional[int] = None
+    default_coverage_threshold: Optional[float] = None
+
+
+@router.patch("/pipeline-config")
+def patch_tc_pipeline_config(body: PipelineConfigUpdate):
+    """
+    Merge the supplied fields into pipeline_config.json.
+    Changes take effect on the next job run — no server restart needed.
+    """
+    updates = {k: v for k, v in body.dict().items() if v is not None}
+    if not updates:
+        raise HTTPException(status_code=400, detail="No fields to update")
+    new_cfg = update_pipeline_config(updates)
+    return new_cfg.to_dict()
+
+
+@router.post("/pipeline-config/reset")
+def reset_tc_pipeline_config():
+    """Reset pipeline_config.json to factory defaults."""
+    return reset_pipe_cfg().to_dict()

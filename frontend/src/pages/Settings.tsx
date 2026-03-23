@@ -1,4 +1,4 @@
-import { Settings as SettingsIcon, Shield, Database, Bell, User, Mail, Calendar, Key, Brain, Sparkles, RotateCcw, Cpu, BookOpen } from "lucide-react";
+import { Settings as SettingsIcon, Shield, Database, Bell, User, Mail, Calendar, Key, Brain, Sparkles, RotateCcw, Cpu, BookOpen, Layers } from "lucide-react";
 import Header from "@/components/Header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -16,9 +16,11 @@ import {
   getRAGConfig, saveRAGConfig, RAG_DEFAULTS,
   getAgentConfig, saveAgentConfig, AGENT_DEFAULTS,
   resetAllAIConfig,
+  getPipelineConfig, savePipelineConfig, resetPipelineConfig, PIPELINE_DEFAULTS,
   type LLMGenerationConfig,
   type RAGConfig,
   type AgentConfig,
+  type PipelineConfig,
 } from "@/lib/ai-settings";
 
 const Settings = () => {
@@ -37,10 +39,36 @@ const Settings = () => {
   const [llmConfig, setLlmConfig] = useState<LLMGenerationConfig>(getLLMConfig());
   const [ragConfig, setRagConfig] = useState<RAGConfig>(getRAGConfig());
   const [agentConfig, setAgentConfig] = useState<AgentConfig>(getAgentConfig());
+  const [pipelineConfig, setPipelineConfig] = useState<PipelineConfig>({ ...PIPELINE_DEFAULTS });
+  const [pipelineSaving, setPipelineSaving] = useState(false);
 
   useEffect(() => {
     loadUserProfile();
+    getPipelineConfig().then(setPipelineConfig);
   }, []);
+
+  const handlePipelineSave = async (updates: Partial<PipelineConfig>) => {
+    setPipelineSaving(true);
+    try {
+      const saved = await savePipelineConfig(updates);
+      setPipelineConfig(saved);
+      toast.success("Pipeline config saved");
+    } catch (err: any) {
+      toast.error(`Save failed: ${err.message}`);
+    } finally {
+      setPipelineSaving(false);
+    }
+  };
+
+  const handlePipelineReset = async () => {
+    try {
+      const reset = await resetPipelineConfig();
+      setPipelineConfig(reset);
+      toast.success("Pipeline config reset to defaults");
+    } catch (err: any) {
+      toast.error(`Reset failed: ${err.message}`);
+    }
+  };
 
   const loadUserProfile = async () => {
     try {
@@ -495,6 +523,143 @@ const Settings = () => {
                     Max characters of RAG context injected into prompts (500–10000). Higher uses more of the model's context window.
                   </p>
                 </div>
+              </CardContent>
+            </Card>
+
+            {/* ── TC Pipeline Configuration ────────────────────────── */}
+            <Card className="glass-card">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Layers className="h-5 w-5 text-primary" />
+                  TC Pipeline Configuration
+                </CardTitle>
+                <CardDescription>
+                  Server-side tuning for the LangGraph test-case generation pipeline.
+                  Changes take effect on the next job run — no restart needed.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+
+                {/* Parse chunk size */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm">Parse Chunk Size (chars)</Label>
+                    <Badge variant="outline" className="font-mono text-xs">{pipelineConfig.parse_chunk_max_chars.toLocaleString()}</Badge>
+                  </div>
+                  <Slider
+                    value={[pipelineConfig.parse_chunk_max_chars]}
+                    onValueChange={([v]) => setPipelineConfig(p => ({ ...p, parse_chunk_max_chars: v }))}
+                    onPointerUp={() => handlePipelineSave({ parse_chunk_max_chars: pipelineConfig.parse_chunk_max_chars })}
+                    min={4000} max={20000} step={1000}
+                  />
+                  <p className="text-xs text-muted-foreground">Max characters per parse chunk. Lower = less KV pressure per call. Smaller models prefer ≤8K.</p>
+                </div>
+
+                {/* Single-chunk threshold */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm">Single-chunk Threshold (chars)</Label>
+                    <Badge variant="outline" className="font-mono text-xs">{pipelineConfig.parse_single_chunk_limit.toLocaleString()}</Badge>
+                  </div>
+                  <Slider
+                    value={[pipelineConfig.parse_single_chunk_limit]}
+                    onValueChange={([v]) => setPipelineConfig(p => ({ ...p, parse_single_chunk_limit: v }))}
+                    onPointerUp={() => handlePipelineSave({ parse_single_chunk_limit: pipelineConfig.parse_single_chunk_limit })}
+                    min={4000} max={32000} step={1000}
+                  />
+                  <p className="text-xs text-muted-foreground">Inputs below this size are parsed in one call. Above it the chunked multi-pass parser kicks in.</p>
+                </div>
+
+                {/* Parse output tokens */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm">Parse Call Max Tokens</Label>
+                    <Badge variant="outline" className="font-mono text-xs">{pipelineConfig.parse_max_output_tokens}</Badge>
+                  </div>
+                  <Slider
+                    value={[pipelineConfig.parse_max_output_tokens]}
+                    onValueChange={([v]) => setPipelineConfig(p => ({ ...p, parse_max_output_tokens: v }))}
+                    onPointerUp={() => handlePipelineSave({ parse_max_output_tokens: pipelineConfig.parse_max_output_tokens })}
+                    min={512} max={8192} step={256}
+                  />
+                  <p className="text-xs text-muted-foreground">Max JSON output tokens for each component/threat extraction call.</p>
+                </div>
+
+                {/* TC generation tokens */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm">TC Generation Max Tokens</Label>
+                    <Badge variant="outline" className="font-mono text-xs">{pipelineConfig.tc_max_tokens}</Badge>
+                  </div>
+                  <Slider
+                    value={[pipelineConfig.tc_max_tokens]}
+                    onValueChange={([v]) => setPipelineConfig(p => ({ ...p, tc_max_tokens: v }))}
+                    onPointerUp={() => handlePipelineSave({ tc_max_tokens: pipelineConfig.tc_max_tokens })}
+                    min={512} max={8192} step={256}
+                  />
+                  <p className="text-xs text-muted-foreground">Max output tokens per per-component test-case generation call.</p>
+                </div>
+
+                {/* Parallel workers */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm">Parallel Workers</Label>
+                    <Badge variant="outline" className="font-mono text-xs">{pipelineConfig.max_parallel_workers}</Badge>
+                  </div>
+                  <Slider
+                    value={[pipelineConfig.max_parallel_workers]}
+                    onValueChange={([v]) => setPipelineConfig(p => ({ ...p, max_parallel_workers: v }))}
+                    onPointerUp={() => handlePipelineSave({ max_parallel_workers: pipelineConfig.max_parallel_workers })}
+                    min={1} max={8} step={1}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Simultaneous LLM calls in the fan-out node.
+                    <span className="text-amber-500 ml-1">Lower (1–2) reduces KV cache pressure on the model server.</span>
+                  </p>
+                </div>
+
+                {/* Gap-fill iterations */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm">Max Gap-fill Iterations</Label>
+                    <Badge variant="outline" className="font-mono text-xs">{pipelineConfig.max_gap_fill_iterations}</Badge>
+                  </div>
+                  <Slider
+                    value={[pipelineConfig.max_gap_fill_iterations]}
+                    onValueChange={([v]) => setPipelineConfig(p => ({ ...p, max_gap_fill_iterations: v }))}
+                    onPointerUp={() => handlePipelineSave({ max_gap_fill_iterations: pipelineConfig.max_gap_fill_iterations })}
+                    min={0} max={5} step={1}
+                  />
+                  <p className="text-xs text-muted-foreground">Max times the coverage→gap-fill loop retries. 0 = no gap fill (faster, lower coverage).</p>
+                </div>
+
+                {/* Default coverage threshold */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm">Default Coverage Threshold</Label>
+                    <Badge variant="outline" className="font-mono text-xs">{Math.round(pipelineConfig.default_coverage_threshold * 100)}%</Badge>
+                  </div>
+                  <Slider
+                    value={[pipelineConfig.default_coverage_threshold]}
+                    onValueChange={([v]) => setPipelineConfig(p => ({ ...p, default_coverage_threshold: v }))}
+                    onPointerUp={() => handlePipelineSave({ default_coverage_threshold: pipelineConfig.default_coverage_threshold })}
+                    min={0.5} max={1.0} step={0.05}
+                  />
+                  <p className="text-xs text-muted-foreground">Default min % of threats that must have test cases. Can be overridden per-run via the slider on the Test Cases page.</p>
+                </div>
+
+                <Separator />
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  disabled={pipelineSaving}
+                  onClick={handlePipelineReset}
+                >
+                  <RotateCcw className="h-3.5 w-3.5 mr-2" />
+                  Reset Pipeline Config to Defaults
+                </Button>
               </CardContent>
             </Card>
 
