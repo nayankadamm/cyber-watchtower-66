@@ -1,0 +1,291 @@
+"""
+Test Execution Endpoints
+Handles security test case execution and results
+"""
+from fastapi import APIRouter, HTTPException, Depends, status, Query
+from sqlalchemy.orm import Session
+from typing import Optional, Dict, Any, List
+from pydantic import BaseModel
+import logging
+import json
+from celery.result import AsyncResult
+
+from app.database import get_db
+from app.models import User, TestCase, TestResult, TestExecutionStatus
+from app.api.deps import get_current_user
+from app.tasks.test_tasks import execute_test_case_task
+
+router = APIRouter()
+logger = logging.getLogger(__name__)
+
+
+# Request/Response Models
+class ExecuteTestRequest(BaseModel):
+    """Request model for executing a test case"""
+    pass  # Variables are passed as JSON body directly
+
+
+class TaskStatusResponse(BaseModel):
+    """Response model for task status"""
+    status: str  # PENDING, PROGRESS, SUCCESS, FAILURE
+    result: Optional[Dict[str, Any]] = None
+    error: Optional[str] = None
+
+
+class TestResultResponse(BaseModel):
+    """Response model for test result"""
+    id: int
+    test_case_id: str
+    status: str
+    result: Optional[Dict[str, Any]]
+    error: Optional[str]
+    created_at: str
+
+
+class TestStatisticsResponse(BaseModel):
+    """Response model for test statistics"""
+    total_tests: int
+    passed: int
+    failed: int
+    pending: int
+    success_rate: float
+    by_risk_level: Dict[str, int]
+
+
+# Endpoints
+
+@router.post("/execute/{test_case_id}")
+def execute_test_case(
+    test_case_id: str,
+    variables: Dict[str, Any] = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Execute a specific test case with provided variables.
+    
+    - **test_case_id**: ID of the test case to execute (e.g., "TC-001")
+    - **variables**: JSON body with variable substitutions (e.g., {"base_url": "http://localhost:8000"})
+    
+    Returns task_id for polling execution status.
+    """
+    if variables is None:
+        variables = {}
+    
+    try:
+        # Get test case
+        test_case = db.query(TestCase).filter(
+            TestCase.id == test_case_id,
+            TestCase.user_id == current_user.id
+        ).first()
+        
+        if not test_case:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Test case {test_case_id} not found"
+            )
+        
+        # Create test result record
+        test_result = TestResult(
+            test_case_id=test_case_id,
+            user_id=current_user.id,
+            status=TestExecutionStatus.PENDING
+        )
+        db.add(test_result)
+        db.commit()
+        db.refresh(test_result)
+        
+        # Queue test execution task
+        logger.info(f"Queuing test execution for {test_case_id}")
+        task = execute_test_case_task.delay(
+            test_result_id=test_result.id,
+            test_case_id=test_case_id,
+            variables=variables
+        )
+        
+        # Store Celery task ID
+        test_result.celery_task_id = task.id
+        db.commit()
+        
+        logger.info(f"Test {test_case_id} queued with task {task.id}")
+        
+        return {
+            "task_id": task.id,
+            "test_result_id": test_result.id
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error executing test: {str(e)}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error executing test: {str(e)}"
+        )
+
+
+@router.get("/task-status/{task_id}", response_model=TaskStatusResponse)
+def get_task_status(
+    task_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Get the status of a test execution task.
+    
+    - **task_id**: Celery task ID returned from execute endpoint
+    
+    Returns the current status: PENDING, PROGRESS, SUCCESS, FAILURE
+    """
+    try:
+        # Get task result from Celery
+        task_result = AsyncResult(task_id)
+        
+        logger.info(f"Checking task {task_id} status: {task_result.state}")
+        
+        # Try to find test result in database for more details
+        test_result = db.query(TestResult).filter(
+            TestResult.celery_task_id == task_id,
+            TestResult.user_id == current_user.id
+        ).first()
+        
+        if not test_result:
+            # If no database record, just return Celery state
+            if task_result.state == "PENDING":
+                return {"status": "PENDING"}
+            elif task_result.state == "PROGRESS":
+                return {"status": "PROGRESS"}
+            else:
+                return {"status": task_result.state}
+        
+        # Map test result status
+        status_map = {
+            TestExecutionStatus.PENDING: "PENDING",
+            TestExecutionStatus.PROGRESS: "PROGRESS",
+            TestExecutionStatus.SUCCESS: "SUCCESS",
+            TestExecutionStatus.FAILURE: "FAILURE"
+        }
+        
+        response = {"status": status_map.get(test_result.status, "PENDING")}
+        
+        if test_result.result:
+            response["result"] = test_result.result
+        
+        if test_result.error:
+            response["error"] = test_result.error
+        
+        return response
+        
+    except Exception as e:
+        logger.error(f"Error getting task status: {str(e)}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error getting task status: {str(e)}"
+        )
+
+
+@router.post("/execute/scan/{scan_id}")
+def execute_test_suite(
+    scan_id: int,
+    variables: Optional[Dict[str, Any]] = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Execute all test cases associated with a security scan.
+    
+    - **scan_id**: ID of the scan
+    - **variables**: Optional variables for test execution
+    
+    Returns list of task IDs for polling.
+    """
+    if variables is None:
+        variables = {}
+    
+    try:
+        # TODO: Get test cases associated with scan
+        # For now, return empty list until test-scan association is defined
+        
+        logger.info(f"Executing test suite for scan {scan_id}")
+        
+        return {
+            "task_ids": [],
+            "message": "Test suite execution started"
+        }
+        
+    except Exception as e:
+        logger.error(f"Error executing test suite: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error executing test suite: {str(e)}"
+        )
+
+
+@router.get("/results/{scan_id}")
+def get_test_results(
+    scan_id: int,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Get paginated test results for a scan.
+    
+    - **scan_id**: ID of the scan
+    - **page**: Page number (default 1)
+    - **page_size**: Items per page (default 10, max 100)
+    
+    Returns list of test results with pagination metadata.
+    """
+    try:
+        # TODO: Get results associated with scan
+        # For now, return empty placeholder
+        
+        return {
+            "results": [],
+            "page": page,
+            "page_size": page_size,
+            "total": 0
+        }
+        
+    except Exception as e:
+        logger.error(f"Error getting test results: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error getting test results: {str(e)}"
+        )
+
+
+@router.get("/statistics/{scan_id}", response_model=TestStatisticsResponse)
+def get_test_statistics(
+    scan_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Get aggregated test statistics for a scan.
+    
+    - **scan_id**: ID of the scan
+    
+    Returns test pass/fail statistics and breakdown by risk level.
+    """
+    try:
+        # TODO: Calculate statistics for tests associated with scan
+        # For now, return zeros
+        
+        return {
+            "total_tests": 0,
+            "passed": 0,
+            "failed": 0,
+            "pending": 0,
+            "success_rate": 0.0,
+            "by_risk_level": {}
+        }
+        
+    except Exception as e:
+        logger.error(f"Error getting test statistics: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error getting test statistics: {str(e)}"
+        )

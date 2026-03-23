@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 import os
 from app.database import get_db
 from app.models import User, Scan
-from app.api.v1.endpoints import auth, users, scans, ai_services
+from app.api.v1.endpoints import auth, users, scans, ai_services, tests
 
 # NOTE: Schema is managed by Alembic migrations (alembic upgrade head).
 # Do NOT call Base.metadata.create_all() here — it conflicts with Alembic.
@@ -39,6 +39,7 @@ app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
 app.include_router(users.router, prefix="/api/v1/users", tags=["Users"])
 app.include_router(scans.router, prefix="/api/v1/scans", tags=["Scans"])
 app.include_router(ai_services.router, prefix="/api/v1/ai", tags=["AI Services"])
+app.include_router(tests.router, prefix="/api/v1/tests", tags=["Test Execution"])
 
 # Root endpoint
 @app.get("/")
