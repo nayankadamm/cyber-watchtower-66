@@ -10,10 +10,11 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { TestTube, Loader2, Download, AlertCircle, CheckCircle, Info, RefreshCw, Brain, Clipboard, FileUp, History, FileText, X } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { TestTube, Loader2, Download, AlertCircle, CheckCircle, Info, RefreshCw, Brain, Clipboard, FileUp, History, FileText, X, Play, CheckSquare, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { getThreatReports, saveTestCaseReport, type ThreatReport } from "@/lib/threat-reports";
-import { API_BASE_URL } from "@/lib/api";
+import { API_BASE_URL, testsAPI } from "@/lib/api";
 
 interface TestCaseTool {
   name: string;
@@ -66,6 +67,16 @@ interface TestCaseSummary {
   coverage?: string[];
 }
 
+interface TestExecutionResult {
+  status: "PENDING" | "PROGRESS" | "SUCCESS" | "FAILURE";
+  result?: {
+    passed: boolean;
+    output: string;
+    execution_time_ms: number;
+  };
+  error?: string;
+}
+
 interface Model {
   id: string;
   name: string;
@@ -116,6 +127,17 @@ const TestCases = () => {
   const [isGenerating, setIsGenerating] = useState(false);
   const [testCases, setTestCases] = useState<TestCase[]>([]);
   const [summary, setSummary] = useState<TestCaseSummary | null>(null);
+
+  // Test Execution State
+  const [executingTestId, setExecutingTestId] = useState<string | null>(null);
+  const [showVariablesModal, setShowVariablesModal] = useState(false);
+  const [variables, setVariables] = useState<Record<string, string>>({});
+  const [requiredVariables, setRequiredVariables] = useState<string[]>([]);
+  const [executionTaskId, setExecutionTaskId] = useState<string | null>(null);
+  const [executionResult, setExecutionResult] = useState<TestExecutionResult | null>(null);
+  const [isExecuting, setIsExecuting] = useState(false);
+  const executionPollRef = useRef<NodeJS.Timeout | null>(null);
+  const [executionResults, setExecutionResults] = useState<Record<string, TestExecutionResult>>({})
 
   // Hugging Face models (available locally)
   const huggingfaceModels: Model[] = [
@@ -565,6 +587,132 @@ const TestCases = () => {
     }
   };
 
+  // Extract variables from test command/steps (looking for ${VAR} patterns)
+  const extractVariablesFromTestSteps = (testCase: TestCase): string[] => {
+    const variables = new Set<string>();
+    
+    // Extract from command if this is an automated test
+    if (testCase.execution?.mode === "automated" && testCase.execution.tool?.command) {
+      testCase.execution.tool.command.forEach(cmd => {
+        const matches = cmd.match(/\$\{([^}]+)\}/g);
+        if (matches) {
+          matches.forEach(match => {
+            const varName = match.slice(2, -1); // Remove ${ and }
+            variables.add(varName);
+          });
+        }
+      });
+    }
+
+    // Extract from preconditions
+    if (testCase.preconditions) {
+      testCase.preconditions.forEach(p => {
+        if (typeof p === "string") {
+          const matches = p.match(/\$\{([^}]+)\}/g);
+          if (matches) {
+            matches.forEach(match => {
+              const varName = match.slice(2, -1);
+              variables.add(varName);
+            });
+          }
+        }
+      });
+    }
+
+    // Extract from assertions
+    if (testCase.assertions) {
+      testCase.assertions.forEach(a => {
+        if (typeof a.expected === "string") {
+          const matches = a.expected.match(/\$\{([^}]+)\}/g);
+          if (matches) {
+            matches.forEach(match => {
+              const varName = match.slice(2, -1);
+              variables.add(varName);
+            });
+          }
+        }
+      });
+    }
+
+    return Array.from(variables).sort();
+  };
+
+  // Open execution modal and extract required variables
+  const handleOpenExecuteModal = (testCase: TestCase) => {
+    const vars = extractVariablesFromTestSteps(testCase);
+    setExecutingTestId(testCase.id);
+    setRequiredVariables(vars);
+    setVariables(vars.reduce((acc, v) => ({ ...acc, [v]: "" }), {}));
+    setExecutionResult(null);
+    setShowVariablesModal(true);
+  };
+
+  // Poll for task status
+  const pollTaskStatus = async (taskId: string) => {
+    try {
+      const response = await testsAPI.getTaskStatus(taskId);
+      setExecutionResult(response);
+
+      // Continue polling if not done
+      if (response.status === "PENDING" || response.status === "PROGRESS") {
+        executionPollRef.current = setTimeout(() => pollTaskStatus(taskId), 2000);
+      } else {
+        // Task completed
+        if (response.status === "SUCCESS" && response.result?.passed) {
+          toast.success("✅ Test passed!");
+        } else if (response.status === "SUCCESS") {
+          toast.error("❌ Test failed!");
+        } else {
+          toast.error(`Test execution error: ${response.error || "Unknown error"}`);
+        }
+        setIsExecuting(false);
+      }
+    } catch (error) {
+      console.error("Error polling task status:", error);
+      toast.error("Failed to get task status");
+      setIsExecuting(false);
+    }
+  };
+
+  // Execute the test case
+  const handleExecuteTest = async () => {
+    if (!executingTestId) return;
+
+    // Validate that all variables are filled
+    const missingVars = requiredVariables.filter(v => !variables[v]?.trim());
+    if (missingVars.length > 0) {
+      toast.error(`Please fill in all required variables: ${missingVars.join(", ")}`);
+      return;
+    }
+
+    setIsExecuting(true);
+    try {
+      const response = await testsAPI.executeTestCase(executingTestId, variables);
+      const taskId = response.task_id;
+      setExecutionTaskId(taskId);
+      
+      // Start polling for task status
+      pollTaskStatus(taskId);
+    } catch (error) {
+      console.error("Error executing test:", error);
+      toast.error(`Failed to execute test: ${error}`);
+      setIsExecuting(false);
+    }
+  };
+
+  // Close execution modal and cleanup
+  const handleCloseExecutionModal = () => {
+    if (executionPollRef.current) {
+      clearTimeout(executionPollRef.current);
+    }
+    setShowVariablesModal(false);
+    setExecutingTestId(null);
+    setExecutionResult(null);
+    setExecutionTaskId(null);
+    setVariables({});
+    setRequiredVariables([]);
+  };
+
   return (
     <div className="min-h-screen bg-background">
       <Header />
@@ -898,12 +1046,27 @@ const TestCases = () => {
                   {testCases.map((tc, index) => (
                     <AccordionItem key={tc.id || index} value={tc.id || `tc-${index}`} className="border rounded-lg px-4">
                       <AccordionTrigger className="hover:no-underline">
-                        <div className="flex items-center gap-3 text-left">
+                        <div className="flex items-center gap-3 text-left w-full">
                           <Badge variant={getRiskBadgeVariant(tc.risk_level)}>
                             {tc.risk_level}
                           </Badge>
                           <span className="font-medium">{tc.id}: {tc.title}</span>
-                          <Badge variant="outline" className="ml-auto mr-4">{tc.category}</Badge>
+                          <Badge variant="outline">{tc.category}</Badge>
+                          {tc.execution?.mode === "automated" && (
+                            <Button
+                              size="sm"
+                              variant="default"
+                              className="ml-auto"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenExecuteModal(tc);
+                              }}
+                              disabled={isExecuting && executingTestId === tc.id}
+                            >
+                              <Play className="h-3.5 w-3.5 mr-1.5" />
+                              {isExecuting && executingTestId === tc.id ? "Executing..." : "Execute"}
+                            </Button>
+                          )}
                         </div>
                       </AccordionTrigger>
                       <AccordionContent className="pt-4 pb-6">
@@ -1054,6 +1217,145 @@ const TestCases = () => {
             </CardContent>
           </Card>
         </div>
+
+        {/* Test Execution Modal */}
+        <Dialog open={showVariablesModal} onOpenChange={handleCloseExecutionModal}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Execute Test Case</DialogTitle>
+              <DialogDescription>
+                {executionResult ? "Test execution result" : "Enter required variables for test execution"}
+              </DialogDescription>
+            </DialogHeader>
+
+            {!executionResult ? (
+              <div className="space-y-4">
+                {requiredVariables.length === 0 ? (
+                  <div className="flex items-center justify-center py-6">
+                    <p className="text-center text-muted-foreground text-sm">
+                      No variables required. Click Execute to run the test.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-sm text-muted-foreground">
+                      This test case requires the following variables to be executed:
+                    </p>
+                    <div className="space-y-3">
+                      {requiredVariables.map((varName) => (
+                        <div key={varName} className="space-y-1.5">
+                          <Label htmlFor={varName} className="text-sm font-medium">
+                            {varName}
+                            <span className="text-destructive ml-1">*</span>
+                          </Label>
+                          <Input
+                            id={varName}
+                            placeholder={`Enter value for ${varName}`}
+                            value={variables[varName] || ""}
+                            onChange={(e) =>
+                              setVariables({ ...variables, [varName]: e.target.value })
+                            }
+                            disabled={isExecuting}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {executionResult.status === "PENDING" || executionResult.status === "PROGRESS" ? (
+                  <div className="flex flex-col items-center justify-center py-6 gap-3">
+                    <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                    <p className="text-sm text-muted-foreground">Executing test...</p>
+                  </div>
+                ) : executionResult.status === "SUCCESS" && executionResult.result?.passed ? (
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2 p-3 rounded-lg bg-green-50 dark:bg-green-950 border border-green-200 dark:border-green-800">
+                      <CheckSquare className="h-5 w-5 text-green-600 dark:text-green-400 flex-shrink-0" />
+                      <span className="font-medium text-green-700 dark:text-green-300">Test Passed</span>
+                    </div>
+                    {executionResult.result && (
+                      <>
+                        <div>
+                          <p className="text-xs font-medium text-muted-foreground mb-1">Output:</p>
+                          <div className="bg-muted rounded p-2 text-xs font-mono max-h-40 overflow-y-auto">
+                            <pre className="whitespace-pre-wrap break-words">{executionResult.result.output}</pre>
+                          </div>
+                        </div>
+                        <div>
+                          <p className="text-xs font-medium text-muted-foreground">
+                            Execution Time: {executionResult.result.execution_time_ms}ms
+                          </p>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2 p-3 rounded-lg bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800">
+                      <AlertTriangle className="h-5 w-5 text-red-600 dark:text-red-400 flex-shrink-0" />
+                      <span className="font-medium text-red-700 dark:text-red-300">Test Failed</span>
+                    </div>
+                    {executionResult.error && (
+                      <div>
+                        <p className="text-xs font-medium text-muted-foreground mb-1">Error:</p>
+                        <div className="bg-muted rounded p-2 text-xs font-mono max-h-40 overflow-y-auto">
+                          <pre className="whitespace-pre-wrap break-words text-red-600 dark:text-red-400">
+                            {executionResult.error}
+                          </pre>
+                        </div>
+                      </div>
+                    )}
+                    {executionResult.result?.output && (
+                      <div>
+                        <p className="text-xs font-medium text-muted-foreground mb-1">Output:</p>
+                        <div className="bg-muted rounded p-2 text-xs font-mono max-h-40 overflow-y-auto">
+                          <pre className="whitespace-pre-wrap break-words">{executionResult.result.output}</pre>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <DialogFooter>
+              {!executionResult ? (
+                <>
+                  <Button
+                    variant="outline"
+                    onClick={handleCloseExecutionModal}
+                    disabled={isExecuting}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    onClick={handleExecuteTest}
+                    disabled={isExecuting || (requiredVariables.length > 0 && requiredVariables.some(v => !variables[v]?.trim()))}
+                  >
+                    {isExecuting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        Executing...
+                      </>
+                    ) : (
+                      <>
+                        <Play className="h-4 w-4 mr-2" />
+                        Execute
+                      </>
+                    )}
+                  </Button>
+                </>
+              ) : (
+                <Button variant="outline" onClick={handleCloseExecutionModal} className="w-full">
+                  Close
+                </Button>
+              )}
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </main>
     </div>
   );

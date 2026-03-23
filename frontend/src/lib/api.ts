@@ -206,6 +206,61 @@ export const usersAPI = {
   },
 };
 
+// Test Execution API
+export const testsAPI = {
+  // Execute a single test case
+  executeTestCase: async (testCaseId: string, variables?: Record<string, any>) => {
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/tests/execute/${testCaseId}`,
+      {
+        method: "POST",
+        headers: getAuthHeaders(),
+        body: JSON.stringify(variables || {}),
+      }
+    );
+    return handleResponse(response);
+  },
+
+  // Get test execution task status
+  getTaskStatus: async (taskId: string) => {
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/tests/task-status/${taskId}`,
+      { headers: getAuthHeaders() }
+    );
+    return handleResponse(response);
+  },
+
+  // Execute all tests for a scan
+  executeTestSuite: async (scanId: number) => {
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/tests/execute/scan/${scanId}`,
+      {
+        method: "POST",
+        headers: getAuthHeaders(),
+      }
+    );
+    return handleResponse(response);
+  },
+
+  // Get test results for a scan
+  getTestResults: async (scanId: number, page: number = 1, page_size: number = 10) => {
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/tests/results/${scanId}?page=${page}&page_size=${page_size}`,
+      { headers: getAuthHeaders() }
+    );
+    return handleResponse(response);
+  },
+
+  // Get test statistics for a scan
+  getTestStatistics: async (scanId: number) => {
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/tests/statistics/${scanId}`,
+      { headers: getAuthHeaders() }
+    );
+    return handleResponse(response);
+  },
+};
+
 // Health check
 export const healthCheck = async () => {
   const response = await fetch(`${API_BASE_URL}/health`);
@@ -216,5 +271,6 @@ export default {
   auth: authAPI,
   scans: scansAPI,
   users: usersAPI,
+  tests: testsAPI,
   healthCheck,
 };
