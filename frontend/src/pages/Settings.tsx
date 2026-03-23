@@ -165,7 +165,6 @@ const Settings = () => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 space-y-6">
             {/* Profile Section */}
             <Card className="glass-card">
               <CardHeader>
@@ -238,27 +237,27 @@ const Settings = () => {
                     </>
                   ) : (
                     <>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="grid grid-cols-1 gap-4">
                         <div className="space-y-1">
                           <Label className="text-muted-foreground text-xs">Full Name</Label>
                           <div className="flex items-center gap-2">
-                            <User className="h-4 w-4 text-muted-foreground" />
-                            <p className="font-medium">{userProfile.full_name || "Not set"}</p>
+                            <User className="h-4 w-4 text-muted-foreground shrink-0" />
+                            <p className="font-medium truncate">{userProfile.full_name || "Not set"}</p>
                           </div>
                         </div>
 
                         <div className="space-y-1">
                           <Label className="text-muted-foreground text-xs">Email Address</Label>
                           <div className="flex items-center gap-2">
-                            <Mail className="h-4 w-4 text-muted-foreground" />
-                            <p className="font-medium">{userProfile.email}</p>
+                            <Mail className="h-4 w-4 text-muted-foreground shrink-0" />
+                            <p className="font-medium truncate">{userProfile.email}</p>
                           </div>
                         </div>
 
                         <div className="space-y-1">
                           <Label className="text-muted-foreground text-xs">Member Since</Label>
                           <div className="flex items-center gap-2">
-                            <Calendar className="h-4 w-4 text-muted-foreground" />
+                            <Calendar className="h-4 w-4 text-muted-foreground shrink-0" />
                             <p className="font-medium">{formatDate(userProfile.created_at)}</p>
                           </div>
                         </div>
@@ -266,7 +265,7 @@ const Settings = () => {
                         <div className="space-y-1">
                           <Label className="text-muted-foreground text-xs">Account Status</Label>
                           <div className="flex items-center gap-2">
-                            <Shield className="h-4 w-4 text-green-500" />
+                            <Shield className="h-4 w-4 text-green-500 shrink-0" />
                             <p className="font-medium text-green-500">Active</p>
                           </div>
                         </div>
@@ -354,9 +353,7 @@ const Settings = () => {
                 </div>
               </CardContent>
             </Card>
-          </div>
 
-          <div className="space-y-6">
             {/* ── AI / LLM Configuration ───────────────────────────────── */}
             <Card className="glass-card">
               <CardHeader>
@@ -788,7 +785,6 @@ const Settings = () => {
                 Reset AI Config to Defaults
               </Button>
             </div>
-          </div>
         </div>
       </main>
     </div>

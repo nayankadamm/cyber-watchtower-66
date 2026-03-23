@@ -22,10 +22,17 @@ class UserResponse(BaseModel):
     """Schema for user response (without password)."""
     id: int
     email: str
+    full_name: Optional[str] = None
     created_at: datetime
     
     class Config:
         from_attributes = True  # Enables ORM mode for SQLAlchemy models
+
+
+class UserUpdate(BaseModel):
+    """Schema for user profile update."""
+    full_name: Optional[str] = None
+    email: Optional[EmailStr] = None
 
 
 class UserInDB(UserBase):

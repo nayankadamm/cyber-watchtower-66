@@ -189,7 +189,7 @@ export const usersAPI = {
   // Update user profile
   updateProfile: async (data: { full_name?: string; email?: string }) => {
     const response = await fetch(`${API_BASE_URL}/api/v1/users/me`, {
-      method: "PUT",
+      method: "PATCH",
       headers: getAuthHeaders(),
       body: JSON.stringify(data),
     });
