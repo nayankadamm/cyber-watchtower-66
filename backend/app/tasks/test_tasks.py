@@ -133,7 +133,7 @@ def execute_command(command: str, variables: Dict[str, str], timeout: int = 30) 
 def execute_test_case_task(
     self,
     test_result_id: int,
-    test_case_id: str,
+    test_case_data: dict,
     variables: Dict[str, str]
 ):
     """
@@ -158,16 +158,13 @@ def execute_test_case_task(
             return {"status": "failure", "error": "TestResult not found"}
         
         # Get test case
-        test_case = db.query(TestCase).filter(
-            TestCase.id == test_case_id
-        ).first()
-        
+        test_case = test_case_data
         if not test_case:
-            logger.error(f"TestCase {test_case_id} not found")
+            logger.error("Test case data not provided to Celery task")
             test_result.status = TestExecutionStatus.FAILURE
-            test_result.error = "TestCase not found"
+            test_result.error = "Test case data not provided"
             db.commit()
-            return {"status": "failure", "error": "TestCase not found"}
+            return {"status": "failure", "error": "Test case data not provided"}
         
         # Update status to PROGRESS
         test_result.status = TestExecutionStatus.PROGRESS
@@ -175,14 +172,14 @@ def execute_test_case_task(
         db.commit()
         
         # Check if test is automated
-        if test_case.test_type != "automated" or not test_case.execution:
+        if test_case.get("test_type") != "automated" or not test_case.get("execution"):
             test_result.status = TestExecutionStatus.FAILURE
             test_result.error = "Test case is not automated or has no execution configuration"
             db.commit()
             return {"status": "failure", "error": "Test case is not automated"}
         
         # Execute test case
-        execution_config = test_case.execution
+        execution_config = test_case.get("execution")
         if isinstance(execution_config, str):
             execution_config = json.loads(execution_config)
         
@@ -230,6 +227,6 @@ def execute_test_case_task(
     
     return {
         "status": "success",
-        "test_case_id": test_case_id,
+        "test_case_id": test_case.get("id")
         "passed": test_result and test_result.result and test_result.result.get("passed", False) if test_result else False
     }

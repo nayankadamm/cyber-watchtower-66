@@ -19,10 +19,12 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
-# Request/Response Models
+from typing import Optional, Dict, Any
+from pydantic import BaseModel
+
 class ExecuteTestRequest(BaseModel):
-    """Request model for executing a test case"""
-    pass  # Variables are passed as JSON body directly
+    variables: Optional[Dict[str, Any]] = {}
+    test_case: Optional[Dict[str, Any]] = None
 
 
 class TaskStatusResponse(BaseModel):
@@ -57,62 +59,42 @@ class TestStatisticsResponse(BaseModel):
 @router.post("/execute/{test_case_id}")
 def execute_test_case(
     test_case_id: str,
-    variables: Dict[str, Any] = None,
+    body: ExecuteTestRequest,
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
 ):
-    """
-    Execute a specific test case with provided variables.
-    
-    - **test_case_id**: ID of the test case to execute (e.g., "TC-001")
-    - **variables**: JSON body with variable substitutions (e.g., {"base_url": "http://localhost:8000"})
-    
-    Returns task_id for polling execution status.
-    """
-    if variables is None:
-        variables = {}
-    
-    try:
-        # Get test case
-        test_case = db.query(TestCase).filter(
-            TestCase.id == test_case_id,
-            TestCase.user_id == current_user.id
-        ).first()
-        
-        if not test_case:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Test case {test_case_id} not found"
-            )
-        
-        # Create test result record
-        test_result = TestResult(
-            test_case_id=test_case_id,
-            user_id=current_user.id,
-            status=TestExecutionStatus.PENDING
-        )
-        db.add(test_result)
-        db.commit()
-        db.refresh(test_result)
-        
-        # Queue test execution task
-        logger.info(f"Queuing test execution for {test_case_id}")
-        task = execute_test_case_task.delay(
-            test_result_id=test_result.id,
-            test_case_id=test_case_id,
-            variables=variables
-        )
-        
-        # Store Celery task ID
-        test_result.celery_task_id = task.id
-        db.commit()
-        
-        logger.info(f"Test {test_case_id} queued with task {task.id}")
-        
-        return {
-            "task_id": task.id,
-            "test_result_id": test_result.id
-        }
+    if not body.test_case:
+        raise HTTPException(400, "Test case data must be provided")
+    test_case = body.test_case
+
+    # Create test result record
+    test_result = TestResult(
+        test_case_id=test_case_id,
+        user_id=current_user.id,
+        status=TestExecutionStatus.PENDING
+    )
+    db.add(test_result)
+    db.commit()
+    db.refresh(test_result)
+
+    # Queue test execution task, pass test_case data
+    logger.info(f"Queuing test execution for {test_case_id}")
+    task = execute_test_case_task.delay(
+        test_result_id=test_result.id,
+        test_case_data=test_case,
+        variables=body.variables or {}
+    )
+
+    # Store Celery task ID
+    test_result.celery_task_id = task.id
+    db.commit()
+
+    logger.info(f"Test {test_case_id} queued with task {task.id}")
+
+    return {
+        "task_id": task.id,
+        "test_result_id": test_result.id
+    }
         
     except HTTPException:
         raise

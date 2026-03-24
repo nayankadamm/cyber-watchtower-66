@@ -401,7 +401,7 @@ function TestCaseReportCard({ report, onDelete }: { report: TestCaseReport; onDe
 
     setIsExecuting(true);
     try {
-      const response = await testsAPI.executeTestCase(executingTestId, variables);
+      const response = await testsAPI.executeTestCase(executingTestId, variables, currentTestCase);
       const taskId = response.task_id;
       setExecutionTaskId(taskId);
       
