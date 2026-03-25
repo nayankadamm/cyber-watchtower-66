@@ -29,7 +29,13 @@ from app.ai_modules.test_case_generator.tc_runner import TestCaseRunner
 from app.ai_modules.test_case_generator.tc_graph import CoverageConfig
 from app.ai_modules.core.llm_client import LLMConfig
 from app.core.pipeline_config import get_pipeline_config, update_pipeline_config, reset_pipeline_config as reset_pipe_cfg
-from app.core.rag_sources import get_all_sources as _get_all_rag_sources, update_source as _update_rag_source
+from app.core.rag_sources import (
+    get_all_sources as _get_all_rag_sources,
+    update_source as _update_rag_source,
+    get_source_by_id as _get_rag_source_by_id,
+    add_source as _add_rag_source,
+    delete_source as _delete_rag_source,
+)
 
 # Check for Hugging Face dependencies
 HAS_HUGGINGFACE = False
@@ -2591,3 +2597,141 @@ def reingest_rag_sources(background_tasks: BackgroundTasks, source_ids: Optional
     background_tasks.add_task(_do_reingest)
     scope = source_ids if source_ids else "all enabled sources"
     return {"status": "reingest queued", "scope": scope}
+
+
+# ── Custom folder-based RAG sources ──────────────────────────────────────────
+
+_KB_DIR = Path(__file__).parent.parent.parent.parent / "ai_modules" / "knowledge"
+_ALLOWED_RAG_EXTENSIONS = {".json", ".md", ".pdf", ".docx"}
+_MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
+
+
+class CreateRAGSource(BaseModel):
+    label: str
+    description: str = ""
+
+
+@router.post("/rag/sources")
+def create_rag_source(body: CreateRAGSource):
+    """Create a custom folder-based RAG source."""
+    if not body.label.strip():
+        raise HTTPException(status_code=400, detail="label is required")
+    try:
+        source = _add_rag_source(label=body.label.strip(), description=body.description.strip())
+        return {"source": source}
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@router.delete("/rag/sources/{source_id}")
+def delete_rag_source(source_id: str, background_tasks: BackgroundTasks):
+    """Delete a custom (non-builtin) RAG source, its Qdrant docs, and its folder."""
+    src = _get_rag_source_by_id(source_id)
+    if src is None:
+        raise HTTPException(status_code=404, detail=f"Source '{source_id}' not found")
+    if src.get("builtin", False):
+        raise HTTPException(status_code=400, detail="Cannot delete builtin sources")
+
+    def _cleanup():
+        try:
+            from app.ai_modules.core.rag_service import get_rag_service  # noqa: PLC0415
+            rag = get_rag_service()
+            rag.delete_source_docs(source_id)
+        except Exception as exc:
+            import logging  # noqa: PLC0415
+            logging.getLogger(__name__).error("[RAG] cleanup failed: %s", exc)
+
+    background_tasks.add_task(_cleanup)
+    _delete_rag_source(source_id)
+
+    # Remove folder from disk
+    import shutil  # noqa: PLC0415
+    folder = _KB_DIR / src.get("filename", source_id)
+    if folder.is_dir():
+        shutil.rmtree(folder, ignore_errors=True)
+
+    return {"status": "deleted", "source_id": source_id}
+
+
+@router.get("/rag/sources/{source_id}/files")
+def list_rag_source_files(source_id: str):
+    """List files inside a folder-type RAG source."""
+    src = _get_rag_source_by_id(source_id)
+    if src is None:
+        raise HTTPException(status_code=404, detail=f"Source '{source_id}' not found")
+    if src.get("type", "file") != "folder":
+        raise HTTPException(status_code=400, detail="Only folder-type sources have files")
+
+    folder = _KB_DIR / src["filename"]
+    if not folder.is_dir():
+        return {"files": []}
+
+    files = []
+    for f in sorted(folder.iterdir()):
+        if f.is_file() and f.suffix.lower() in _ALLOWED_RAG_EXTENSIONS:
+            files.append({"name": f.name, "size_bytes": f.stat().st_size})
+    return {"files": files}
+
+
+@router.post("/rag/sources/{source_id}/files")
+async def upload_rag_source_file(source_id: str, file: UploadFile = File(...)):
+    """Upload a file to a folder-type RAG source."""
+    src = _get_rag_source_by_id(source_id)
+    if src is None:
+        raise HTTPException(status_code=404, detail=f"Source '{source_id}' not found")
+    if src.get("type", "file") != "folder":
+        raise HTTPException(status_code=400, detail="Only folder-type sources accept uploads")
+    if src.get("builtin", False):
+        raise HTTPException(status_code=400, detail="Cannot upload to builtin sources")
+
+    # Validate filename
+    filename = os.path.basename(file.filename or "upload")
+    if not filename or ".." in filename or "/" in filename or "\\" in filename:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+
+    ext = os.path.splitext(filename)[1].lower()
+    if ext not in _ALLOWED_RAG_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file type '{ext}'. Allowed: {', '.join(sorted(_ALLOWED_RAG_EXTENSIONS))}",
+        )
+
+    # Read with size limit
+    content = await file.read()
+    if len(content) > _MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=400, detail=f"File too large (max {_MAX_UPLOAD_BYTES // (1024*1024)} MB)")
+
+    folder = _KB_DIR / src["filename"]
+    folder.mkdir(parents=True, exist_ok=True)
+    dest = folder / filename
+    dest.write_bytes(content)
+
+    # Reset ingested flag since content changed
+    _update_rag_source(source_id, ingested=False)
+
+    return {"name": filename, "size_bytes": len(content)}
+
+
+@router.delete("/rag/sources/{source_id}/files/{filename}")
+def delete_rag_source_file(source_id: str, filename: str):
+    """Delete a file from a folder-type RAG source."""
+    src = _get_rag_source_by_id(source_id)
+    if src is None:
+        raise HTTPException(status_code=404, detail=f"Source '{source_id}' not found")
+    if src.get("type", "file") != "folder":
+        raise HTTPException(status_code=400, detail="Only folder-type sources have files")
+    if src.get("builtin", False):
+        raise HTTPException(status_code=400, detail="Cannot modify builtin sources")
+
+    # Sanitize filename
+    if not filename or ".." in filename or "/" in filename or "\\" in filename:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+
+    file_path = _KB_DIR / src["filename"] / filename
+    if not file_path.is_file():
+        raise HTTPException(status_code=404, detail=f"File '{filename}' not found")
+
+    file_path.unlink()
+    _update_rag_source(source_id, ingested=False)
+
+    return {"status": "deleted", "filename": filename}

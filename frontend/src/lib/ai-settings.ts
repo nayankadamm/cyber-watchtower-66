@@ -204,9 +204,15 @@ export interface RAGSource {
   label: string;
   description: string;
   filename: string;
+  type: "file" | "folder";
   builtin: boolean;
   enabled: boolean;
   ingested: boolean;
+}
+
+export interface RAGSourceFile {
+  name: string;
+  size_bytes: number;
 }
 
 export async function getRagSources(): Promise<RAGSource[]> {
@@ -242,6 +248,66 @@ export async function reingestRagSources(sourceIds?: string[]): Promise<void> {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
     body: JSON.stringify(sourceIds ? { source_ids: sourceIds } : {}),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail ?? `HTTP ${res.status}`);
+  }
+}
+
+export async function createRagSource(label: string, description: string): Promise<RAGSource> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/ai/rag/sources`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ label, description }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail ?? `HTTP ${res.status}`);
+  }
+  const data = await res.json();
+  return data.source;
+}
+
+export async function deleteRagSource(sourceId: string): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/ai/rag/sources/${sourceId}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail ?? `HTTP ${res.status}`);
+  }
+}
+
+export async function getRagSourceFiles(sourceId: string): Promise<RAGSourceFile[]> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/ai/rag/sources/${sourceId}/files`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  return data.files ?? [];
+}
+
+export async function uploadRagSourceFile(sourceId: string, file: File): Promise<RAGSourceFile> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(`${API_BASE_URL}/api/v1/ai/rag/sources/${sourceId}/files`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: form,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail ?? `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function deleteRagSourceFile(sourceId: string, filename: string): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/ai/rag/sources/${sourceId}/files/${encodeURIComponent(filename)}`, {
+    method: "DELETE",
+    headers: authHeaders(),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));

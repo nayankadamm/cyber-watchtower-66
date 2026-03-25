@@ -1,4 +1,4 @@
-import { Settings as SettingsIcon, Shield, Database, Bell, User, Mail, Calendar, Key, Brain, Sparkles, RotateCcw, Cpu, BookOpen, Layers } from "lucide-react";
+import { Settings as SettingsIcon, Shield, Database, Bell, User, Mail, Calendar, Key, Brain, Sparkles, RotateCcw, Cpu, BookOpen, Layers, Plus, Trash2, Upload, ChevronDown, ChevronRight, FolderOpen, FileText, X } from "lucide-react";
 import Header from "@/components/Header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -18,11 +18,14 @@ import {
   resetAllAIConfig,
   getPipelineConfig, savePipelineConfig, resetPipelineConfig, PIPELINE_DEFAULTS,
   getRagSources, toggleRagSource, reingestRagSources,
+  createRagSource, deleteRagSource, getRagSourceFiles,
+  uploadRagSourceFile, deleteRagSourceFile,
   type LLMGenerationConfig,
   type RAGConfig,
   type AgentConfig,
   type PipelineConfig,
   type RAGSource,
+  type RAGSourceFile,
 } from "@/lib/ai-settings";
 
 const Settings = () => {
@@ -46,6 +49,18 @@ const Settings = () => {
   const [ragSources, setRagSources] = useState<RAGSource[]>([]);
   const [ragSourcesLoading, setRagSourcesLoading] = useState(false);
   const [ragReingesting, setRagReingesting] = useState(false);
+
+  // Custom source creation
+  const [showAddSource, setShowAddSource] = useState(false);
+  const [newSourceLabel, setNewSourceLabel] = useState("");
+  const [newSourceDesc, setNewSourceDesc] = useState("");
+  const [addingSource, setAddingSource] = useState(false);
+
+  // Folder source file management
+  const [expandedSourceId, setExpandedSourceId] = useState<string | null>(null);
+  const [sourceFiles, setSourceFiles] = useState<RAGSourceFile[]>([]);
+  const [filesLoading, setFilesLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
     loadUserProfile();
@@ -104,6 +119,88 @@ const Settings = () => {
     } finally {
       setRagReingesting(false);
     }
+  };
+
+  const handleAddSource = async () => {
+    if (!newSourceLabel.trim()) return;
+    setAddingSource(true);
+    try {
+      const source = await createRagSource(newSourceLabel.trim(), newSourceDesc.trim());
+      setRagSources(prev => [...prev, source]);
+      setShowAddSource(false);
+      setNewSourceLabel("");
+      setNewSourceDesc("");
+      toast.success(`"${source.label}" created — upload files to get started`);
+    } catch (err: any) {
+      toast.error(`Failed to create source: ${err.message}`);
+    } finally {
+      setAddingSource(false);
+    }
+  };
+
+  const handleDeleteSource = async (sourceId: string, label: string) => {
+    try {
+      await deleteRagSource(sourceId);
+      setRagSources(prev => prev.filter(s => s.id !== sourceId));
+      if (expandedSourceId === sourceId) setExpandedSourceId(null);
+      toast.success(`"${label}" deleted`);
+    } catch (err: any) {
+      toast.error(`Delete failed: ${err.message}`);
+    }
+  };
+
+  const handleToggleExpand = async (sourceId: string) => {
+    if (expandedSourceId === sourceId) {
+      setExpandedSourceId(null);
+      return;
+    }
+    setExpandedSourceId(sourceId);
+    setFilesLoading(true);
+    try {
+      const files = await getRagSourceFiles(sourceId);
+      setSourceFiles(files);
+    } catch {
+      setSourceFiles([]);
+    } finally {
+      setFilesLoading(false);
+    }
+  };
+
+  const handleFileUpload = async (sourceId: string, files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setUploading(true);
+    try {
+      for (const file of Array.from(files)) {
+        await uploadRagSourceFile(sourceId, file);
+      }
+      toast.success(`${files.length} file(s) uploaded`);
+      // Refresh file list
+      const updated = await getRagSourceFiles(sourceId);
+      setSourceFiles(updated);
+      // Mark source as not ingested in UI
+      setRagSources(prev => prev.map(s => s.id === sourceId ? { ...s, ingested: false } : s));
+    } catch (err: any) {
+      toast.error(`Upload failed: ${err.message}`);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleDeleteFile = async (sourceId: string, filename: string) => {
+    try {
+      await deleteRagSourceFile(sourceId, filename);
+      setSourceFiles(prev => prev.filter(f => f.name !== filename));
+      setRagSources(prev => prev.map(s => s.id === sourceId ? { ...s, ingested: false } : s));
+      toast.success(`"${filename}" deleted`);
+    } catch (err: any) {
+      toast.error(`Delete failed: ${err.message}`);
+    }
+  };
+
+  const formatFileSize = (bytes: number) => {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
   const loadUserProfile = async () => {
@@ -568,38 +665,165 @@ const Settings = () => {
                         Changes trigger background Qdrant ingestion / deletion.
                       </p>
                     </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={ragReingesting}
-                      onClick={handleRagReingest}
-                      className="ml-4 shrink-0"
-                    >
-                      <RotateCcw className={`h-3.5 w-3.5 mr-1.5 ${ragReingesting ? "animate-spin" : ""}`} />
-                      {ragReingesting ? "Queuing…" : "Re-ingest All"}
-                    </Button>
+                    <div className="flex items-center gap-2 ml-4 shrink-0">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setShowAddSource(true)}
+                      >
+                        <Plus className="h-3.5 w-3.5 mr-1.5" />
+                        Add Source
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={ragReingesting}
+                        onClick={handleRagReingest}
+                      >
+                        <RotateCcw className={`h-3.5 w-3.5 mr-1.5 ${ragReingesting ? "animate-spin" : ""}`} />
+                        {ragReingesting ? "Queuing…" : "Re-ingest All"}
+                      </Button>
+                    </div>
                   </div>
+
+                  {/* Add Custom Source Form */}
+                  {showAddSource && (
+                    <div className="rounded-lg border border-primary/30 bg-muted/30 p-3 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <Label className="text-sm font-medium">New Custom Source</Label>
+                        <Button variant="ghost" size="sm" onClick={() => setShowAddSource(false)} className="h-6 w-6 p-0">
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                      <Input
+                        placeholder="Source name (e.g. Internal Policy Docs)"
+                        value={newSourceLabel}
+                        onChange={(e) => setNewSourceLabel(e.target.value)}
+                        className="bg-input/50 text-sm h-8"
+                      />
+                      <Input
+                        placeholder="Description (optional)"
+                        value={newSourceDesc}
+                        onChange={(e) => setNewSourceDesc(e.target.value)}
+                        className="bg-input/50 text-sm h-8"
+                      />
+                      <Button
+                        size="sm"
+                        disabled={!newSourceLabel.trim() || addingSource}
+                        onClick={handleAddSource}
+                        className="w-full"
+                      >
+                        <FolderOpen className="h-3.5 w-3.5 mr-1.5" />
+                        {addingSource ? "Creating…" : "Create Folder Source"}
+                      </Button>
+                    </div>
+                  )}
 
                   {ragSources.length === 0 ? (
                     <p className="text-xs text-muted-foreground italic">Loading sources…</p>
                   ) : (
                     <div className="space-y-2">
                       {ragSources.map((src) => (
-                        <div key={src.id} className="flex items-center justify-between rounded-lg border border-border/40 bg-muted/20 p-3">
-                          <div className="min-w-0 flex-1 mr-3">
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-medium leading-none">{src.label}</span>
-                              {src.ingested && (
-                                <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4">ingested</Badge>
-                              )}
+                        <div key={src.id} className="rounded-lg border border-border/40 bg-muted/20">
+                          <div className="flex items-center justify-between p-3">
+                            <div className="min-w-0 flex-1 mr-3">
+                              <div className="flex items-center gap-2">
+                                {src.type === "folder" && (
+                                  <button
+                                    onClick={() => handleToggleExpand(src.id)}
+                                    className="text-muted-foreground hover:text-foreground shrink-0"
+                                  >
+                                    {expandedSourceId === src.id
+                                      ? <ChevronDown className="h-3.5 w-3.5" />
+                                      : <ChevronRight className="h-3.5 w-3.5" />}
+                                  </button>
+                                )}
+                                <span className="text-sm font-medium leading-none">{src.label}</span>
+                                {src.type === "folder" && (
+                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4">folder</Badge>
+                                )}
+                                {src.ingested && (
+                                  <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4">ingested</Badge>
+                                )}
+                              </div>
+                              <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{src.description}</p>
                             </div>
-                            <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{src.description}</p>
+                            <div className="flex items-center gap-2">
+                              {!src.builtin && (
+                                <button
+                                  onClick={() => handleDeleteSource(src.id, src.label)}
+                                  className="text-muted-foreground hover:text-destructive shrink-0"
+                                  title="Delete source"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                              <Switch
+                                checked={src.enabled}
+                                disabled={ragSourcesLoading}
+                                onCheckedChange={(v) => handleRagSourceToggle(src.id, v)}
+                              />
+                            </div>
                           </div>
-                          <Switch
-                            checked={src.enabled}
-                            disabled={ragSourcesLoading}
-                            onCheckedChange={(v) => handleRagSourceToggle(src.id, v)}
-                          />
+
+                          {/* Expandable file management for folder sources */}
+                          {src.type === "folder" && expandedSourceId === src.id && (
+                            <div className="border-t border-border/40 p-3 space-y-2">
+                              {filesLoading ? (
+                                <p className="text-xs text-muted-foreground italic">Loading files…</p>
+                              ) : sourceFiles.length === 0 ? (
+                                <p className="text-xs text-muted-foreground italic">No files yet — upload documents below.</p>
+                              ) : (
+                                <div className="space-y-1">
+                                  {sourceFiles.map((f) => (
+                                    <div key={f.name} className="flex items-center justify-between text-xs py-1 px-2 rounded bg-background/50">
+                                      <div className="flex items-center gap-1.5 min-w-0">
+                                        <FileText className="h-3 w-3 text-muted-foreground shrink-0" />
+                                        <span className="truncate">{f.name}</span>
+                                        <span className="text-muted-foreground shrink-0">({formatFileSize(f.size_bytes)})</span>
+                                      </div>
+                                      <button
+                                        onClick={() => handleDeleteFile(src.id, f.name)}
+                                        className="text-muted-foreground hover:text-destructive shrink-0 ml-2"
+                                      >
+                                        <Trash2 className="h-3 w-3" />
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                              <div className="flex items-center gap-2 pt-1">
+                                <label className="flex-1">
+                                  <input
+                                    type="file"
+                                    multiple
+                                    accept=".md,.pdf,.docx,.json"
+                                    className="hidden"
+                                    onChange={(e) => handleFileUpload(src.id, e.target.files)}
+                                    disabled={uploading}
+                                  />
+                                  <div className="flex items-center justify-center gap-1.5 text-xs border border-dashed border-border rounded-md py-2 px-3 cursor-pointer hover:bg-muted/40 transition-colors">
+                                    <Upload className="h-3 w-3" />
+                                    {uploading ? "Uploading…" : "Upload files (.md, .pdf, .docx, .json)"}
+                                  </div>
+                                </label>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-8 text-xs shrink-0"
+                                  disabled={ragReingesting}
+                                  onClick={() => {
+                                    reingestRagSources([src.id]);
+                                    toast.success(`Re-ingestion queued for "${src.label}"`);
+                                    setTimeout(() => getRagSources().then(setRagSources), 2000);
+                                  }}
+                                >
+                                  <RotateCcw className="h-3 w-3 mr-1" />
+                                  Ingest
+                                </Button>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>

@@ -301,11 +301,14 @@ class RAGService:
 
         total = 0
         for src in sources_to_ingest:
-            kb_file = _KB_DIR / src["filename"]
-            if not kb_file.exists():
-                logger.warning("[RAG] KB file not found, skipping: %s", src["filename"])
-                continue
-            docs = _load_kb_file(kb_file)
+            kb_path = _KB_DIR / src["filename"]
+            if src.get("type") == "folder":
+                docs = _load_kb_folder(kb_path, src["id"])
+            else:
+                if not kb_path.exists():
+                    logger.warning("[RAG] KB file not found, skipping: %s", src["filename"])
+                    continue
+                docs = _load_kb_file(kb_path)
             if not docs:
                 logger.warning("[RAG] No docs loaded from %s", src["filename"])
                 continue
@@ -337,15 +340,19 @@ class RAGService:
             logger.error("[RAG] ingest_source: unknown source_id %s", source_id)
             return 0
 
-        kb_file = _KB_DIR / src["filename"]
-        if not kb_file.exists():
-            logger.error("[RAG] KB file not found: %s", src["filename"])
-            return 0
+        kb_path = _KB_DIR / src["filename"]
 
         # Remove stale docs for this source to avoid duplicates
         self.delete_source_docs(source_id)
 
-        docs = _load_kb_file(kb_file)
+        if src.get("type") == "folder":
+            docs = _load_kb_folder(kb_path, source_id)
+        else:
+            if not kb_path.exists():
+                logger.error("[RAG] KB file not found: %s", src["filename"])
+                return 0
+            docs = _load_kb_file(kb_path)
+
         if not docs:
             logger.warning("[RAG] No docs loaded from %s", src["filename"])
             return 0
@@ -583,6 +590,173 @@ def _load_kb_file(path: Path) -> List[Document]:
         docs.append(Document(text=text, metadata=metadata, id=item.get("id")))
 
     return docs
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Multi-format document loaders (md, pdf, docx) + folder loader
+# ─────────────────────────────────────────────────────────────────────────────
+
+_CHUNK_SIZE = 1000  # target chars per chunk for non-JSON files
+
+
+def _split_into_chunks(text: str, chunk_size: int = _CHUNK_SIZE) -> List[str]:
+    """Split text into chunks at paragraph boundaries, respecting chunk_size."""
+    paragraphs = text.split("\n\n")
+    chunks: List[str] = []
+    current = ""
+
+    for para in paragraphs:
+        para = para.strip()
+        if not para:
+            continue
+        if current and len(current) + len(para) + 2 > chunk_size:
+            chunks.append(current.strip())
+            current = para
+        else:
+            current = f"{current}\n\n{para}" if current else para
+
+    if current.strip():
+        chunks.append(current.strip())
+
+    # Split any oversized chunks
+    final: List[str] = []
+    for chunk in chunks:
+        while len(chunk) > chunk_size * 2:
+            # Split at last space before limit
+            split_at = chunk[:chunk_size].rfind(" ")
+            if split_at <= 0:
+                split_at = chunk_size
+            final.append(chunk[:split_at].strip())
+            chunk = chunk[split_at:].strip()
+        if chunk:
+            final.append(chunk)
+
+    return final
+
+
+def _load_markdown_file(path: Path, source_id: str) -> List[Document]:
+    """Load a Markdown file into chunked Document objects."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except Exception as exc:
+        logger.error("[RAG] Failed to read markdown %s: %s", path, exc)
+        return []
+
+    if not text.strip():
+        return []
+
+    chunks = _split_into_chunks(text)
+    return [
+        Document(
+            text=chunk,
+            metadata={"source": source_id, "file": path.name, "chunk_index": i},
+        )
+        for i, chunk in enumerate(chunks)
+    ]
+
+
+def _load_pdf_file(path: Path, source_id: str) -> List[Document]:
+    """Load a PDF file into Document objects (one per page, split if large)."""
+    try:
+        from pypdf import PdfReader  # noqa: PLC0415
+    except ImportError:
+        logger.error("[RAG] pypdf not installed — cannot load PDF files")
+        return []
+
+    try:
+        reader = PdfReader(str(path))
+    except Exception as exc:
+        logger.error("[RAG] Failed to read PDF %s: %s", path, exc)
+        return []
+
+    docs: List[Document] = []
+    for page_num, page in enumerate(reader.pages, start=1):
+        text = page.extract_text() or ""
+        text = text.strip()
+        if not text:
+            continue
+
+        if len(text) > _CHUNK_SIZE * 2:
+            for i, chunk in enumerate(_split_into_chunks(text)):
+                docs.append(Document(
+                    text=chunk,
+                    metadata={"source": source_id, "file": path.name, "page": page_num, "chunk_index": i},
+                ))
+        else:
+            docs.append(Document(
+                text=text,
+                metadata={"source": source_id, "file": path.name, "page": page_num},
+            ))
+
+    return docs
+
+
+def _load_docx_file(path: Path, source_id: str) -> List[Document]:
+    """Load a DOCX file into chunked Document objects."""
+    try:
+        import docx  # noqa: PLC0415
+    except ImportError:
+        logger.error("[RAG] python-docx not installed — cannot load DOCX files")
+        return []
+
+    try:
+        doc = docx.Document(str(path))
+    except Exception as exc:
+        logger.error("[RAG] Failed to read DOCX %s: %s", path, exc)
+        return []
+
+    text = "\n\n".join(p.text for p in doc.paragraphs if p.text.strip())
+    if not text.strip():
+        return []
+
+    chunks = _split_into_chunks(text)
+    return [
+        Document(
+            text=chunk,
+            metadata={"source": source_id, "file": path.name, "chunk_index": i},
+        )
+        for i, chunk in enumerate(chunks)
+    ]
+
+
+_SUPPORTED_EXTENSIONS = {".json", ".md", ".pdf", ".docx"}
+
+
+def _load_file(path: Path, source_id: str) -> List[Document]:
+    """Dispatch to the correct loader based on file extension."""
+    ext = path.suffix.lower()
+    if ext == ".json":
+        docs = _load_kb_file(path)
+        # Ensure source metadata is set to the source_id (not just file stem)
+        for doc in docs:
+            doc.metadata["source"] = source_id
+        return docs
+    elif ext == ".md":
+        return _load_markdown_file(path, source_id)
+    elif ext == ".pdf":
+        return _load_pdf_file(path, source_id)
+    elif ext == ".docx":
+        return _load_docx_file(path, source_id)
+    else:
+        logger.warning("[RAG] Unsupported file extension: %s", path)
+        return []
+
+
+def _load_kb_folder(folder_path: Path, source_id: str) -> List[Document]:
+    """Load all supported files from a folder into Document objects."""
+    if not folder_path.is_dir():
+        logger.error("[RAG] Folder not found: %s", folder_path)
+        return []
+
+    all_docs: List[Document] = []
+    for ext in sorted(_SUPPORTED_EXTENSIONS):
+        for file_path in sorted(folder_path.glob(f"*{ext}")):
+            docs = _load_file(file_path, source_id)
+            if docs:
+                logger.info("[RAG] Loaded %d docs from %s", len(docs), file_path.name)
+                all_docs.extend(docs)
+
+    return all_docs
 
 
 # ─────────────────────────────────────────────────────────────────────────────
