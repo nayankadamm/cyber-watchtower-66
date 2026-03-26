@@ -118,6 +118,8 @@ def _build_list_item(obj: ThreatAnalysisModel) -> ThreatAnalysisListItem:
     return ThreatAnalysisListItem(
         id=obj.id,
         status=obj.status,
+        project_id=obj.project_id,
+        approved=obj.approved or False,
         domain=obj.domain,
         compliance=obj.compliance or [],
         model=obj.model,
@@ -166,6 +168,7 @@ def _run_analysis_background(
             job_id=job_id,
             domain=req.domain,
             compliance=req.compliance,
+            project_id=req.project_id,
         )
 
         # Persist
@@ -227,9 +230,20 @@ def run_analysis(
     )
 
     # Create a placeholder DB record so /list works immediately
+    # Validate project ownership if project_id is provided
+    if req.project_id:
+        from app.models.project import Project
+        project = db.query(Project).filter(
+            Project.id == req.project_id,
+            Project.user_id == current_user.id,
+        ).first()
+        if not project:
+            raise HTTPException(status_code=404, detail="Project not found")
+
     placeholder = ThreatAnalysisModel(
         id=analysis_id,
         user_id=current_user.id,
+        project_id=req.project_id,
         architecture_text=req.architecture_text[:1000] + ("…" if len(req.architecture_text) > 1000 else ""),
         domain=req.domain,
         compliance=req.compliance,
@@ -305,6 +319,7 @@ async def stream_analysis(
                 job_id=job_id,
                 domain=req.domain,
                 compliance=req.compliance,
+                project_id=req.project_id,
             ):
                 if event.get("type") == "report":
                     final_report_data = event.get("data")
@@ -346,6 +361,7 @@ def list_analyses(
     limit: int = Query(20, ge=1, le=100),
     domain: Optional[str] = Query(None),
     status_filter: Optional[str] = Query(None, alias="status"),
+    project_id: Optional[int] = Query(None, description="Filter by project"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> List[ThreatAnalysisListItem]:
@@ -353,6 +369,8 @@ def list_analyses(
     q = db.query(ThreatAnalysisModel).filter(
         ThreatAnalysisModel.user_id == current_user.id
     )
+    if project_id is not None:
+        q = q.filter(ThreatAnalysisModel.project_id == project_id)
     if domain:
         q = q.filter(ThreatAnalysisModel.domain == domain)
     if status_filter:

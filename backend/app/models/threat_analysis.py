@@ -55,6 +55,8 @@ class ThreatAnalysis(Base):
 
     # Ownership
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True)
+    approved = Column(Boolean, nullable=False, default=False)
 
     # Input
     architecture_text = Column(Text, nullable=False)
@@ -90,6 +92,7 @@ class ThreatAnalysis(Base):
 
     # Relationships
     owner = relationship("User", foreign_keys=[user_id])
+    project = relationship("Project", back_populates="threat_analyses")
     components = relationship(
         "AnalyzedComponent", back_populates="analysis", cascade="all, delete-orphan"
     )

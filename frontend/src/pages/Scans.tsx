@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/dialog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useScans, useDeleteScan } from "@/hooks/useScans";
+import { useProjectContext } from "@/contexts/ProjectContext";
 import { toast } from "sonner";
 
 const getStatusColor = (status: string) => {
@@ -87,14 +88,16 @@ const Scans = () => {
   const [selectedScan, setSelectedScan] = useState<any | null>(null);
   const [showVulnerabilities, setShowVulnerabilities] = useState(false);
   const pageSize = 20;
+  const { activeProjectId, activeProject } = useProjectContext();
 
-  // Fetch scans with pagination
+  // Fetch scans with pagination (filtered by active project)
   const { data: response, isLoading, error } = useScans(
-    { 
-      my_scans: true, 
-      page: currentPage, 
+    {
+      my_scans: true,
+      page: currentPage,
       page_size: pageSize,
-      ...(statusFilter !== "all" && { status: statusFilter })
+      ...(statusFilter !== "all" && { status: statusFilter }),
+      ...(activeProjectId && { project_id: activeProjectId }),
     },
     { refetchInterval: 5000 } // Refresh every 5 seconds
   );
@@ -159,7 +162,14 @@ const Scans = () => {
       <main className="container mx-auto px-4 py-8 space-y-8">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-4xl font-bold tracking-tight">All Scans</h1>
+            <div className="flex items-center gap-3">
+              <h1 className="text-4xl font-bold tracking-tight">All Scans</h1>
+              {activeProject && (
+                <Badge variant="outline" className="text-sm bg-primary/10 text-primary border-primary/30">
+                  {activeProject.name}
+                </Badge>
+              )}
+            </div>
             <p className="text-muted-foreground text-lg">
               {total} total scan{total !== 1 ? 's' : ''}
             </p>

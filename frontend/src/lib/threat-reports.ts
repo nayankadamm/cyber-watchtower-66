@@ -3,6 +3,7 @@ import { API_BASE_URL } from "./api";
 export interface ThreatReport {
   id: number;
   userId: number;
+  projectId?: number;
   filename: string;
   framework: string;
   frameworkLabel: string;
@@ -24,6 +25,7 @@ export interface ThreatReport {
 export interface TestCaseReport {
   id: number;
   userId: number;
+  projectId?: number;
   sourceLabel: string;
   model: string;
   service: string;
@@ -109,6 +111,7 @@ function toThreatReport(r: any): ThreatReport {
   return {
     id: r.id,
     userId: r.user_id,
+    projectId: r.project_id ?? undefined,
     filename: r.filename,
     framework: r.framework,
     frameworkLabel: r.framework_label,
@@ -133,6 +136,7 @@ function toTestCaseReport(r: any): TestCaseReport {
   return {
     id: r.id,
     userId: r.user_id,
+    projectId: r.project_id ?? undefined,
     sourceLabel: r.source_label,
     model: r.model,
     service: r.service,
@@ -162,10 +166,13 @@ function getAuthToken(): string {
 /**
  * Get all threat model reports for the current user
  */
-export async function getThreatReports(): Promise<ThreatReport[]> {
+export async function getThreatReports(projectId?: number): Promise<ThreatReport[]> {
   try {
     const token = getAuthToken();
-    const res = await fetch(`${API_BASE_URL}/api/v1/reports/threat-models`, {
+    const q = new URLSearchParams();
+    if (projectId) q.set("project_id", String(projectId));
+    const qs = q.toString();
+    const res = await fetch(`${API_BASE_URL}/api/v1/reports/threat-models${qs ? `?${qs}` : ""}`, {
       headers: {
         Authorization: `Bearer ${token}`,
       },
@@ -219,6 +226,7 @@ export async function createThreatReport(
         error: report.error,
         source_architecture: report.sourceArchitecture,
         analysis_id: report.analysisId,
+        project_id: report.projectId ?? null,
       }),
     });
 
@@ -349,10 +357,13 @@ export async function clearThreatReports(): Promise<boolean> {
 /**
  * Get all test case reports for the current user
  */
-export async function getTestCaseReports(): Promise<TestCaseReport[]> {
+export async function getTestCaseReports(projectId?: number): Promise<TestCaseReport[]> {
   try {
     const token = getAuthToken();
-    const res = await fetch(`${API_BASE_URL}/api/v1/reports/test-cases`, {
+    const q = new URLSearchParams();
+    if (projectId) q.set("project_id", String(projectId));
+    const qs = q.toString();
+    const res = await fetch(`${API_BASE_URL}/api/v1/reports/test-cases${qs ? `?${qs}` : ""}`, {
       headers: {
         Authorization: `Bearer ${token}`,
       },
@@ -406,6 +417,7 @@ export async function createTestCaseReport(
         status: report.status,
         error: report.error,
         raw_output: report.rawOutput,
+        project_id: report.projectId ?? null,
       }),
     });
 

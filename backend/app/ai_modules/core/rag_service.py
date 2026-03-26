@@ -418,6 +418,159 @@ class RAGService:
         self.ingest_documents(docs, collection=_COLLECTION_HISTORY)
         logger.info("[RAG] Indexed analysis %s into project_history", analysis_id)
 
+    # ── Project-scoped RAG ─────────────────────────────────────────────────
+
+    def ingest_project_document(
+        self,
+        project_id: int,
+        file_path: Path,
+        label: str,
+    ) -> int:
+        """
+        Load a file and ingest into project_history with project_id metadata.
+        Returns the number of chunks ingested.
+        """
+        if not self.is_available():
+            return 0
+
+        source_id = f"project_{project_id}"
+        docs = _load_file(file_path, source_id)
+        if not docs:
+            logger.warning("[RAG] No docs loaded from %s for project %d", file_path, project_id)
+            return 0
+
+        # Tag every chunk with project_id for filtering
+        for doc in docs:
+            doc.metadata["project_id"] = str(project_id)
+            doc.metadata["doc_label"] = label
+
+        n = self.ingest_documents(docs, collection=_COLLECTION_HISTORY)
+        logger.info("[RAG] Ingested %d chunks from %s into project %d", n, label, project_id)
+        return n
+
+    def ingest_approved_analysis(
+        self,
+        project_id: int,
+        analysis_id: str,
+        architecture_text: str,
+        report_summary: str,
+    ) -> int:
+        """
+        Ingest an approved threat analysis into project-specific RAG.
+        Returns number of chunks ingested.
+        """
+        if not self.is_available():
+            return 0
+
+        docs = [
+            Document(
+                text=f"Architecture:\n{architecture_text[:2000]}",
+                metadata={
+                    "source": "approved_analysis",
+                    "project_id": str(project_id),
+                    "analysis_id": analysis_id,
+                    "doc_label": f"Threat Analysis: {analysis_id[:8]}",
+                    "chunk": "architecture",
+                },
+                id=f"proj{project_id}-{analysis_id}-arch",
+            ),
+            Document(
+                text=f"Threat analysis summary:\n{report_summary[:2000]}",
+                metadata={
+                    "source": "approved_analysis",
+                    "project_id": str(project_id),
+                    "analysis_id": analysis_id,
+                    "doc_label": f"Threat Analysis: {analysis_id[:8]}",
+                    "chunk": "summary",
+                },
+                id=f"proj{project_id}-{analysis_id}-summary",
+            ),
+        ]
+        n = self.ingest_documents(docs, collection=_COLLECTION_HISTORY)
+        logger.info("[RAG] Ingested approved analysis %s into project %d (%d chunks)", analysis_id, project_id, n)
+        return n
+
+    def ingest_approved_tc(
+        self,
+        project_id: int,
+        tc_report_id: int,
+        summary_text: str,
+    ) -> int:
+        """
+        Ingest an approved test case report into project-specific RAG.
+        Returns number of chunks ingested.
+        """
+        if not self.is_available():
+            return 0
+
+        chunks = _split_into_chunks(summary_text, _CHUNK_SIZE)
+        docs = [
+            Document(
+                text=chunk,
+                metadata={
+                    "source": "approved_tc",
+                    "project_id": str(project_id),
+                    "tc_report_id": str(tc_report_id),
+                    "doc_label": f"Test Cases: {tc_report_id}",
+                    "chunk": f"tc-{i}",
+                },
+                id=f"proj{project_id}-tc{tc_report_id}-{i}",
+            )
+            for i, chunk in enumerate(chunks)
+        ]
+        n = self.ingest_documents(docs, collection=_COLLECTION_HISTORY)
+        logger.info("[RAG] Ingested approved TC %d into project %d (%d chunks)", tc_report_id, project_id, n)
+        return n
+
+    def delete_project_docs(self, project_id: int) -> None:
+        """Delete all Qdrant points for a project from project_history."""
+        if not self.is_available() or not HAS_QDRANT:
+            return
+        try:
+            client = self._get_client()
+            client.delete(
+                collection_name=_COLLECTION_HISTORY,
+                points_selector=Filter(
+                    must=[FieldCondition(key="project_id", match=MatchValue(value=str(project_id)))]
+                ),
+            )
+            logger.info("[RAG] Deleted all docs for project %d from %s", project_id, _COLLECTION_HISTORY)
+        except Exception as exc:
+            logger.error("[RAG] delete_project_docs failed for project %d: %s", project_id, exc)
+
+    def delete_single_project_doc(self, project_id: int, doc_label: str) -> None:
+        """Delete Qdrant points for a specific document within a project."""
+        if not self.is_available() or not HAS_QDRANT:
+            return
+        try:
+            client = self._get_client()
+            client.delete(
+                collection_name=_COLLECTION_HISTORY,
+                points_selector=Filter(
+                    must=[
+                        FieldCondition(key="project_id", match=MatchValue(value=str(project_id))),
+                        FieldCondition(key="doc_label", match=MatchValue(value=doc_label)),
+                    ]
+                ),
+            )
+            logger.info("[RAG] Deleted doc '%s' for project %d", doc_label, project_id)
+        except Exception as exc:
+            logger.error("[RAG] delete_single_project_doc failed: %s", exc)
+
+    def query_project(
+        self,
+        query_text: str,
+        project_id: int,
+        top_k: int = 5,
+    ) -> List[Document]:
+        """Query project_history filtered by project_id."""
+        return self.query(
+            query_text=query_text,
+            collection=_COLLECTION_HISTORY,
+            top_k=top_k,
+            filter_metadata={"project_id": str(project_id)},
+        )
+
     # ── Retrieval ─────────────────────────────────────────────────────────
 
     def query(

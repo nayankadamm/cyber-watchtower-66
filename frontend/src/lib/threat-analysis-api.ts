@@ -57,6 +57,7 @@ export type ServerType =
 
 export interface ThreatAnalysisRequest {
   architecture_text: string;
+  project_id?: number;
   domain?: string;
   compliance?: string[];
   backend: ServerType;
@@ -247,12 +248,14 @@ export async function listAnalyses(params?: {
   limit?: number;
   domain?: string;
   status?: string;
+  project_id?: number;
 }): Promise<ThreatAnalysisListItem[]> {
   const q = new URLSearchParams();
   if (params?.skip !== undefined) q.set("skip", String(params.skip));
   if (params?.limit !== undefined) q.set("limit", String(params.limit));
   if (params?.domain) q.set("domain", params.domain);
   if (params?.status) q.set("status", params.status);
+  if (params?.project_id) q.set("project_id", String(params.project_id));
   const url = `${BASE}/?${q.toString()}`;
   const res = await fetch(url, { headers: getAuthHeaders() });
   await checkResponse(res);

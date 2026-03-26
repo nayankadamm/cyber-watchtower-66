@@ -134,12 +134,14 @@ export const scansAPI = {
     status?: string;
     page?: number;
     page_size?: number;
+    project_id?: number;
   }) => {
     const queryParams = new URLSearchParams();
     if (params?.my_scans) queryParams.set("my_scans", "true");
     if (params?.status) queryParams.set("status", params.status);
     if (params?.page) queryParams.set("page", params.page.toString());
     if (params?.page_size) queryParams.set("page_size", params.page_size.toString());
+    if (params?.project_id) queryParams.set("project_id", params.project_id.toString());
 
     const response = await fetch(
       `${API_BASE_URL}/api/v1/scans?${queryParams.toString()}`,

@@ -103,6 +103,7 @@ class AnalysisConfig(TypedDict, total=False):
     compliance: List[str]
     job_id: Optional[str]
     progress_callback: Optional[Any]  # callable(pct: int, msg: str)
+    project_id: Optional[int]  # when set, also query project-specific RAG
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -418,6 +419,8 @@ def retrieve_rag_context(state: ThreatAnalysisState, config: RunnableConfig) -> 
     logger.info("[RAG] Beginning context retrieval for %d components", len(pa.components))
     _progress(cfg, 15, "Retrieving security knowledge base context…")
 
+    project_id: Optional[int] = cfg.get("project_id")
+
     context: Dict[str, str] = {}
     for comp in pa.components:
         queries = [
@@ -425,14 +428,26 @@ def retrieve_rag_context(state: ThreatAnalysisState, config: RunnableConfig) -> 
             f"{comp.technology} vulnerabilities" if comp.technology else f"{comp.name} attack vectors",
             f"{comp.trust_zone} trust boundary threats" if comp.trust_zone else "authentication bypass",
         ]
+        # Shared security knowledge base
         docs = rag.query_multi(queries, top_k_per_query=3)
+
+        # Project-specific RAG (approved analyses + uploaded docs)
+        if project_id:
+            for q in queries:
+                project_docs = rag.query_project(q, project_id, top_k=2)
+                for pd in project_docs:
+                    if pd.id not in {d.id for d in docs}:
+                        docs.append(pd)
+
         context[comp.name] = rag.format_context(docs, max_chars=2000)
         n = len(docs)
-        logger.debug("[RAG] Component '%s' → %d docs retrieved", comp.name, n)
+        logger.debug("[RAG] Component '%s' → %d docs retrieved (project_id=%s)", comp.name, n, project_id)
         if n < 3:
             logger.warning("[RAG] Only %d docs retrieved for component '%s'", n, comp.name)
 
     msg = f"[RAG] Context retrieved for {len(context)} components"
+    if project_id:
+        msg += f" (project {project_id})"
     logger.info(msg)
     _progress(cfg, 20, "Security knowledge base context loaded")
     return {

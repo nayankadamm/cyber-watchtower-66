@@ -1,4 +1,5 @@
 import Header from "@/components/Header";
+import { useProjectContext } from "@/contexts/ProjectContext";
 import { API_BASE_URL } from "@/lib/api";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -80,6 +81,7 @@ function getApiKeyHint(type: ServerType): string {
 }
 
 const ThreatModeler = () => {
+  const { activeProjectId, activeProject } = useProjectContext();
   const [serverType, setServerType] = useState<ServerType>(
     () => (localStorage.getItem("cw_server_type") as ServerType) ?? "lmstudio"
   );
@@ -333,6 +335,10 @@ const ThreatModeler = () => {
   };
 
   const handleAnalyze = async () => {
+    if (!activeProjectId) {
+      toast.error("Please select a project before running an analysis");
+      return;
+    }
     if (!selectedFile || !selectedModel) {
       toast.error("Please select a file and model");
       return;
@@ -397,7 +403,8 @@ const ThreatModeler = () => {
         content: "Generating your threat model in the background. You can navigate away and check the Reports tab later...",
         jobId: job_id,
         status: "running",
-        sourceArchitecture: architectureContent
+        sourceArchitecture: architectureContent,
+        projectId: activeProjectId ?? undefined,
       });
       
       if (!initialReport) {
@@ -464,6 +471,10 @@ const ThreatModeler = () => {
   };
 
   const handleAnalyzeWithAgent = async () => {
+    if (!activeProjectId) {
+      toast.error("Please select a project before running an analysis");
+      return;
+    }
     if (!selectedFile || !selectedModel) {
       toast.error("Please select a file and model");
       return;
@@ -533,6 +544,7 @@ const ThreatModeler = () => {
         jobId: job_id,
         status: "running",
         sourceArchitecture: architectureContent,
+        projectId: activeProjectId ?? undefined,
       });
       
       if (!initialReport) {
@@ -591,6 +603,10 @@ const ThreatModeler = () => {
 
   // ── Component-wise analysis (inline LangGraph pipeline) ────────────────────
   const handleComponentWiseAnalysis = async () => {
+    if (!activeProjectId) {
+      toast.error("Please select a project before running an analysis");
+      return;
+    }
     if (!selectedFile || !selectedModel) {
       toast.error("Please select a file and model");
       return;
@@ -606,6 +622,7 @@ const ThreatModeler = () => {
 
     const req: ThreatAnalysisRequest = {
       architecture_text: architectureContent,
+      project_id: activeProjectId ?? undefined,
       domain,
       compliance,
       backend: serverType as any,
@@ -653,6 +670,7 @@ const ThreatModeler = () => {
         status: "running",
         sourceArchitecture: architectureContent,
         analysisId: job.analysis_id,
+        projectId: activeProjectId ?? undefined,
       });
 
       cwPollRef.current = setInterval(async () => {
@@ -805,10 +823,17 @@ const ThreatModeler = () => {
       <Header />
       <main className="container mx-auto px-4 py-8 space-y-6">
         <div className="space-y-2">
-          <h1 className="text-4xl font-bold tracking-tight flex items-center gap-3">
-            <Shield className="h-10 w-10 text-primary" />
-            AI Threat Modeler
-          </h1>
+          <div className="flex items-center gap-3">
+            <h1 className="text-4xl font-bold tracking-tight flex items-center gap-3">
+              <Shield className="h-10 w-10 text-primary" />
+              AI Threat Modeler
+            </h1>
+            {activeProject && (
+              <Badge variant="outline" className="text-xs">
+                Project: {activeProject.name}
+              </Badge>
+            )}
+          </div>
           <p className="text-muted-foreground text-lg">
             Universal STRIDE-based threat analysis with Ollama & LMStudio • Domain-specific analysis • Compliance frameworks
           </p>
@@ -1116,7 +1141,7 @@ const ThreatModeler = () => {
                       className="w-full"
                       size="lg"
                       onClick={handleComponentWiseAnalysis}
-                      disabled={!selectedFile || !selectedModel || isRunningCw}
+                      disabled={!activeProjectId || !selectedFile || !selectedModel || isRunningCw}
                     >
                       {isRunningCw ? (
                         <>
@@ -1144,7 +1169,7 @@ const ThreatModeler = () => {
                   <>
                     <Button
                       onClick={handleAnalyze}
-                      disabled={!selectedFile || !selectedModel || isAnalyzing || isAnalyzingAgent}
+                      disabled={!activeProjectId || !selectedFile || !selectedModel || isAnalyzing || isAnalyzingAgent}
                       className="w-full"
                       size="lg"
                     >
@@ -1163,7 +1188,7 @@ const ThreatModeler = () => {
 
                     <Button
                       onClick={handleAnalyzeWithAgent}
-                      disabled={!selectedFile || !selectedModel || isAnalyzing || isAnalyzingAgent}
+                      disabled={!activeProjectId || !selectedFile || !selectedModel || isAnalyzing || isAnalyzingAgent}
                       className="w-full"
                       size="lg"
                       variant="secondary"

@@ -40,7 +40,7 @@ class ScanBase(BaseModel):
 
 class ScanCreate(ScanBase):
     """Schema for creating a new scan"""
-    pass
+    project_id: Optional[int] = None
 
 
 class ScanUpdate(BaseModel):

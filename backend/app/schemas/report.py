@@ -31,7 +31,7 @@ class ThreatReportBase(BaseModel):
 
 class ThreatReportCreate(ThreatReportBase):
     """Schema for creating a new threat report"""
-    pass
+    project_id: Optional[int] = None
 
 
 class ThreatReportUpdate(BaseModel):
@@ -57,8 +57,10 @@ class ThreatReportResponse(ThreatReportBase):
     """Schema for threat report response (what API returns)"""
     id: int
     user_id: int
+    project_id: Optional[int] = None
+    approved: bool = False
     created_at: datetime
-    
+
     model_config = {"from_attributes": True}
 
 
@@ -87,7 +89,7 @@ class TCReportBase(BaseModel):
 
 class TCReportCreate(TCReportBase):
     """Schema for creating a new test case report"""
-    pass
+    project_id: Optional[int] = None
 
 
 class TCReportUpdate(BaseModel):
@@ -113,6 +115,8 @@ class TCReportResponse(TCReportBase):
     """Schema for test case report response (what API returns)"""
     id: int
     user_id: int
+    project_id: Optional[int] = None
+    approved: bool = False
     created_at: datetime
-    
+
     model_config = {"from_attributes": True}

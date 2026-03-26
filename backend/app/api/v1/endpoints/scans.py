@@ -46,6 +46,7 @@ def create_scan(
     # Create new scan assigned to current user
     new_scan = Scan(
         user_id=current_user.id,
+        project_id=scan_data.project_id,
         target_url=scan_data.target_url,
         scan_type=scan_data.scan_type,
         status=ScanStatus.PENDING,
@@ -86,6 +87,7 @@ def create_scan(
 def list_scans(
     my_scans: bool = Query(False, description="Filter to show only current user's scans"),
     status_filter: Optional[str] = Query(None, alias="status", description="Filter by scan status"),
+    project_id: Optional[int] = Query(None, description="Filter by project"),
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
     current_user: User = Depends(get_current_user),
@@ -93,19 +95,23 @@ def list_scans(
 ):
     """
     List all security scans.
-    
+
     By default, shows ALL scans from ALL users (public dashboard).
     Use `my_scans=true` to filter and show only your scans.
-    
-    Supports pagination and status filtering.
+
+    Supports pagination, status filtering, and project filtering.
     """
     # Base query
     query = db.query(Scan)
-    
+
     # Filter by current user if requested
     if my_scans:
         query = query.filter(Scan.user_id == current_user.id)
-    
+
+    # Filter by project if provided
+    if project_id is not None:
+        query = query.filter(Scan.project_id == project_id)
+
     # Filter by status if provided
     if status_filter:
         try:

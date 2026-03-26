@@ -54,6 +54,7 @@ import {
   downloadPDF,
 } from "@/lib/export-utils";
 import { API_BASE_URL } from "@/lib/api";
+import { useProjectContext } from "@/contexts/ProjectContext";
 import {
   listAnalyses,
   getAnalysis,
@@ -940,17 +941,18 @@ function TestCaseReportCard({ report, onDelete, onRefresh, onRetry }: { report: 
 const Reports = () => {
   const [reports, setReports] = useState<ThreatReport[]>([]);
   const [tcReports, setTcReports] = useState<TestCaseReport[]>([]);
+  const { activeProjectId, activeProject } = useProjectContext();
 
   const refreshReports = async () => {
-    const threats = await getThreatReports();
-    const tests = await getTestCaseReports();
+    const threats = await getThreatReports(activeProjectId ?? undefined);
+    const tests = await getTestCaseReports(activeProjectId ?? undefined);
     setReports(threats);
     setTcReports(tests);
   };
 
   useEffect(() => {
     refreshReports();
-  }, []);
+  }, [activeProjectId]);
 
   const handleDelete = async (id: number) => {
     const success = await deleteThreatReport(id);
@@ -1078,6 +1080,11 @@ const Reports = () => {
           <h1 className="text-4xl font-bold tracking-tight flex items-center gap-3">
             <Shield className="h-10 w-10 text-primary" />
             Reports
+            {activeProject && (
+              <Badge variant="outline" className="text-sm bg-primary/10 text-primary border-primary/30">
+                {activeProject.name}
+              </Badge>
+            )}
           </h1>
           <p className="text-muted-foreground text-lg">
             History of completed threat model analyses and test case generations

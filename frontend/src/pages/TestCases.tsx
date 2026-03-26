@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useProjectContext } from "@/contexts/ProjectContext";
 import Header from "@/components/Header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -102,6 +103,7 @@ function getApiKeyHint(type: ServerType): string {
 }
 
 const TestCases = () => {
+  const { activeProjectId } = useProjectContext();
   const [threatModel, setThreatModel] = useState("");
   const [inputTab, setInputTab] = useState("reports");
   const [savedReports, setSavedReports] = useState<ThreatReport[]>([]);
@@ -262,7 +264,7 @@ const TestCases = () => {
   useEffect(() => {
     const load = async () => {
       try {
-        const [threats, saved] = await Promise.all([getThreatReports(), getTestCaseReports()]);
+        const [threats, saved] = await Promise.all([getThreatReports(activeProjectId ?? undefined), getTestCaseReports(activeProjectId ?? undefined)]);
         setSavedReports(threats);
         setTcReports(saved);
         // Restore rawOutput from the most recent completed agent TC report
@@ -275,7 +277,7 @@ const TestCases = () => {
       }
     };
     load();
-  }, []);
+  }, [activeProjectId]);
 
   const handleSelectReport = (report: ThreatReport) => {
     setSelectedReport(report);
@@ -304,6 +306,10 @@ const TestCases = () => {
   };
 
   const handleGenerate = async () => {
+    if (!activeProjectId) {
+      toast.error("Please select a project before generating test cases");
+      return;
+    }
     if (!threatModel.trim()) {
       toast.error("Please provide a threat model to generate test cases from");
       return;
@@ -376,7 +382,8 @@ const TestCases = () => {
         summary: null,
         content: "Generating test cases in the background. You can navigate away and check the Reports tab later...",
         jobId: job_id,
-        status: "running"
+        status: "running",
+        projectId: activeProjectId ?? undefined,
       });
       
       if (!initialReport) {
@@ -543,6 +550,10 @@ const TestCases = () => {
   };
 
   const handleGenerateWithAgent = async () => {
+    if (!activeProjectId) {
+      toast.error("Please select a project before generating test cases");
+      return;
+    }
     if (!threatModel.trim()) {
       toast.error("Please provide a threat model to generate test cases from");
       return;
@@ -573,6 +584,7 @@ const TestCases = () => {
     formData.append("temperature", String(getLLMConfig().temperature));
     formData.append("max_tokens", String(getAgentConfig().agentMaxTokens));
     formData.append("coverage_threshold", String(coverageThreshold / 100));
+    if (activeProjectId) formData.append("project_id", String(activeProjectId));
 
     try {
       const response = await fetch(`${API_BASE_URL}/api/v1/ai/agent/test-cases`, {
@@ -614,6 +626,7 @@ const TestCases = () => {
         content: "Agent generating test cases with reflexion loop...",
         jobId: job_id,
         status: "running",
+        projectId: activeProjectId ?? undefined,
       });
       
       if (!initialReport) {
@@ -794,10 +807,11 @@ const TestCases = () => {
         summary: sum,
         content: fixedText,
         status: "completed",
+        projectId: activeProjectId ?? undefined,
       });
       
       if (saved) {
-        const updated = await getTestCaseReports();
+        const updated = await getTestCaseReports(activeProjectId ?? undefined);
         setTcReports(updated);
       }
       if (warns > 0) {
@@ -1320,7 +1334,7 @@ const TestCases = () => {
               <div className="flex flex-col gap-2 mt-4">
                 <Button
                   onClick={handleGenerate}
-                  disabled={!threatModel.trim() || !selectedModel || isGenerating || isGeneratingAgent}
+                  disabled={!activeProjectId || !threatModel.trim() || !selectedModel || isGenerating || isGeneratingAgent}
                   className="w-full"
                   size="lg"
                 >
@@ -1339,7 +1353,7 @@ const TestCases = () => {
 
                 <Button
                   onClick={handleGenerateWithAgent}
-                  disabled={!threatModel.trim() || !selectedModel || isGenerating || isGeneratingAgent}
+                  disabled={!activeProjectId || !threatModel.trim() || !selectedModel || isGenerating || isGeneratingAgent}
                   className="w-full"
                   size="lg"
                   variant="secondary"

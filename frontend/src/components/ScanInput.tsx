@@ -14,6 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { useCreateScan } from "@/hooks/useScans";
+import { useProjectContext } from "@/contexts/ProjectContext";
 
 // Scan depth/level configurations for each tool
 const scanDepthOptions: Record<string, Array<{
@@ -90,6 +91,7 @@ const ScanInput = () => {
   const [scanType, setScanType] = useState("nmap");
   const [scanDepth, setScanDepth] = useState("");
   
+  const { activeProjectId } = useProjectContext();
   const createScanMutation = useCreateScan();
   
   const currentDepthOptions = scanDepthOptions[scanType] || [];
@@ -102,6 +104,11 @@ const ScanInput = () => {
   };
 
   const handleStartScan = () => {
+    if (!activeProjectId) {
+      toast.error("Please select a project before starting a scan");
+      return;
+    }
+
     if (!targetUrl) {
       toast.error("Please enter a target URL");
       return;
@@ -218,7 +225,7 @@ const ScanInput = () => {
           </div>
         )}
 
-        <Button onClick={handleStartScan} className="w-full glow-primary" disabled={createScanMutation.isPending}>
+        <Button onClick={handleStartScan} className="w-full glow-primary" disabled={!activeProjectId || createScanMutation.isPending}>
           <Play className="mr-2 h-4 w-4" />
           {createScanMutation.isPending ? "Starting Scan..." : "Start Scan"}
         </Button>

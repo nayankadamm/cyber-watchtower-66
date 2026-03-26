@@ -1,7 +1,7 @@
 """
 Report models - Database tables for threat model and test case reports.
 """
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, JSON, Text
+from sqlalchemy import Boolean, Column, Integer, String, DateTime, ForeignKey, JSON, Text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 import enum
@@ -26,7 +26,9 @@ class ThreatReportModel(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True)
+    approved = Column(Boolean, nullable=False, default=False)
+
     # Report metadata
     filename = Column(String, nullable=False)
     framework = Column(String, nullable=False)
@@ -53,7 +55,8 @@ class ThreatReportModel(Base):
     
     # Relationships
     owner = relationship("User", foreign_keys=[user_id])
-    
+    project = relationship("Project", back_populates="threat_reports")
+
     def __repr__(self):
         return f"<ThreatReportModel(id={self.id}, filename='{self.filename}', status='{self.status}')>"
 
@@ -69,7 +72,9 @@ class TCReportModel(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True)
+    approved = Column(Boolean, nullable=False, default=False)
+
     # Report metadata
     source_label = Column(String, nullable=False)
     model = Column(String, nullable=False)
@@ -98,6 +103,7 @@ class TCReportModel(Base):
     
     # Relationships
     owner = relationship("User", foreign_keys=[user_id])
-    
+    project = relationship("Project", back_populates="tc_reports")
+
     def __repr__(self):
         return f"<TCReportModel(id={self.id}, source_label='{self.source_label}', status='{self.status}')>"

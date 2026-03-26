@@ -25,6 +25,7 @@ class ThreatAnalysisRequest(BaseModel):
         min_length=50,
         description="Raw architecture description (Markdown or plain text)",
     )
+    project_id: Optional[int] = Field(None, description="Project to scope this analysis to")
     domain: Optional[str] = Field(
         None,
         description="Industry domain key, e.g. 'finance', 'healthcare', 'ecommerce'",
@@ -164,6 +165,8 @@ class ThreatAnalysisListItem(BaseModel):
 
     id: str
     status: str
+    project_id: Optional[int] = None
+    approved: bool = False
     domain: Optional[str]
     compliance: List[str]
     model: str
@@ -181,6 +184,8 @@ class ThreatAnalysisResponse(BaseModel):
 
     id: str
     status: str
+    project_id: Optional[int] = None
+    approved: bool = False
     domain: Optional[str]
     compliance: List[str]
     model: str

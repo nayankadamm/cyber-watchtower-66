@@ -115,6 +115,7 @@ class ThreatAnalysisRunner:
         job_id: Optional[str] = None,
         domain: Optional[str] = None,
         compliance: Optional[List[str]] = None,
+        project_id: Optional[int] = None,
     ) -> ThreatAnalysisReport:
         """
         Execute the full pipeline synchronously.
@@ -158,6 +159,7 @@ class ThreatAnalysisRunner:
             "compliance": effective_compliance,
             "job_id": job_id,
             "progress_callback": progress_cb,
+            "project_id": project_id,
         }
 
         try:
@@ -201,6 +203,7 @@ class ThreatAnalysisRunner:
         job_id: Optional[str] = None,
         domain: Optional[str] = None,
         compliance: Optional[List[str]] = None,
+        project_id: Optional[int] = None,
     ) -> AsyncGenerator[Dict[str, Any], None]:
         """
         Async generator that yields server-sent-event dicts:
@@ -252,6 +255,7 @@ class ThreatAnalysisRunner:
             "compliance": effective_compliance,
             "job_id": job_id,
             "progress_callback": _progress_cb,
+            "project_id": project_id,
         }
 
         final_report: Optional[ThreatAnalysisReport] = None
@@ -434,20 +438,9 @@ class ThreatAnalysisRunner:
             len(report.all_controls),
         )
 
-        # Index into project history for future RAG retrieval
-        if self.enable_rag and self._rag.is_available():
-            summary_text = (
-                f"Threat analysis for architecture with {len(report.component_analyses)} components, "
-                f"{report.summary.total_threats} threats identified. "
-                f"Top risk components: {', '.join(report.summary.top_components_by_risk[:3])}. "
-                f"Domain: {report.domain}. Compliance: {', '.join(report.compliance)}."
-            )
-            self._rag.ingest_threat_report(
-                analysis_id=aid,
-                architecture_text=report.architecture_text,
-                report_summary=summary_text,
-                metadata={"domain": report.domain, "model": report.model_used},
-            )
+        # NOTE: Auto-ingest into project_history is disabled.
+        # Analyses are now ingested into project-specific RAG only when
+        # explicitly approved by the user via POST /projects/{id}/approve/analysis/{aid}.
 
         return parent
 

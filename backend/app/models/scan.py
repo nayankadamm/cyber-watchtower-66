@@ -1,7 +1,7 @@
 """
 Scan model - Database table for security scans.
 """
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Enum as SQLEnum, JSON, Text
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Enum as SQLEnum, JSON, Text, Boolean
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 import enum
@@ -37,7 +37,8 @@ class Scan(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True)
+
     # Scan configuration
     target_url = Column(String, nullable=False)
     scan_type = Column(SQLEnum(ScanType), nullable=False, default=ScanType.FULL)
@@ -54,6 +55,7 @@ class Scan(Base):
     
     # Relationships
     owner = relationship("User", back_populates="scans")
+    project = relationship("Project", back_populates="scans")
     
     # New relationships for normalized data (Phase 8.5)
     vulnerabilities = relationship(

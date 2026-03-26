@@ -1,9 +1,10 @@
 """
 Report management endpoints - CRUD operations for threat model and test case reports.
 """
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
 import logging
 from app.database import get_db
 from app.models import User
@@ -53,6 +54,7 @@ def create_threat_report(
     """
     new_report = ThreatReportModel(
         user_id=current_user.id,
+        project_id=report_data.project_id,
         filename=report_data.filename,
         framework=report_data.framework,
         framework_label=report_data.framework_label,
@@ -66,7 +68,8 @@ def create_threat_report(
         job_id=report_data.job_id,
         status=report_data.status,
         error=report_data.error,
-        source_architecture=report_data.source_architecture
+        source_architecture=report_data.source_architecture,
+        analysis_id=report_data.analysis_id,
     )
     
     db.add(new_report)
@@ -78,17 +81,18 @@ def create_threat_report(
 
 @router.get("/threat-models", response_model=List[ThreatReportResponse])
 def list_threat_reports(
+    project_id: Optional[int] = Query(None, description="Filter by project"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """
     List all threat model reports for the current user.
     """
-    reports = db.query(ThreatReportModel)\
-        .filter(ThreatReportModel.user_id == current_user.id)\
-        .order_by(ThreatReportModel.created_at.desc())\
-        .all()
-    
+    q = db.query(ThreatReportModel).filter(ThreatReportModel.user_id == current_user.id)
+    if project_id is not None:
+        q = q.filter(ThreatReportModel.project_id == project_id)
+    reports = q.order_by(ThreatReportModel.created_at.desc()).all()
+
     return reports
 
 
@@ -202,6 +206,7 @@ def create_tc_report(
     """
     new_report = TCReportModel(
         user_id=current_user.id,
+        project_id=report_data.project_id,
         source_label=report_data.source_label,
         model=report_data.model,
         service=report_data.service,
@@ -228,17 +233,18 @@ def create_tc_report(
 
 @router.get("/test-cases", response_model=List[TCReportResponse])
 def list_tc_reports(
+    project_id: Optional[int] = Query(None, description="Filter by project"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """
     List all test case reports for the current user.
     """
-    reports = db.query(TCReportModel)\
-        .filter(TCReportModel.user_id == current_user.id)\
-        .order_by(TCReportModel.created_at.desc())\
-        .all()
-    
+    q = db.query(TCReportModel).filter(TCReportModel.user_id == current_user.id)
+    if project_id is not None:
+        q = q.filter(TCReportModel.project_id == project_id)
+    reports = q.order_by(TCReportModel.created_at.desc()).all()
+
     return reports
 
 

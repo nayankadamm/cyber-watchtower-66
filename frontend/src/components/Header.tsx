@@ -3,6 +3,7 @@ import { NavLink } from "@/components/NavLink";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
+import { ProjectSwitcher } from "@/components/ProjectSwitcher";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -54,6 +55,8 @@ const Header = () => {
               Cyber Watchtower
             </span>
           </div>
+
+          {isAuthenticated && <ProjectSwitcher />}
 
           {isAuthenticated && (
             <nav className="hidden md:flex items-center gap-1">

@@ -60,6 +60,7 @@ interface ScansQueryParams {
   status?: string;
   page?: number;
   page_size?: number;
+  project_id?: number;
 }
 
 // Query Keys
