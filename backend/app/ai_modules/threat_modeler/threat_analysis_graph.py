@@ -66,6 +66,7 @@ from app.ai_modules.threat_modeler.models import (
     FlawSeverity,
     Asset,
     AttackSurface,
+    ExternalAccessVector,
 )
 
 logger = logging.getLogger("threat_analysis.graph")
@@ -73,7 +74,7 @@ logger = logging.getLogger("threat_analysis.graph")
 # Maximum characters of architecture text embedded in any single LLM prompt.
 # ~12 000 chars ≈ 3 000 tokens; leaves headroom for prompt template + output
 # when running local 8B models with limited context windows.
-ARCH_PROMPT_MAX_CHARS = 12_000
+ARCH_PROMPT_MAX_CHARS = 20_000
 
 
 def _trunc_arch(text: str) -> str:
@@ -289,6 +290,20 @@ def _build_mitigation(data: Dict) -> Mitigation:
     )
 
 
+def _build_external_access_vector(data: Dict) -> ExternalAccessVector:
+    return ExternalAccessVector(
+        component=str(data.get("component", "")),
+        interface_type=str(data.get("interface_type", "")),
+        protocol=str(data.get("protocol", "")),
+        port=data.get("port"),
+        direction=str(data.get("direction", "Bidirectional")),
+        authenticated=bool(data.get("authenticated", False)),
+        encrypted=bool(data.get("encrypted", False)),
+        exposed_to=str(data.get("exposed_to", "")),
+        description=str(data.get("description", "")),
+    )
+
+
 def _build_component_analysis(data: Dict, component: ArchitectureComponent) -> ComponentAnalysisResult:
     """Parse LLM JSON dict into a validated ComponentAnalysisResult."""
     threats = [_build_threat(t, id_prefix=f"T-{component.name[:3].upper()}") for t in data.get("threats", [])]
@@ -364,21 +379,42 @@ def parse_architecture(state: ThreatAnalysisState, config: RunnableConfig) -> di
     logger.debug("[PARSE] Prompt length: %d chars", len(prompt))
 
     try:
-        # JSON-only output; 2048 tokens is ample for component/interface lists.
-        # Using fewer output tokens preserves context headroom on small models.
-        parsed_data = client.complete_json(prompt, max_tokens=2048)
+        # JSON-only output — use max_tokens from LLMConfig (set via settings page /
+        # pipeline_config.json / LLM_MAX_TOKENS env var).  Do NOT hardcode a limit
+        # here; large architectures with many components and external_access_vectors
+        # can easily produce 3 000+ token responses.
+        parsed_data = client.complete_json(prompt)
+
+        # Guard: some models return a bare list of components instead of the
+        # expected wrapper dict.  Coerce gracefully so we don't crash on .get().
+        if isinstance(parsed_data, list):
+            logger.warning(
+                "[PARSE] LLM returned a bare list — wrapping into expected dict shape"
+            )
+            parsed_data = {"components": parsed_data}
+        elif not isinstance(parsed_data, dict):
+            raise ValueError(
+                f"Expected a JSON object from LLM, got {type(parsed_data).__name__}"
+            )
+        ext_vectors = [
+            _build_external_access_vector(v)
+            for v in parsed_data.get("external_access_vectors", [])
+            if isinstance(v, dict)
+        ]
         pa = ParsedArchitecture(
-            components=[_build_component(c) for c in parsed_data.get("components", [])],
-            interfaces=[_build_interface(i) for i in parsed_data.get("interfaces", [])],
+            components=[_build_component(c) for c in parsed_data.get("components", []) if isinstance(c, dict)],
+            interfaces=[_build_interface(i) for i in parsed_data.get("interfaces", []) if isinstance(i, dict)],
             trust_boundaries=parsed_data.get("trust_boundaries", []),
             external_dependencies=parsed_data.get("external_dependencies", []),
+            external_access_vectors=ext_vectors,
             summary=parsed_data.get("summary", ""),
         )
         n_comp = len(pa.components)
         n_iface = len(pa.interfaces)
-        msg = f"[PARSE] Extracted {n_comp} components and {n_iface} interfaces in {time.time()-t0:.1f}s"
+        n_ext = len(ext_vectors)
+        msg = f"[PARSE] Extracted {n_comp} components, {n_iface} interfaces, {n_ext} external access vectors in {time.time()-t0:.1f}s"
         logger.info(msg)
-        _progress(cfg, 10, f"Architecture parsed: {n_comp} components, {n_iface} interfaces")
+        _progress(cfg, 10, f"Architecture parsed — {n_comp} components · {n_iface} interfaces · {n_ext} external access vectors")
         return {
             "parsed_architecture": pa,
             "log": state.get("log", []) + [msg],
@@ -468,6 +504,7 @@ def _analyze_single_component(
     compliance_ctx: str,
     architecture_summary: str,
     client: LLMClient,
+    external_vectors: Optional[List] = None,
 ) -> ComponentAnalysisResult:
     """Analyse one component — runs in a thread pool for parallelism."""
     comp_prefix = re.sub(r"[^A-Z0-9]", "", comp.name.upper())[:4] or "COMP"
@@ -486,6 +523,20 @@ def _analyze_single_component(
     else:
         interfaces_text = "  (no explicit interfaces defined in architecture)"
 
+    # Summarise external access vectors for this component
+    if external_vectors:
+        ev_lines = []
+        for ev in external_vectors:
+            ev_lines.append(
+                f"  [{ev.interface_type}] {ev.protocol} port={ev.port} "
+                f"auth={ev.authenticated} enc={ev.encrypted} "
+                f"exposed_to={ev.exposed_to} dir={ev.direction} — {ev.description}"
+            )
+        external_vectors_text = ("\n## EXTERNAL ACCESS VECTORS (interfaces to the outside world)\n"
+                                  + "\n".join(ev_lines))
+    else:
+        external_vectors_text = ""
+
     prompt = ANALYZE_COMPONENT_PROMPT.render(
         component_name=comp.name,
         component_type=comp.type.value,
@@ -493,7 +544,7 @@ def _analyze_single_component(
         component_technology=comp.technology or "Not specified",
         component_trust_zone=comp.trust_zone or "Not specified",
         component_data_classification=comp.data_classification.value,
-        interfaces_text=interfaces_text,
+        interfaces_text=interfaces_text + external_vectors_text,
         architecture_summary=architecture_summary[:800],
         domain_context=domain_ctx,
         compliance_context=compliance_ctx,
@@ -550,10 +601,15 @@ def analyze_components(state: ThreatAnalysisState, config: RunnableConfig) -> di
     client = LLMClient(llm_config)
     client.load_model()
 
-    # Build per-component interface list
+    # Build per-component interface list and external access vector list
     all_interfaces = pa.interfaces
+    all_ext_vectors = pa.external_access_vectors if pa.external_access_vectors else []
+
     def _comp_interfaces(name: str) -> List[ComponentInterface]:
         return [i for i in all_interfaces if i.source_component == name or i.target_component == name]
+
+    def _comp_ext_vectors(name: str):
+        return [v for v in all_ext_vectors if v.component == name]
 
     results: Dict[str, ComponentAnalysisResult] = {}
     errors = list(state.get("errors", []))
@@ -571,6 +627,7 @@ def analyze_components(state: ThreatAnalysisState, config: RunnableConfig) -> di
                 compliance_ctx,
                 arch_summary,
                 client,
+                _comp_ext_vectors(comp.name),
             ): comp
             for comp in pa.components
         }
@@ -922,8 +979,18 @@ def generate_mitigations(state: ThreatAnalysisState, config: RunnableConfig) -> 
 
     try:
         data = client.complete_json(prompt)
-        controls = [_build_control(c) for c in data.get("controls", [])]
-        mitigations = [_build_mitigation(m) for m in data.get("mitigations", [])]
+        # LLM may return a bare list instead of {"controls": [...], "mitigations": [...]}
+        if isinstance(data, list):
+            controls_raw = []
+            mitigations_raw = data
+        elif isinstance(data, dict):
+            controls_raw = data.get("controls", data.get("security_controls", []))
+            mitigations_raw = data.get("mitigations", data.get("prioritized_mitigations", []))
+        else:
+            controls_raw = []
+            mitigations_raw = []
+        controls = [_build_control(c) for c in controls_raw]
+        mitigations = [_build_mitigation(m) for m in mitigations_raw]
         msg = f"[MITIGATE] Generated {len(controls)} controls, {len(mitigations)} mitigations"
         logger.info(msg)
         log_entries.append(msg)

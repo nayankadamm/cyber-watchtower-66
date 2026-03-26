@@ -64,6 +64,11 @@ class SurfaceType(str, Enum):
     MESSAGE_QUEUE = "MessageQueue"
     ADMIN_INTERFACE = "AdminInterface"
     INTER_PROCESS = "InterProcess"
+    # Physical / wireless / industrial
+    PHYSICAL_PORT = "PhysicalPort"           # USB, Ethernet jack, RS-232
+    WIRELESS_INTERFACE = "WirelessInterface"  # WiFi, Bluetooth, Zigbee, GSM/LTE
+    INDUSTRIAL_PROTOCOL = "IndustrialProtocol" # Modbus, OPC-UA, BACnet, PROFINET
+    FIELD_BUS = "FieldBus"                    # CAN bus, PROFIBUS, EtherCAT
 
 
 class ExposureLevel(str, Enum):
@@ -71,6 +76,34 @@ class ExposureLevel(str, Enum):
     DMZ = "DMZ"
     INTERNAL = "Internal"
     PRIVATE = "Private"
+
+
+class ExternalAccessVector(BaseModel):
+    """
+    A physical or logical interface that exposes this system to the outside world
+    (e.g. Ethernet port, WiFi, Bluetooth, USB, REST-API, WebSocket, MQTT, OCPP,
+    Modbus/TCP, OPC-UA, serial/RS-232, GSM/LTE, CAN bus).
+    """
+
+    component: str = Field("", description="Component that exposes this access vector")
+    interface_type: str = Field(
+        "",
+        description=(
+            "Physical or logical interface category: Ethernet|WiFi|Bluetooth|USB|"
+            "Serial|GSM-LTE|REST-API|WebSocket|MQTT|OCPP|Modbus|OPC-UA|BACnet|"
+            "CAN-Bus|PROFINET|ZigBee|NFC|OTA-Update|Cloud-API|Payment-Gateway|VPN"
+        ),
+    )
+    protocol: str = Field("", description="Specific protocol: TCP/IP, HTTPS, Modbus-TCP ...")
+    port: Optional[int] = Field(None)
+    direction: str = Field("Bidirectional", description="Inbound|Outbound|Bidirectional")
+    authenticated: bool = Field(False, description="Whether access requires authentication")
+    encrypted: bool = Field(False, description="Whether the channel is encrypted")
+    exposed_to: str = Field(
+        "",
+        description="Who/what is on the other side: Internet|Partner-Network|Local-LAN|Field-Devices|Physical-Access|Cloud",
+    )
+    description: str = Field("", description="What is accessible via this vector")
 
 
 class AccessVector(str, Enum):
@@ -162,6 +195,10 @@ class ParsedArchitecture(BaseModel):
     interfaces: List[ComponentInterface] = Field(default_factory=list)
     trust_boundaries: List[str] = Field(default_factory=list)
     external_dependencies: List[str] = Field(default_factory=list)
+    external_access_vectors: List[ExternalAccessVector] = Field(
+        default_factory=list,
+        description="Physical and logical interfaces exposing the system to the outside world",
+    )
     summary: str = Field("")
 
 

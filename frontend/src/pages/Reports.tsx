@@ -195,7 +195,7 @@ function StructuredViewDialog({
     setAnalysis(null);
 
     Promise.all([
-      getAnalysis(resolvedId),
+      getAnalysis(resolvedId, true),   // full=true → includes report_json (external_access_vectors etc.)
       getThreats(resolvedId, { limit: 200 }),
       getInteractions(resolvedId),
       getMitigations(resolvedId),
@@ -538,42 +538,42 @@ function TestCaseReportCard({ report, onDelete, onRefresh, onRetry }: { report: 
           const cases = resultData.test_cases || [];
           const sum = resultData.summary ?? (cases.length ? { total_tests: cases.length, by_risk: {}, coverage: [] } : null);
           
-          let md = "# Security & Penetration Test Cases\\n\\n";
-          md += `**Generated on:** ${new Date().toISOString()}\\n\\n`;
+          let md = "# Security & Penetration Test Cases\n\n";
+          md += `**Generated on:** ${new Date().toISOString()}\n\n`;
           if (sum) {
-            md += "## Summary\\n";
-            md += `- Total Test Cases: ${sum.total_tests}\\n`;
+            md += "## Summary\n";
+            md += `- Total Test Cases: ${sum.total_tests}\n`;
             if (sum.by_risk) {
-              md += "- By Risk Level:\\n";
-              Object.entries(sum.by_risk).forEach(([level, count]) => { md += `  - ${level}: ${count}\\n`; });
+              md += "- By Risk Level:\n";
+              Object.entries(sum.by_risk).forEach(([level, count]) => { md += `  - ${level}: ${count}\n`; });
             }
             if (sum.coverage?.length) {
-              md += `- Coverage: ${sum.coverage.join(", ")}\\n`;
+              md += `- Coverage: ${sum.coverage.join(", ")}\n`;
             }
-            md += "\\n";
+            md += "\n";
           }
           if (cases.length === 0) {
             md += "No test cases returned.";
           } else {
-            md += "## Test Cases\\n\\n";
+            md += "## Test Cases\n\n";
             cases.forEach((tc: any) => {
-              md += `### ${tc.id}: ${tc.title}\\n`;
-              md += `- **Risk Level**: ${tc.risk_level}\\n`;
-              if (tc.category) md += `- **Category**: ${tc.category}\\n`;
-              if (tc.threat_id && tc.threat_id !== "N/A") md += `- **Threat ID**: ${tc.threat_id}\\n`;
-              if (tc.objective) md += `- **Objective**: ${tc.objective}\\n\\n`;
+              md += `### ${tc.id}: ${tc.title}\n`;
+              md += `- **Risk Level**: ${tc.risk_level}\n`;
+              if (tc.category) md += `- **Category**: ${tc.category}\n`;
+              if (tc.threat_id && tc.threat_id !== "N/A") md += `- **Threat ID**: ${tc.threat_id}\n`;
+              if (tc.objective) md += `- **Objective**: ${tc.objective}\n\n`;
               if (tc.execution) {
-                md += `**Execution Mode**: ${tc.execution.mode}\\n`;
+                md += `**Execution Mode**: ${tc.execution.mode}\n`;
                 if (tc.execution.tool) {
-                  md += `**Tool**: ${tc.execution.tool.name}\\n`;
-                  if (tc.execution.tool.command?.length) md += `\`\`\`\\n${tc.execution.tool.command.join(" ")}\\n\`\`\`\\n`;
+                  md += `**Tool**: ${tc.execution.tool.name}\n`;
+                  if (tc.execution.tool.command?.length) md += `\`\`\`\n${tc.execution.tool.command.join(" ")}\n\`\`\`\n`;
                 }
                 if (tc.execution.instructions?.length) {
-                  md += "**Instructions**:\\n";
-                  tc.execution.instructions.forEach((s: string, i: number) => (md += `${i + 1}. ${s}\\n`));
+                  md += "**Instructions**:\n";
+                  tc.execution.instructions.forEach((s: string, i: number) => (md += `${i + 1}. ${s}\n`));
                 }
               }
-              md += "\\n---\\n\\n";
+              md += "\n---\n\n";
             });
           }
 

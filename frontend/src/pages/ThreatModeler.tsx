@@ -456,7 +456,7 @@ const ThreatModeler = () => {
             if (jobData.partial_content) {
               setStreamingText(jobData.partial_content);
             }
-            setCurrentPhase(`Job is running... (${jobData.progress}%)`);
+            setCurrentPhase(jobData.message ? `${jobData.message} (${jobData.progress}%)` : `Running… (${jobData.progress}%)`);
           }
         } catch (err) {
           console.error("Poll error", err);
@@ -588,7 +588,7 @@ const ThreatModeler = () => {
             toast.error(`Agent failed: ${jobData.error}`);
           } else {
             if (jobData.partial_content) setStreamingText(jobData.partial_content);
-            setCurrentPhase(`[Agent] Running... (${jobData.progress ?? 0}%)`);
+            setCurrentPhase(jobData.message ? `[Agent] ${jobData.message} (${jobData.progress ?? 0}%)` : `[Agent] Running… (${jobData.progress ?? 0}%)`);
           }
         } catch (err) {
           console.error("Poll error", err);
@@ -679,7 +679,9 @@ const ThreatModeler = () => {
           setCwProgress(status.progress ?? 0);
           setCurrentPhase(
             status.status === "running"
-              ? `Running… ${status.progress ?? 0}%`
+              ? status.message
+                ? `${status.message} (${status.progress ?? 0}%)`
+                : `Running… ${status.progress ?? 0}%`
               : status.status === "completed"
               ? "Completed!"
               : "Failed"
@@ -694,7 +696,7 @@ const ThreatModeler = () => {
             // Fetch structured results
             try {
               const [analysis, threatsList, interactionsList, mitigationsList] = await Promise.all([
-                getAnalysis(job.analysis_id),
+                getAnalysis(job.analysis_id, true),   // full=true for report_json
                 getThreats(job.analysis_id, { limit: 200 }),
                 getInteractions(job.analysis_id),
                 getMitigations(job.analysis_id),
@@ -704,8 +706,11 @@ const ThreatModeler = () => {
               setCwInteractions(interactionsList);
               setCwMitigations(mitigationsList);
 
-              // Generate markdown and save to reports
-              const markdown = generateMarkdownFromAnalysis(analysis, threatsList, interactionsList, mitigationsList);
+              // Generate markdown and save to reports (pass report_json for richer detail)
+              const markdown = generateMarkdownFromAnalysis(
+                analysis, threatsList, interactionsList, mitigationsList,
+                analysis.report_json as Record<string, unknown> | undefined,
+              );
               if (initialReport) {
                 await updateThreatReport(initialReport.id, {
                   status: "completed",

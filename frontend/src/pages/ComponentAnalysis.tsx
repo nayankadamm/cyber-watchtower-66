@@ -98,6 +98,7 @@ import {
   Info,
   RefreshCw,
   Zap,
+  Wifi,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -553,6 +554,22 @@ const ComponentAnalysis = () => {
   const [riskFilter, setRiskFilter] = useState("all");
   const [strideFilter, setStrideFilter] = useState("all");
   const [compFilter, setCompFilter] = useState("");
+  const [expandedThreatIds, setExpandedThreatIds] = useState<Set<string>>(new Set());
+  const [expandedIfaceIdxs, setExpandedIfaceIdxs] = useState<Set<number>>(new Set());
+
+  const toggleThreat = (id: string) =>
+    setExpandedThreatIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+
+  const toggleIface = (idx: number) =>
+    setExpandedIfaceIdxs((prev) => {
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx); else next.add(idx);
+      return next;
+    });
 
   // ── Component drawer ───────────────────────────────────────────────────────
   const [drawerComponent, setDrawerComponent] = useState<ComponentSummary | null>(null);
@@ -724,9 +741,15 @@ const ComponentAnalysis = () => {
 
   const loadResultsForId = useCallback(async (id: string) => {
     setAnalysisId(id);
+    // Reset filters and expanded rows for fresh analysis
+    setRiskFilter("all");
+    setStrideFilter("all");
+    setCompFilter("");
+    setExpandedThreatIds(new Set());
+    setExpandedIfaceIdxs(new Set());
     try {
       const [a, t, inter, mit] = await Promise.all([
-        getAnalysis(id),
+        getAnalysis(id, true),   // full=true to include report_json (external access vectors etc.)
         getThreats(id, { limit: 200 }),
         getInteractions(id),
         getMitigations(id),
@@ -790,7 +813,9 @@ const ComponentAnalysis = () => {
           setProgress(status.progress ?? 0);
           setPhase(
             status.status === "running"
-              ? `Running… ${status.progress ?? 0}%`
+              ? status.message
+                ? `${status.message} (${status.progress ?? 0}%)`
+                : `Running… ${status.progress ?? 0}%`
               : status.status === "completed"
               ? "Completed!"
               : "Failed"
@@ -1440,78 +1465,78 @@ const ComponentAnalysis = () => {
                       </TableHeader>
                       <TableBody>
                         {filteredThreats.map((t) => (
-                          <Collapsible key={t.id} asChild>
-                            <>
-                              <CollapsibleTrigger asChild>
-                                <TableRow className="cursor-pointer hover:bg-muted/40">
-                                  <TableCell>
-                                    <RiskBadge level={t.risk_level} />
-                                  </TableCell>
-                                  <TableCell className="font-medium text-sm">
-                                    {t.title}
-                                  </TableCell>
-                                  <TableCell>
-                                    <Badge variant="outline" className="text-xs">
-                                      {t.stride_category}
-                                    </Badge>
-                                  </TableCell>
-                                  <TableCell className="text-xs text-muted-foreground">
-                                    {t.affected_components.join(", ")}
-                                  </TableCell>
-                                  <TableCell className="text-xs space-x-1">
-                                    {t.cwe_id && (
-                                      <a
-                                        href={`https://cwe.mitre.org/data/definitions/${t.cwe_id.replace("CWE-", "")}.html`}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="text-primary underline"
-                                        onClick={(e) => e.stopPropagation()}
-                                      >
-                                        {t.cwe_id}
-                                      </a>
-                                    )}
-                                    {t.mitre_technique_id && (
-                                      <a
-                                        href={`https://attack.mitre.org/techniques/${t.mitre_technique_id}/`}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="text-primary underline"
-                                        onClick={(e) => e.stopPropagation()}
-                                      >
-                                        {t.mitre_technique_id}
-                                      </a>
-                                    )}
-                                  </TableCell>
-                                </TableRow>
-                              </CollapsibleTrigger>
-                              <CollapsibleContent asChild>
-                                <TableRow className="bg-muted/20">
-                                  <TableCell colSpan={5} className="py-3 px-4">
-                                    <div className="text-xs text-muted-foreground space-y-1">
-                                      {t.description && <p>{t.description}</p>}
-                                      <div className="flex gap-4 flex-wrap">
-                                        {t.attack_vector && (
-                                          <span>
-                                            <strong>Vector:</strong> {t.attack_vector}
-                                          </span>
-                                        )}
-                                        {t.impact && (
-                                          <span>
-                                            <strong>Impact:</strong> {t.impact}
-                                          </span>
-                                        )}
-                                        {t.likelihood && (
-                                          <span>
-                                            <strong>Likelihood:</strong> {t.likelihood}
-                                          </span>
-                                        )}
-                                      </div>
+                          <>
+                            <TableRow
+                              key={t.id}
+                              className="cursor-pointer hover:bg-muted/40"
+                              onClick={() => toggleThreat(t.id)}
+                            >
+                              <TableCell>
+                                <RiskBadge level={t.risk_level} />
+                              </TableCell>
+                              <TableCell className="font-medium text-sm">
+                                {t.title}
+                              </TableCell>
+                              <TableCell>
+                                <Badge variant="outline" className="text-xs">
+                                  {t.stride_category}
+                                </Badge>
+                              </TableCell>
+                              <TableCell className="text-xs text-muted-foreground">
+                                {t.affected_components.join(", ")}
+                              </TableCell>
+                              <TableCell className="text-xs space-x-1">
+                                {t.cwe_id && (
+                                  <a
+                                    href={`https://cwe.mitre.org/data/definitions/${t.cwe_id.replace("CWE-", "")}.html`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-primary underline"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    {t.cwe_id}
+                                  </a>
+                                )}
+                                {t.mitre_technique_id && (
+                                  <a
+                                    href={`https://attack.mitre.org/techniques/${t.mitre_technique_id}/`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-primary underline"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    {t.mitre_technique_id}
+                                  </a>
+                                )}
+                              </TableCell>
+                            </TableRow>
+                            {expandedThreatIds.has(t.id) && (
+                              <TableRow key={`${t.id}-detail`} className="bg-muted/20">
+                                <TableCell colSpan={5} className="py-3 px-4">
+                                  <div className="text-xs text-muted-foreground space-y-1">
+                                    {t.description && <p>{t.description}</p>}
+                                    <div className="flex gap-4 flex-wrap">
+                                      {t.attack_vector && (
+                                        <span>
+                                          <strong>Vector:</strong> {t.attack_vector}
+                                        </span>
+                                      )}
+                                      {t.impact && (
+                                        <span>
+                                          <strong>Impact:</strong> {t.impact}
+                                        </span>
+                                      )}
+                                      {t.likelihood && (
+                                        <span>
+                                          <strong>Likelihood:</strong> {t.likelihood}
+                                        </span>
+                                      )}
                                     </div>
-                                  </TableCell>
-                                </TableRow>
-                              </CollapsibleContent>
-                            </>
-                          </Collapsible>
+                                  </div>
+                                </TableCell>
+                              </TableRow>
+                            )}
+                          </>
                         ))}
                         {filteredThreats.length === 0 && (
                           <TableRow>
@@ -1526,6 +1551,77 @@ const ComponentAnalysis = () => {
                       </TableBody>
                     </Table>
                   </div>
+                </TabsContent>
+
+                {/* ── Interfaces (External Access Vectors) ─────────────── */}
+                <TabsContent value="interfaces" className="pt-4 space-y-3">
+                  <p className="text-xs text-muted-foreground">
+                    Physical and logical interfaces that expose this system to the outside world —
+                    network ports, wireless radios, industrial buses, APIs, and cloud/payment integrations.
+                    Distinct from the Interactions tab which shows internal component-to-component data flows.
+                  </p>
+                  {(() => {
+                    const vectors = ((analysis?.report_json?.parsed_architecture as any)?.external_access_vectors ?? []) as {
+                      component: string; interface_type: string; protocol: string;
+                      port?: number | null; direction: string; authenticated: boolean;
+                      encrypted: boolean; exposed_to: string; description: string;
+                    }[];
+                    if (vectors.length === 0) return (
+                      <div className="rounded-md border border-muted p-6 text-center">
+                        <Wifi className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
+                        <p className="text-sm text-muted-foreground">No external access vectors extracted for this analysis.</p>
+                        <p className="text-xs text-muted-foreground mt-1">Re-run the analysis to populate this section (available from pipeline v2+).</p>
+                      </div>
+                    );
+                    return (
+                      <div className="rounded-lg border overflow-x-auto">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Component</TableHead>
+                              <TableHead className="w-36">Interface Type</TableHead>
+                              <TableHead className="w-28">Protocol</TableHead>
+                              <TableHead className="w-16">Port</TableHead>
+                              <TableHead className="w-24">Direction</TableHead>
+                              <TableHead className="w-20">Auth</TableHead>
+                              <TableHead className="w-20">Encrypted</TableHead>
+                              <TableHead className="w-36">Exposed To</TableHead>
+                              <TableHead>Description</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {vectors.map((v, idx) => (
+                              <TableRow key={idx}>
+                                <TableCell className="font-medium text-sm">{v.component}</TableCell>
+                                <TableCell><Badge variant="outline" className="text-xs">{v.interface_type}</Badge></TableCell>
+                                <TableCell className="text-xs">{v.protocol || "—"}</TableCell>
+                                <TableCell className="text-xs">{v.port ?? "—"}</TableCell>
+                                <TableCell className="text-xs">{v.direction}</TableCell>
+                                <TableCell>
+                                  {v.authenticated
+                                    ? <span className="flex items-center gap-1 text-green-400 text-xs"><Lock className="h-3 w-3" /> Yes</span>
+                                    : <span className="flex items-center gap-1 text-red-400 text-xs"><Unlock className="h-3 w-3" /> No</span>}
+                                </TableCell>
+                                <TableCell>
+                                  {v.encrypted
+                                    ? <span className="flex items-center gap-1 text-green-400 text-xs"><Lock className="h-3 w-3" /> Yes</span>
+                                    : <span className="flex items-center gap-1 text-red-400 text-xs"><Unlock className="h-3 w-3" /> No</span>}
+                                </TableCell>
+                                <TableCell>
+                                  <Badge variant="secondary" className={`text-xs ${
+                                    v.exposed_to === "Internet" ? "bg-red-500/20 text-red-400" :
+                                    v.exposed_to === "Cloud" ? "bg-orange-500/20 text-orange-400" :
+                                    v.exposed_to === "Partner-Network" ? "bg-yellow-500/20 text-yellow-400" : ""
+                                  }`}>{v.exposed_to}</Badge>
+                                </TableCell>
+                                <TableCell className="text-xs text-muted-foreground max-w-[240px]">{v.description}</TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    );
+                  })()}
                 </TabsContent>
 
                 {/* ── Interactions ─────────────────────────────────────── */}
@@ -1544,107 +1640,91 @@ const ComponentAnalysis = () => {
                       </TableHeader>
                       <TableBody>
                         {interactions.map((iface, idx) => (
-                          <Collapsible key={idx} asChild>
-                            <>
-                              <CollapsibleTrigger asChild>
-                                <TableRow className="cursor-pointer hover:bg-muted/40">
-                                  <TableCell className="font-medium text-sm">
-                                    {iface.source_component}
-                                  </TableCell>
-                                  <TableCell className="text-sm">
-                                    <span className="flex items-center gap-1">
-                                      <ArrowRight className="h-3 w-3 text-muted-foreground" />
-                                      {iface.target_component}
-                                    </span>
-                                  </TableCell>
-                                  <TableCell className="text-xs">
-                                    {iface.protocol || "—"}
-                                  </TableCell>
-                                  <TableCell>
-                                    {iface.encryption ? (
-                                      <span className="flex items-center gap-1 text-green-400 text-xs">
-                                        <Lock className="h-3 w-3" /> Yes
-                                      </span>
-                                    ) : (
-                                      <span className="flex items-center gap-1 text-red-400 text-xs">
-                                        <Unlock className="h-3 w-3" /> No
-                                      </span>
-                                    )}
-                                  </TableCell>
-                                  <TableCell>
-                                    {iface.trust_boundary_crossed ? (
-                                      <Badge className="bg-orange-500 text-white text-xs">
-                                        ⚠ Crossed
-                                      </Badge>
-                                    ) : (
-                                      <span className="text-xs text-muted-foreground">
-                                        Same zone
-                                      </span>
-                                    )}
-                                  </TableCell>
-                                  <TableCell>
-                                    <span
-                                      className={
-                                        iface.threat_count > 0
-                                          ? "text-orange-400 font-semibold"
-                                          : "text-muted-foreground"
-                                      }
-                                    >
-                                      {iface.threat_count}
-                                    </span>
-                                  </TableCell>
-                                </TableRow>
-                              </CollapsibleTrigger>
-                              {(iface.threats.length > 0 ||
-                                iface.design_flaws.length > 0) && (
-                                <CollapsibleContent asChild>
-                                  <TableRow className="bg-muted/20">
-                                    <TableCell
-                                      colSpan={6}
-                                      className="py-3 px-4 space-y-2"
-                                    >
-                                      {iface.threats.length > 0 && (
-                                        <div>
-                                          <p className="text-xs font-semibold mb-1">
-                                            Threats:
-                                          </p>
-                                          <div className="space-y-0.5">
-                                            {iface.threats.map((t) => (
-                                              <div
-                                                key={t.id}
-                                                className="flex items-center gap-2 text-xs"
-                                              >
-                                                <RiskBadge level={t.risk_level} />
-                                                <span>{t.title}</span>
-                                              </div>
-                                            ))}
+                          <>
+                            <TableRow
+                              key={idx}
+                              className="cursor-pointer hover:bg-muted/40"
+                              onClick={() => toggleIface(idx)}
+                            >
+                              <TableCell className="font-medium text-sm">
+                                {iface.source_component}
+                              </TableCell>
+                              <TableCell className="text-sm">
+                                <span className="flex items-center gap-1">
+                                  <ArrowRight className="h-3 w-3 text-muted-foreground" />
+                                  {iface.target_component}
+                                </span>
+                              </TableCell>
+                              <TableCell className="text-xs">
+                                {iface.protocol || "—"}
+                              </TableCell>
+                              <TableCell>
+                                {iface.encryption ? (
+                                  <span className="flex items-center gap-1 text-green-400 text-xs">
+                                    <Lock className="h-3 w-3" /> Yes
+                                  </span>
+                                ) : (
+                                  <span className="flex items-center gap-1 text-red-400 text-xs">
+                                    <Unlock className="h-3 w-3" /> No
+                                  </span>
+                                )}
+                              </TableCell>
+                              <TableCell>
+                                {iface.trust_boundary_crossed ? (
+                                  <Badge className="bg-orange-500 text-white text-xs">
+                                    ⚠ Crossed
+                                  </Badge>
+                                ) : (
+                                  <span className="text-xs text-muted-foreground">
+                                    Same zone
+                                  </span>
+                                )}
+                              </TableCell>
+                              <TableCell>
+                                <span
+                                  className={
+                                    iface.threat_count > 0
+                                      ? "text-orange-400 font-semibold"
+                                      : "text-muted-foreground"
+                                  }
+                                >
+                                  {iface.threat_count}
+                                </span>
+                              </TableCell>
+                            </TableRow>
+                            {expandedIfaceIdxs.has(idx) && (iface.threats.length > 0 || iface.design_flaws.length > 0) && (
+                              <TableRow key={`iface-${idx}-detail`} className="bg-muted/20">
+                                <TableCell colSpan={6} className="py-3 px-4 space-y-2">
+                                  {iface.threats.length > 0 && (
+                                    <div>
+                                      <p className="text-xs font-semibold mb-1">Threats:</p>
+                                      <div className="space-y-0.5">
+                                        {iface.threats.map((t) => (
+                                          <div key={t.id} className="flex items-center gap-2 text-xs">
+                                            <RiskBadge level={t.risk_level} />
+                                            <span>{t.title}</span>
                                           </div>
-                                        </div>
-                                      )}
-                                      {iface.design_flaws.length > 0 && (
-                                        <div>
-                                          <p className="text-xs font-semibold mb-1">
-                                            Design Flaws:
-                                          </p>
-                                          <div className="space-y-0.5">
-                                            {iface.design_flaws.map((f) => (
-                                              <div
-                                                key={f.id}
-                                                className="flex items-center gap-2 text-xs"
-                                              >
-                                                <SeverityBadge level={f.severity} />
-                                                <span>{f.title}</span>
-                                              </div>
-                                            ))}
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+                                  {iface.design_flaws.length > 0 && (
+                                    <div>
+                                      <p className="text-xs font-semibold mb-1">Design Flaws:</p>
+                                      <div className="space-y-0.5">
+                                        {iface.design_flaws.map((f) => (
+                                          <div key={f.id} className="flex items-center gap-2 text-xs">
+                                            <SeverityBadge level={f.severity} />
+                                            <span>{f.title}</span>
                                           </div>
-                                        </div>
-                                      )}
-                                    </TableCell>
-                                  </TableRow>
-                                </CollapsibleContent>
-                              )}
-                            </>
-                          </Collapsible>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+                                </TableCell>
+                              </TableRow>
+                            )}
+                          </>
                         ))}
                         {interactions.length === 0 && (
                           <TableRow>

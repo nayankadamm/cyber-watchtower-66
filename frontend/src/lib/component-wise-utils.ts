@@ -50,9 +50,21 @@ export function generateMarkdownFromAnalysis(
   analysis: ThreatAnalysisResponse,
   threats: ThreatItem[],
   interactions: InteractionSummary[],
-  mitigations: MitigationItem[]
+  mitigations: MitigationItem[],
+  reportJson?: Record<string, unknown>
 ): string {
   const lines: string[] = [];
+
+  // ── helpers for extracting full-detail data from report_json ─────────────
+  type JsonAny = Record<string, unknown>;
+  const compAnalyses: JsonAny[] = (reportJson?.component_analyses as JsonAny[] | undefined) ?? [];
+  const parsedIfaces: JsonAny[] = ((reportJson?.parsed_architecture as JsonAny | undefined)?.interfaces as JsonAny[] | undefined) ?? [];
+
+  const compMap: Record<string, JsonAny> = {};
+  for (const ca of compAnalyses) {
+    const name = ((ca.component as JsonAny)?.name as string) ?? "";
+    if (name) compMap[name] = ca;
+  }
 
   lines.push("# Component-Wise STRIDE Threat Analysis Report\n");
   lines.push(`> Generated via LangGraph pipeline · ${analysis.total_components} components · ${analysis.summary.total_threats} threats`);
@@ -105,19 +117,93 @@ export function generateMarkdownFromAnalysis(
     lines.push("");
   }
 
-  // ── Components ─────────────────────────────────────────────────────────────
+  // ── Components & Assets ────────────────────────────────────────────────────
 
-  lines.push("## Components\n");
+  lines.push("## Components & Assets\n");
   for (const c of analysis.components) {
     lines.push(`### ${c.name}\n`);
     lines.push(`- **Type**: ${c.comp_type}`);
     if (c.trust_zone) lines.push(`- **Trust Zone**: ${c.trust_zone}`);
     if (c.data_classification) lines.push(`- **Data Classification**: ${c.data_classification}`);
     lines.push(`- **Threats**: ${c.threat_count} · **Flaws**: ${c.flaw_count} · **Controls**: ${c.control_count}`);
+
+    const ca = compMap[c.name];
+    if (ca) {
+      const compDetail = ca.component as JsonAny | undefined;
+      if (compDetail?.description) lines.push(`- **Description**: ${compDetail.description}`);
+      if (compDetail?.technology) lines.push(`- **Technology**: ${compDetail.technology}`);
+
+      // Assets
+      const assets = (ca.assets as JsonAny[] | undefined) ?? [];
+      if (assets.length > 0) {
+        lines.push("\n**Assets:**");
+        lines.push("| Asset | Type | Sensitivity | Description |");
+        lines.push("|---|---|---|---|");
+        for (const a of assets) {
+          lines.push(`| ${a.name ?? ""} | ${a.type ?? ""} | ${a.sensitivity ?? ""} | ${String(a.description ?? "").replace(/\|/g, "‖")} |`);
+        }
+      }
+
+      // Attack surfaces
+      const surfaces = (ca.attack_surfaces as JsonAny[] | undefined) ?? [];
+      if (surfaces.length > 0) {
+        lines.push("\n**Attack Surfaces:**");
+        lines.push("| Surface Type | Exposure | Auth Required | Description |");
+        lines.push("|---|---|---|---|");
+        for (const s of surfaces) {
+          lines.push(`| ${s.surface_type ?? ""} | ${s.exposure ?? ""} | ${s.authentication_required ? "✅ Yes" : "❌ No"} | ${String(s.description ?? "").replace(/\|/g, "‖")} |`);
+        }
+      }
+    }
     lines.push("");
   }
 
-  // ── Threat Matrix ──────────────────────────────────────────────────────────
+  // ── Interfaces & Access Vectors ────────────────────────────────────────────
+
+  lines.push("## Interfaces & Access Vectors\n");
+  lines.push("> Interfaces represent all channels through which components interact with each other or the outside world — including network protocols, hardware buses (Ethernet, WiFi, Bluetooth, USB), APIs, and inter-process communication.\n");
+
+  if (parsedIfaces.length > 0) {
+    lines.push("### Parsed Architecture Interfaces\n");
+    lines.push("| Source | Target | Protocol | Port | Auth Method | Encrypted | Data Types |");
+    lines.push("|---|---|---|---|---|---|---|");
+    for (const iface of parsedIfaces) {
+      const dataTypes = Array.isArray(iface.data_types) ? (iface.data_types as string[]).join(", ") : String(iface.data_types ?? "");
+      lines.push(
+        `| ${iface.source_component ?? ""} | ${iface.target_component ?? ""} | ${iface.protocol ?? "—"} | ${iface.port ?? "—"} | ${iface.authentication_method || "—"} | ${iface.encryption ? "✅ Yes" : "❌ No"} | ${dataTypes || "—"} |`
+      );
+    }
+    lines.push("");
+  }
+
+  if (interactions.length > 0) {
+    lines.push("### Interaction Analysis Summary\n");
+    lines.push("| Source | → Target | Protocol | Encrypted | Trust Boundary | Threats |");
+    lines.push("|---|---|---|---|---|---|");
+    for (const i of interactions) {
+      lines.push(
+        `| ${i.source_component} | ${i.target_component} | ${i.protocol || "—"} | ${i.encryption ? "✅ Yes" : "❌ No"} | ${i.trust_boundary_crossed ? "⚠️ Crossed" : "Same zone"} | ${i.threat_count} |`
+      );
+    }
+    lines.push("");
+
+    // Interaction threats
+    const interactionThreats = interactions.filter((i) => i.threats && i.threats.length > 0);
+    if (interactionThreats.length > 0) {
+      lines.push("### Threats at Component Interfaces\n");
+      for (const i of interactionThreats) {
+        lines.push(`**${i.source_component} → ${i.target_component}** (${i.protocol || "unknown protocol"}):\n`);
+        for (const t of i.threats) {
+          lines.push(`- **[${t.risk_level}] ${t.title}** (${t.stride_category})`);
+          if (t.cwe_id) lines.push(`  - CWE: [${t.cwe_id}](https://cwe.mitre.org/data/definitions/${t.cwe_id.replace("CWE-", "")}.html)`);
+          if (t.mitre_technique_id) lines.push(`  - ATT&CK: [${t.mitre_technique_id}](https://attack.mitre.org/techniques/${t.mitre_technique_id}/)`);
+        }
+        lines.push("");
+      }
+    }
+  }
+
+  // ── Threat Details ─────────────────────────────────────────────────────────
 
   lines.push("## Threat Details\n");
   lines.push("| Risk | Title | STRIDE | Affected Components | CWE | MITRE ATT&CK |");
@@ -130,7 +216,7 @@ export function generateMarkdownFromAnalysis(
   }
   lines.push("");
 
-  // Detailed threat descriptions
+  // Per-threat verbose descriptions
   for (const t of threats) {
     lines.push(`### ${t.title}\n`);
     lines.push(`- **Risk Level**: ${t.risk_level}`);
@@ -145,21 +231,7 @@ export function generateMarkdownFromAnalysis(
     lines.push("");
   }
 
-  // ── Interactions ───────────────────────────────────────────────────────────
-
-  if (interactions.length > 0) {
-    lines.push("## Component Interactions\n");
-    lines.push("| Source | → Target | Protocol | Encrypted | Trust Boundary | Threats |");
-    lines.push("|---|---|---|---|---|---|");
-    for (const i of interactions) {
-      lines.push(
-        `| ${i.source_component} | ${i.target_component} | ${i.protocol || "—"} | ${i.encryption ? "✅ Yes" : "❌ No"} | ${i.trust_boundary_crossed ? "⚠️ Crossed" : "Same zone"} | ${i.threat_count} |`
-      );
-    }
-    lines.push("");
-  }
-
-  // ── Mitigations ────────────────────────────────────────────────────────────
+  // ── Mitigation Roadmap ─────────────────────────────────────────────────────
 
   if (mitigations.length > 0) {
     lines.push("## Mitigation Roadmap\n");
@@ -172,6 +244,52 @@ export function generateMarkdownFromAnalysis(
       if (m.control_id) lines.push(`- **Control**: ${m.control_id}`);
       lines.push("");
     }
+  }
+
+  // ── CVE & Vulnerability References ────────────────────────────────────────
+
+  const threatsWithCwe = threats.filter((t) => t.cwe_id);
+  const threatsWithMitre = threats.filter((t) => t.mitre_technique_id);
+
+  if (threatsWithCwe.length > 0 || threatsWithMitre.length > 0) {
+    lines.push("## CVE & Vulnerability References\n");
+    lines.push("> CWE IDs map to classes of weaknesses. Use the NVD CVE search below to find specific CVEs associated with each CWE in your technology stack.\n");
+
+    if (threatsWithCwe.length > 0) {
+      lines.push("### CWE → CVE Lookup Links\n");
+      lines.push("| Threat | CWE | NVD CVE Search | Severity |");
+      lines.push("|---|---|---|---|");
+      const seen = new Set<string>();
+      for (const t of threatsWithCwe) {
+        if (!seen.has(t.cwe_id!)) {
+          seen.add(t.cwe_id!);
+          const cweNum = t.cwe_id!.replace("CWE-", "");
+          lines.push(
+            `| ${t.title} | [${t.cwe_id}](https://cwe.mitre.org/data/definitions/${cweNum}.html) | [Search NVD](https://nvd.nist.gov/vuln/search/results?form_type=Basic&results_type=overview&query=${t.cwe_id!}&search_type=all) | ${t.risk_level} |`
+          );
+        }
+      }
+      lines.push("");
+    }
+
+    if (threatsWithMitre.length > 0) {
+      lines.push("### MITRE ATT&CK Techniques\n");
+      lines.push("| Threat | Technique | Link | STRIDE |");
+      lines.push("|---|---|---|---|");
+      const seen = new Set<string>();
+      for (const t of threatsWithMitre) {
+        if (!seen.has(t.mitre_technique_id!)) {
+          seen.add(t.mitre_technique_id!);
+          const techId = t.mitre_technique_id!;
+          lines.push(
+            `| ${t.title} | ${techId} | [ATT&CK](https://attack.mitre.org/techniques/${techId}/) | ${t.stride_category} |`
+          );
+        }
+      }
+      lines.push("");
+    }
+
+    lines.push("> **Recommended CVE hunting workflow**: (1) Note the CWE IDs above, (2) search NVD filtered by your technology stack / vendor, (3) assess CVSS scores against your components, (4) add confirmed CVEs to your risk register.\n");
   }
 
   // ── Errors / warnings ─────────────────────────────────────────────────────

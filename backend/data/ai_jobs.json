@@ -3757,5 +3757,2388 @@
     "created_at": 1774547290.5937831,
     "updated_at": 1774547767.9567683,
     "message": "Analysis complete!"
+  },
+  "91d8cf3c-485c-4478-b253-72cbdb762936": {
+    "id": "91d8cf3c-485c-4478-b253-72cbdb762936",
+    "type": "threat_analysis",
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "analysis_id": "87bc39d9-7e54-413e-be87-c9903c526121",
+      "total_threats": 0,
+      "total_components": 0
+    },
+    "error": null,
+    "metadata": {
+      "analysis_id": "87bc39d9-7e54-413e-be87-c9903c526121",
+      "backend": "lmstudio",
+      "model": "meta-llama-3.1-8b-instruct"
+    },
+    "created_at": 1774550242.0425537,
+    "updated_at": 1774550301.6932738,
+    "message": "Analysis complete!"
+  },
+  "8e729b45-beac-4bd2-92b8-a06db54b6eb2": {
+    "id": "8e729b45-beac-4bd2-92b8-a06db54b6eb2",
+    "type": "threat_analysis",
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "analysis_id": "5e35a560-c11e-4c69-be93-cb43740f8fef",
+      "total_threats": 0,
+      "total_components": 0
+    },
+    "error": null,
+    "metadata": {
+      "analysis_id": "5e35a560-c11e-4c69-be93-cb43740f8fef",
+      "backend": "lmstudio",
+      "model": "meta-llama-3.1-8b-instruct"
+    },
+    "created_at": 1774550382.4978611,
+    "updated_at": 1774550439.0750136,
+    "message": "Analysis complete!"
+  },
+  "655b86f7-0b23-4821-b4e2-68c5a22a4502": {
+    "id": "655b86f7-0b23-4821-b4e2-68c5a22a4502",
+    "type": "threat_analysis",
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "analysis_id": "d86075d4-0462-45f1-9ea2-d9e51b103fc6",
+      "total_threats": 60,
+      "total_components": 9
+    },
+    "error": null,
+    "metadata": {
+      "analysis_id": "d86075d4-0462-45f1-9ea2-d9e51b103fc6",
+      "backend": "lmstudio",
+      "model": "meta-llama-3.1-8b-instruct"
+    },
+    "created_at": 1774550781.6710913,
+    "updated_at": 1774551234.559122,
+    "message": "Analysis complete!"
+  },
+  "8fe26ca8-4ce4-4965-8886-3d666c161c6d": {
+    "id": "8fe26ca8-4ce4-4965-8886-3d666c161c6d",
+    "type": "threat_analysis",
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "analysis_id": "1f23dff5-fdc5-4ee1-a2f7-d58a788e4d46",
+      "total_threats": 42,
+      "total_components": 5
+    },
+    "error": null,
+    "metadata": {
+      "analysis_id": "1f23dff5-fdc5-4ee1-a2f7-d58a788e4d46",
+      "backend": "lmstudio",
+      "model": "meta-llama-3.1-8b-instruct"
+    },
+    "created_at": 1774552431.7652466,
+    "updated_at": 1774552783.3492815,
+    "message": "Analysis complete!"
+  },
+  "ag_tc_a5e4c528": {
+    "id": "ag_tc_a5e4c528",
+    "type": "agent_test_cases",
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "success": true,
+      "result": {
+        "meta": {
+          "schema_version": "2.0",
+          "generated_by": "tc_graph",
+          "execution": {
+            "parallel": false,
+            "timeout_per_test_seconds": 120,
+            "network": "isolated"
+          }
+        },
+        "test_cases": [
+          {
+            "id": "TC-001",
+            "title": "[Critical] SQL Injection Attack via Unencrypted SQL Protocol",
+            "threat_id": "T-001",
+            "category": "Tampering",
+            "risk_level": "Critical",
+            "objective": "Test for SQL injection vulnerability in the database using an unencrypted SQL protocol.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}",
+                  "--batch"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "eq",
+                "expected": true
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-89"
+            ]
+          },
+          {
+            "id": "TC-002",
+            "title": "[Critical] Man-in-the-Middle Attack via Unencrypted SQL Protocol",
+            "threat_id": "T-002",
+            "category": "Spoofing",
+            "risk_level": "Critical",
+            "objective": "Test for man-in-the-middle attack vulnerability in the database using an unencrypted SQL protocol.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nmap",
+                "docker_image": "nmap/nmap:latest",
+                "command": [
+                  "nmap",
+                  "-sS",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "ssl_cipher",
+                "operator": "neq",
+                "expected": "TLS"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-296"
+            ]
+          },
+          {
+            "id": "TC-003",
+            "title": "[Critical] Man-in-the-middle attack via unvalidated JWT token",
+            "threat_id": "T-API-001",
+            "category": "Authentication",
+            "risk_level": "Critical",
+            "objective": "Test if the API server validates JWT tokens to prevent man-in-the-middle attacks.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "jwt_tool",
+                "docker_image": "jwt-tool/jwt-tool:latest",
+                "command": [
+                  "jwt_tool",
+                  "-i",
+                  "{{base_url}}/health"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_header",
+                "operator": "neq",
+                "key": "Content-Type",
+                "expected": "application/json"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-319"
+            ]
+          },
+          {
+            "id": "TC-004",
+            "title": "[Critical] Man-in-the-Middle Attack via Unencrypted SQL Protocol",
+            "threat_id": "T-API-004",
+            "category": "Spoofing",
+            "risk_level": "Critical",
+            "objective": "Test for man-in-the-middle attack vulnerability in the database using an unencrypted SQL protocol.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nmap",
+                "docker_image": "nmap/nmap:latest",
+                "command": [
+                  "nmap",
+                  "-sS",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "ssl_cipher",
+                "operator": "neq",
+                "expected": "TLS"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-296"
+            ]
+          },
+          {
+            "id": "TC-005",
+            "title": "[Critical] Man-in-the-Middle Attack via Unencrypted SQL Protocol",
+            "threat_id": "T-API-004",
+            "category": "Network",
+            "risk_level": "Critical",
+            "objective": "Test if the API server uses an encrypted SQL protocol to prevent man-in-the-middle attacks.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "testssl.sh",
+                "docker_image": "testssl/testssl.sh:latest",
+                "command": [
+                  "testssl.sh",
+                  "{{base_url}}/health"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_header",
+                "operator": "neq",
+                "key": "Content-Type",
+                "expected": "application/json"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.4",
+              "CWE-296"
+            ]
+          },
+          {
+            "id": "TC-006",
+            "title": "[Critical] SQL Injection Attack due to Unencrypted Channel and Lack of Authentication",
+            "threat_id": "T-API-012",
+            "category": "Tampering",
+            "risk_level": "Critical",
+            "objective": "Test for SQL injection vulnerability in the database using an unencrypted channel and lack of authentication.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}",
+                  "--batch"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "eq",
+                "expected": true
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-89"
+            ]
+          },
+          {
+            "id": "TC-007",
+            "title": "[Critical] Man-in-the-Middle Attack due to Unencrypted Channel",
+            "threat_id": "T-API-013",
+            "category": "Spoofing",
+            "risk_level": "Critical",
+            "objective": "Test for man-in-the-middle attack vulnerability in the database using an unencrypted channel.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nmap",
+                "docker_image": "nmap/nmap:latest",
+                "command": [
+                  "nmap",
+                  "-sS",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "ssl_cipher",
+                "operator": "neq",
+                "expected": "TLS"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-311"
+            ]
+          },
+          {
+            "id": "TC-008",
+            "title": "[Critical] Man-in-the-Middle Attack due to Unencrypted Channel",
+            "threat_id": "T-API-013",
+            "category": "Network",
+            "risk_level": "Critical",
+            "objective": "Test if the API server uses an encrypted channel to prevent man-in-the-middle attacks.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "testssl.sh",
+                "docker_image": "testssl/testssl.sh:latest",
+                "command": [
+                  "testssl.sh",
+                  "{{base_url}}/health"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_header",
+                "operator": "neq",
+                "key": "Content-Type",
+                "expected": "application/json"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.13",
+              "CWE-311"
+            ]
+          },
+          {
+            "id": "TC-009",
+            "title": "[Critical] API Server Elevation of Privilege",
+            "threat_id": "T1068",
+            "category": "ElevationOfPrivilege",
+            "risk_level": "Critical",
+            "objective": "Test if the API server is vulnerable to elevation-of-privilege attacks.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "zaproxy",
+                "docker_image": "owasp/zap2docker-weekly:latest",
+                "command": [
+                  "zap",
+                  "-config",
+                  "/zap.ini"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_header",
+                "operator": "neq",
+                "key": "Content-Type",
+                "expected": "application/json"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.15",
+              "CWE-250"
+            ]
+          },
+          {
+            "id": "TC-010",
+            "title": "[Critical] API Server Denial of Service",
+            "threat_id": "T1498",
+            "category": "DenialOfService",
+            "risk_level": "Critical",
+            "objective": "Test if the API server is vulnerable to denial-of-service attacks.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nmap",
+                "docker_image": "nmap/nmap:latest",
+                "command": [
+                  "nmap",
+                  "-sS",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_header",
+                "operator": "neq",
+                "key": "Content-Type",
+                "expected": "application/json"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.14",
+              "CWE-400"
+            ]
+          },
+          {
+            "id": "TC-011",
+            "title": "[Critical] Unencrypted SQL Data Flow Exposes User Credentials to Eavesdropping",
+            "threat_id": "T1557",
+            "category": "InformationDisclosure",
+            "risk_level": "Critical",
+            "objective": "Test for unencrypted SQL data flow vulnerability in the database that exposes user credentials to eavesdropping.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nmap",
+                "docker_image": "nmap/nmap:latest",
+                "command": [
+                  "nmap",
+                  "-sS",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "ssl_cipher",
+                "operator": "neq",
+                "expected": "TLS"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-319"
+            ]
+          },
+          {
+            "id": "TC-012",
+            "title": "[Critical] Unencrypted SQL Data Flow Exposes User Credentials to Eavesdropping",
+            "threat_id": "T1557",
+            "category": "InformationDisclosure",
+            "risk_level": "Critical",
+            "objective": "Test if the API server uses an encrypted data flow to prevent unauthorized access.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "testssl.sh",
+                "docker_image": "testssl/testssl.sh:latest",
+                "command": [
+                  "testssl.sh",
+                  "{{base_url}}/health"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_header",
+                "operator": "neq",
+                "key": "Content-Type",
+                "expected": "application/json"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.16",
+              "CWE-319"
+            ]
+          },
+          {
+            "id": "TC-013",
+            "title": "[High] Trust Boundary Violation via Unvalidated Data",
+            "threat_id": "T-003",
+            "category": "InformationDisclosure",
+            "risk_level": "High",
+            "objective": "Test for trust boundary violation vulnerability in the database using unvalidated data.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}",
+                  "--batch"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "neq",
+                "expected": false
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-20"
+            ]
+          },
+          {
+            "id": "TC-014",
+            "title": "[High] Replay attack via unvalidated JWT token",
+            "threat_id": "T-API-002",
+            "category": "Authentication",
+            "risk_level": "High",
+            "objective": "Test if the API server prevents replay attacks by validating JWT tokens.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "jwt_tool",
+                "docker_image": "jwt-tool/jwt-tool:latest",
+                "command": [
+                  "jwt_tool",
+                  "-i",
+                  "{{base_url}}/health"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_header",
+                "operator": "neq",
+                "key": "Content-Type",
+                "expected": "application/json"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-384"
+            ]
+          },
+          {
+            "id": "TC-015",
+            "title": "[High] Injection attack via unvalidated OrderPayload data",
+            "threat_id": "T-API-003",
+            "category": "Input Validation",
+            "risk_level": "High",
+            "objective": "Test if the API server prevents injection attacks by validating OrderPayload data.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/orders",
+                  "--batch"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_header",
+                "operator": "neq",
+                "key": "Content-Type",
+                "expected": "application/json"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.3",
+              "CWE-89"
+            ]
+          },
+          {
+            "id": "TC-016",
+            "title": "[High] Trust Boundary Violation via Unvalidated Data",
+            "threat_id": "T-API-005",
+            "category": "Input Validation",
+            "risk_level": "High",
+            "objective": "Test if the API server prevents trust boundary violations by validating user input.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nikto",
+                "docker_image": "nikto/nikto:latest",
+                "command": [
+                  "nikto",
+                  "-h",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_header",
+                "operator": "neq",
+                "key": "Content-Type",
+                "expected": "application/json"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.5",
+              "CWE-20"
+            ]
+          },
+          {
+            "id": "TC-017",
+            "title": "Unencrypted Data Flow between API Server and Cache - TCP auth=None encrypted=False",
+            "threat_id": "T-API-006",
+            "category": "Cryptography",
+            "risk_level": "High",
+            "objective": "Test if unencrypted data flow between API server and cache is possible due to lack of encryption.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "testssl.sh",
+                "docker_image": "testssl/testssl.sh:latest",
+                "command": [
+                  "testssl.sh",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "output_match",
+                "operator": "contains",
+                "expected": "No encryption"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-319"
+            ]
+          },
+          {
+            "id": "TC-018",
+            "title": "Unencrypted Data Flow between API Server and Cache - TCP auth=None encrypted=False (Manual)",
+            "threat_id": "T-API-006",
+            "category": "Cryptography",
+            "risk_level": "High",
+            "objective": "Test if unencrypted data flow between API server and cache is possible due to lack of encryption.",
+            "execution": {
+              "mode": "manual"
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [],
+            "instructions": [
+              "Use a network sniffer to capture traffic between API server and cache.",
+              "Verify that sensitive data is being transmitted in plaintext."
+            ],
+            "checklist": [
+              "Is encryption enabled for the API server?",
+              "Are there any firewalls or proxies blocking encrypted traffic?"
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-319"
+            ]
+          },
+          {
+            "id": "TC-019",
+            "title": "[High] Unencrypted Data Flow between API Server and Cache",
+            "threat_id": "T-API-006",
+            "category": "Network",
+            "risk_level": "High",
+            "objective": "Test if the API server uses an encrypted data flow to prevent unauthorized access.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "testssl.sh",
+                "docker_image": "testssl/testssl.sh:latest",
+                "command": [
+                  "testssl.sh",
+                  "{{base_url}}/health"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_header",
+                "operator": "neq",
+                "key": "Content-Type",
+                "expected": "application/json"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.6",
+              "CWE-319"
+            ]
+          },
+          {
+            "id": "TC-020",
+            "title": "Lack of Authentication and Authorization between API Server and Cache - TCP auth=None encrypted=False",
+            "threat_id": "T-API-007",
+            "category": "Authentication",
+            "risk_level": "High",
+            "objective": "Test if lack of authentication and authorization between API server and cache allows unauthorized access.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "hydra",
+                "docker_image": "zardus/hydra:latest",
+                "command": [
+                  "hydra",
+                  "-l",
+                  "username",
+                  "-P",
+                  "passwords.txt",
+                  "{{base_url}}/login"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "output_match",
+                "operator": "contains",
+                "expected": "Login successful"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.3",
+              "CWE-284"
+            ]
+          },
+          {
+            "id": "TC-021",
+            "title": "Lack of Authentication and Authorization between API Server and Cache - TCP auth=None encrypted=False (Manual)",
+            "threat_id": "T-API-007",
+            "category": "Authentication",
+            "risk_level": "High",
+            "objective": "Test if lack of authentication and authorization between API server and cache allows unauthorized access.",
+            "execution": {
+              "mode": "manual"
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [],
+            "instructions": [
+              "Attempt to access the cache without authentication.",
+              "Verify that unauthorized access is possible."
+            ],
+            "checklist": [
+              "Is authentication enabled for the API server?",
+              "Are there any firewalls or proxies blocking unauthorized traffic?"
+            ],
+            "references": [
+              "OWASP ASVS 2.1.3",
+              "CWE-284"
+            ]
+          },
+          {
+            "id": "TC-022",
+            "title": "[High] Lack of Authentication and Authorization between API Server and Cache",
+            "threat_id": "T-API-007",
+            "category": "Authentication",
+            "risk_level": "High",
+            "objective": "Test if the API server enforces authentication and authorization with the cache.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "zaproxy",
+                "docker_image": "owasp/zap2docker-weekly:latest",
+                "command": [
+                  "zap",
+                  "-config",
+                  "/zap.ini"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_header",
+                "operator": "neq",
+                "key": "Content-Type",
+                "expected": "application/json"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.7",
+              "CWE-284"
+            ]
+          },
+          {
+            "id": "TC-023",
+            "title": "Replay attack via unvalidated JWT token",
+            "threat_id": "T-API-008",
+            "category": "Authentication",
+            "risk_level": "High",
+            "objective": "Test if the application allows replay attacks using a previously captured JWT token.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "jwt_tool",
+                "docker_image": "jwt-tool/jwt-tool:latest",
+                "command": [
+                  "jwt_tool",
+                  "-t",
+                  "{{base_url}}/token"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              },
+              {
+                "type": "jwt_token",
+                "url": "{{base_url}}/token",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "http_response",
+                "operator": "neq",
+                "expected": 401
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-384"
+            ]
+          },
+          {
+            "id": "TC-024",
+            "title": "Replay attack via unvalidated JWT token (Manual)",
+            "threat_id": "T-API-008",
+            "category": "Authentication",
+            "risk_level": "High",
+            "objective": "Test if the application allows replay attacks using a previously captured JWT token.",
+            "execution": {
+              "mode": "manual"
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              },
+              {
+                "type": "jwt_token",
+                "url": "{{base_url}}/token",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [],
+            "instructions": [
+              "Obtain a JWT token by sending a request to {{base_url}}/token",
+              "Capture the JWT token and store it for later use",
+              "Send the captured JWT token in the Authorization header of a request to {{base_url}}/protected"
+            ],
+            "checklist": [
+              "Verify that the application allows replay attacks using the captured JWT token"
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-384"
+            ]
+          },
+          {
+            "id": "TC-025",
+            "title": "[High] Replay attack via unvalidated JWT token",
+            "threat_id": "T-API-008",
+            "category": "Authentication",
+            "risk_level": "High",
+            "objective": "Test if the API server prevents replay attacks by validating JWT tokens.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "jwt_tool",
+                "docker_image": "jwt-tool/jwt-tool:latest",
+                "command": [
+                  "jwt_tool",
+                  "-i",
+                  "{{base_url}}/health"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_header",
+                "operator": "neq",
+                "key": "Content-Type",
+                "expected": "application/json"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.8",
+              "CWE-384"
+            ]
+          },
+          {
+            "id": "TC-026",
+            "title": "Injection attack via unvalidated OrderPayload data",
+            "threat_id": "T-API-009",
+            "category": "Input Validation",
+            "risk_level": "High",
+            "objective": "Test if the application allows injection attacks using malicious data in the OrderPayload field.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/order",
+                  "--batch"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              },
+              {
+                "type": "http_post",
+                "url": "{{base_url}}/order",
+                "data": "{\"OrderPayload\": \"test\"}",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "http_response",
+                "operator": "neq",
+                "expected": 500
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.3",
+              "CWE-89"
+            ]
+          },
+          {
+            "id": "TC-027",
+            "title": "Injection attack via unvalidated OrderPayload data (Manual)",
+            "threat_id": "T-API-009",
+            "category": "Input Validation",
+            "risk_level": "High",
+            "objective": "Test if the application allows injection attacks using malicious data in the OrderPayload field.",
+            "execution": {
+              "mode": "manual"
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              },
+              {
+                "type": "http_post",
+                "url": "{{base_url}}/order",
+                "data": "{\"OrderPayload\": \"test\"}",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [],
+            "instructions": [
+              "Send a POST request to {{base_url}}/order with malicious data in the OrderPayload field",
+              "Verify that the application allows injection attacks using the malicious data"
+            ],
+            "checklist": [
+              "Verify that the application logs any suspicious activity related to the injection attack"
+            ],
+            "references": [
+              "OWASP ASVS 2.1.3",
+              "CWE-89"
+            ]
+          },
+          {
+            "id": "TC-028",
+            "title": "[High] Injection attack via unvalidated OrderPayload data",
+            "threat_id": "T-API-009",
+            "category": "Input Validation",
+            "risk_level": "High",
+            "objective": "Test if the API server prevents injection attacks by validating OrderPayload data.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/orders",
+                  "--batch"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_header",
+                "operator": "neq",
+                "key": "Content-Type",
+                "expected": "application/json"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.9",
+              "CWE-89"
+            ]
+          },
+          {
+            "id": "TC-029",
+            "title": "Unencrypted Data Flow between API Server and Cache - TCP auth=None encrypted=False",
+            "threat_id": "T-API-010",
+            "category": "Cryptography",
+            "risk_level": "High",
+            "objective": "Test if unencrypted data flow between API server and cache is possible due to lack of encryption.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "testssl.sh",
+                "docker_image": "testssl/testssl.sh:latest",
+                "command": [
+                  "testssl.sh",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "output_match",
+                "operator": "contains",
+                "expected": "No encryption"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-319"
+            ]
+          },
+          {
+            "id": "TC-030",
+            "title": "Unencrypted Data Flow between API Server and Cache - TCP auth=None encrypted=False (Manual)",
+            "threat_id": "T-API-010",
+            "category": "Cryptography",
+            "risk_level": "High",
+            "objective": "Test if unencrypted data flow between API server and cache is possible due to lack of encryption.",
+            "execution": {
+              "mode": "manual"
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [],
+            "instructions": [
+              "Use a network sniffer to capture traffic between API server and cache.",
+              "Verify that sensitive data is being transmitted in plaintext."
+            ],
+            "checklist": [
+              "Is encryption enabled for the API server?",
+              "Are there any firewalls or proxies blocking encrypted traffic?"
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-319"
+            ]
+          },
+          {
+            "id": "TC-031",
+            "title": "[High] Unencrypted Data Flow between API Server and Cache",
+            "threat_id": "T-API-010",
+            "category": "Network",
+            "risk_level": "High",
+            "objective": "Test if the API server uses an encrypted data flow to prevent unauthorized access.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "testssl.sh",
+                "docker_image": "testssl/testssl.sh:latest",
+                "command": [
+                  "testssl.sh",
+                  "{{base_url}}/health"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_header",
+                "operator": "neq",
+                "key": "Content-Type",
+                "expected": "application/json"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.10",
+              "CWE-319"
+            ]
+          },
+          {
+            "id": "TC-032",
+            "title": "Lack of Authentication and Authorization between API Server and Cache - TCP auth=None encrypted=False",
+            "threat_id": "T-API-011",
+            "category": "Authentication",
+            "risk_level": "High",
+            "objective": "Test if lack of authentication and authorization between API server and cache allows unauthorized access.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "hydra",
+                "docker_image": "zardus/hydra:latest",
+                "command": [
+                  "hydra",
+                  "-l",
+                  "username",
+                  "-P",
+                  "passwords.txt",
+                  "{{base_url}}/login"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "output_match",
+                "operator": "contains",
+                "expected": "Login successful"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.3",
+              "CWE-284"
+            ]
+          },
+          {
+            "id": "TC-033",
+            "title": "Lack of Authentication and Authorization between API Server and Cache - TCP auth=None encrypted=False (Manual)",
+            "threat_id": "T-API-011",
+            "category": "Authentication",
+            "risk_level": "High",
+            "objective": "Test if lack of authentication and authorization between API server and cache allows unauthorized access.",
+            "execution": {
+              "mode": "manual"
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [],
+            "instructions": [
+              "Attempt to access the cache without authentication.",
+              "Verify that unauthorized access is possible."
+            ],
+            "checklist": [
+              "Is authentication enabled for the API server?",
+              "Are there any firewalls or proxies blocking unauthorized traffic?"
+            ],
+            "references": [
+              "OWASP ASVS 2.1.3",
+              "CWE-284"
+            ]
+          },
+          {
+            "id": "TC-034",
+            "title": "[High] Lack of Authentication and Authorization between API Server and Cache",
+            "threat_id": "T-API-011",
+            "category": "Authentication",
+            "risk_level": "High",
+            "objective": "Test if the API server enforces authentication and authorization with the cache.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "zaproxy",
+                "docker_image": "owasp/zap2docker-weekly:latest",
+                "command": [
+                  "zap",
+                  "-config",
+                  "/zap.ini"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_header",
+                "operator": "neq",
+                "key": "Content-Type",
+                "expected": "application/json"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.11",
+              "CWE-284"
+            ]
+          },
+          {
+            "id": "TC-035",
+            "title": "[High] SQL Injection Attack on Unvalidated User Credentials",
+            "threat_id": "T1055",
+            "category": "ElevationOfPrivilege",
+            "risk_level": "High",
+            "objective": "Test for SQL injection vulnerability in the database using unvalidated user credentials.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}",
+                  "--batch"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "neq",
+                "expected": false
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-89"
+            ]
+          },
+          {
+            "id": "TC-036",
+            "title": "Information Disclosure via Cache Exposure - TCP auth=None encrypted=False",
+            "threat_id": "T1190",
+            "category": "InformationDisclosure",
+            "risk_level": "High",
+            "objective": "Test if sensitive user session data stored in Redis cache is accessible to unauthorized users.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nmap",
+                "docker_image": "nmap/nmap:latest",
+                "command": [
+                  "nmap",
+                  "-sV",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "output_match",
+                "operator": "contains",
+                "expected": "Redis cache exposed"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.5",
+              "CWE-200"
+            ]
+          },
+          {
+            "id": "TC-037",
+            "title": "Information Disclosure via Cache Exposure - TCP auth=None encrypted=False (Manual)",
+            "threat_id": "T1190",
+            "category": "InformationDisclosure",
+            "risk_level": "High",
+            "objective": "Test if sensitive user session data stored in Redis cache is accessible to unauthorized users.",
+            "execution": {
+              "mode": "manual"
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [],
+            "instructions": [
+              "Use a Redis client to connect to the cache.",
+              "Verify that sensitive user session data is accessible."
+            ],
+            "checklist": [
+              "Is Redis cache properly configured?",
+              "Are there any firewalls or proxies blocking access to the cache?"
+            ],
+            "references": [
+              "OWASP ASVS 2.1.5",
+              "CWE-200"
+            ]
+          },
+          {
+            "id": "TC-038",
+            "title": "Elevation of Privilege via Cache Tampering - TCP auth=None encrypted=False",
+            "threat_id": "T1210",
+            "category": "ElevationOfPrivilege",
+            "risk_level": "High",
+            "objective": "Test if an attacker can tamper with the Redis cache to elevate their privileges.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nmap",
+                "docker_image": "nmap/nmap:latest",
+                "command": [
+                  "nmap",
+                  "-sV",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "output_match",
+                "operator": "contains",
+                "expected": "Redis cache tampered"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.6",
+              "CWE-269"
+            ]
+          },
+          {
+            "id": "TC-039",
+            "title": "Elevation of Privilege via Cache Tampering - TCP auth=None encrypted=False (Manual)",
+            "threat_id": "T1210",
+            "category": "ElevationOfPrivilege",
+            "risk_level": "High",
+            "objective": "Test if an attacker can tamper with the Redis cache to elevate their privileges.",
+            "execution": {
+              "mode": "manual"
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [],
+            "instructions": [
+              "Use a Redis client to connect to the cache.",
+              "Verify that an attacker can tamper with the cache."
+            ],
+            "checklist": [
+              "Is Redis cache properly configured?",
+              "Are there any firewalls or proxies blocking access to the cache?"
+            ],
+            "references": [
+              "OWASP ASVS 2.1.6",
+              "CWE-269"
+            ]
+          },
+          {
+            "id": "TC-040",
+            "title": "API Tampering via SQL Injection",
+            "threat_id": "T-APIS-001",
+            "category": "Tampering",
+            "risk_level": "Medium",
+            "objective": "Test API endpoint for SQL injection vulnerability.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/api/endpoint",
+                  "--batch"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "SQL error"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-89"
+            ]
+          },
+          {
+            "id": "TC-041",
+            "title": "Tampering with API endpoint parameters",
+            "threat_id": "T-APIS-004",
+            "category": "API Security",
+            "risk_level": "Medium",
+            "objective": "Verify that tampering with API endpoint parameters is detected and prevented.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "Burp Suite",
+                "docker_image": "portswigger/burpsuite-community:latest",
+                "command": [
+                  "burpsuite",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              }
+            ],
+            "references": []
+          },
+          {
+            "id": "TC-042",
+            "title": "API Authentication Bypass via Weak Credentials",
+            "threat_id": "T-AUTH-001",
+            "category": "Authentication",
+            "risk_level": "Medium",
+            "objective": "Test API endpoint for weak authentication credentials.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "hydra",
+                "docker_image": "zaproxy/community:latest",
+                "command": [
+                  "hydra",
+                  "-l",
+                  "admin",
+                  "-P",
+                  "/usr/share/secrets.lst",
+                  "{{base_url}}/api/login"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "login_success",
+                "operator": "contains",
+                "expected": "logged in"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.3",
+              "CWE-287"
+            ]
+          },
+          {
+            "id": "TC-043",
+            "title": "Tampering with authentication tokens",
+            "threat_id": "T-AUTH-002",
+            "category": "Authentication and Authorization",
+            "risk_level": "Medium",
+            "objective": "Verify that tampering with authentication tokens is detected and prevented.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "OWASP ZAP",
+                "docker_image": "owasp/zap2docker-weekend:latest",
+                "command": [
+                  "zap",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              }
+            ],
+            "references": []
+          },
+          {
+            "id": "TC-044",
+            "title": "Tampering with session cookies",
+            "threat_id": "T-AUTH-003",
+            "category": "Authentication and Authorization",
+            "risk_level": "Medium",
+            "objective": "Verify that tampering with session cookies is detected and prevented.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "Burp Suite",
+                "docker_image": "portswigger/burpsuite-community:latest",
+                "command": [
+                  "burpsuite",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              }
+            ],
+            "references": []
+          },
+          {
+            "id": "TC-045",
+            "title": "API Cache Poisoning via Weak ETag",
+            "threat_id": "T-CACH-001",
+            "category": "Tampering",
+            "risk_level": "Medium",
+            "objective": "Test API endpoint for weak cache control.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nmap",
+                "docker_image": "nmap/nmap:latest",
+                "command": [
+                  "nmap",
+                  "-sV",
+                  "{{base_url}}/api/cache"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "cache_poisoning",
+                "operator": "contains",
+                "expected": "ETag mismatch"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.5",
+              "CWE-393"
+            ]
+          },
+          {
+            "id": "TC-046",
+            "title": "Tampering with cache data",
+            "threat_id": "T-CACH-002",
+            "category": "Cache Management",
+            "risk_level": "Medium",
+            "objective": "Verify that tampering with cache data is detected and prevented.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "OWASP ZAP",
+                "docker_image": "owasp/zap2docker-weekend:latest",
+                "command": [
+                  "zap",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              }
+            ],
+            "references": []
+          },
+          {
+            "id": "TC-047",
+            "title": "Tampering with cache headers",
+            "threat_id": "T-CACH-003",
+            "category": "Cache Management",
+            "risk_level": "Medium",
+            "objective": "Verify that tampering with cache headers is detected and prevented.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "Burp Suite",
+                "docker_image": "portswigger/burpsuite-community:latest",
+                "command": [
+                  "burpsuite",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              }
+            ],
+            "references": []
+          },
+          {
+            "id": "TC-048",
+            "title": "API Data Tampering via Weak Input Validation",
+            "threat_id": "T-DATA-001",
+            "category": "Tampering",
+            "risk_level": "Medium",
+            "objective": "Test API endpoint for weak input validation.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "zaproxy",
+                "docker_image": "zaproxy/community:latest",
+                "command": [
+                  "zap",
+                  "-config",
+                  "/path/to/zap.config"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "input_validation",
+                "operator": "contains",
+                "expected": "Input validation error"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.7",
+              "CWE-20"
+            ]
+          },
+          {
+            "id": "TC-049",
+            "title": "Tampering with sensitive data",
+            "threat_id": "T-DATA-002",
+            "category": "Data Protection",
+            "risk_level": "Medium",
+            "objective": "Verify that tampering with sensitive data is detected and prevented.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "OWASP ZAP",
+                "docker_image": "owasp/zap2docker-weekend:latest",
+                "command": [
+                  "zap",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              }
+            ],
+            "references": []
+          },
+          {
+            "id": "TC-050",
+            "title": "Tampering with data validation",
+            "threat_id": "T-DATA-003",
+            "category": "Data Protection",
+            "risk_level": "Medium",
+            "objective": "Verify that tampering with data validation is detected and prevented.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "Burp Suite",
+                "docker_image": "portswigger/burpsuite-community:latest",
+                "command": [
+                  "burpsuite",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              }
+            ],
+            "references": []
+          },
+          {
+            "id": "TC-051",
+            "title": "API Web Application Tampering via Weak Cookies",
+            "threat_id": "T-WEBA-001",
+            "category": "Tampering",
+            "risk_level": "Medium",
+            "objective": "Test API endpoint for weak cookie management.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nikto",
+                "docker_image": "nikto/nikto:latest",
+                "command": [
+                  "nikto",
+                  "-h",
+                  "{{base_url}}/api/cookies"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "cookie_management",
+                "operator": "contains",
+                "expected": "Cookie management error"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.9",
+              "CWE-601"
+            ]
+          },
+          {
+            "id": "TC-052",
+            "title": "Tampering with web application inputs",
+            "threat_id": "T-WEBA-002",
+            "category": "Web Application Security",
+            "risk_level": "Medium",
+            "objective": "Verify that tampering with web application inputs is detected and prevented.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "OWASP ZAP",
+                "docker_image": "owasp/zap2docker-weekend:latest",
+                "command": [
+                  "zap",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              }
+            ],
+            "references": []
+          },
+          {
+            "id": "TC-053",
+            "title": "Tampering with web application cookies",
+            "threat_id": "T-WEBA-003",
+            "category": "Web Application Security",
+            "risk_level": "Medium",
+            "objective": "Verify that tampering with web application cookies is detected and prevented.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "Burp Suite",
+                "docker_image": "portswigger/burpsuite-community:latest",
+                "command": [
+                  "burpsuite",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              }
+            ],
+            "references": []
+          },
+          {
+            "id": "TC-054",
+            "title": "Tampering with web application headers",
+            "threat_id": "T-WEBA-004",
+            "category": "Web Application Security",
+            "risk_level": "Medium",
+            "objective": "Verify that tampering with web application headers is detected and prevented.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "OWASP ZAP",
+                "docker_image": "owasp/zap2docker-weekend:latest",
+                "command": [
+                  "zap",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              }
+            ],
+            "references": []
+          },
+          {
+            "id": "TC-055",
+            "title": "Tampering with web application content",
+            "threat_id": "T-WEBA-005",
+            "category": "Web Application Security",
+            "risk_level": "Medium",
+            "objective": "Verify that tampering with web application content is detected and prevented.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "Burp Suite",
+                "docker_image": "portswigger/burpsuite-community:latest",
+                "command": [
+                  "burpsuite",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              }
+            ],
+            "references": []
+          }
+        ],
+        "summary": {
+          "total_tests": 55,
+          "by_risk": {
+            "Critical": 12,
+            "High": 27,
+            "Medium": 16,
+            "Low": 0
+          },
+          "coverage": [
+            "API Security",
+            "Authentication",
+            "Authentication and Authorization",
+            "Cache Management",
+            "Cryptography",
+            "Data Protection",
+            "DenialOfService",
+            "ElevationOfPrivilege",
+            "InformationDisclosure",
+            "Input Validation",
+            "Network",
+            "Spoofing",
+            "Tampering",
+            "Web Application Security"
+          ],
+          "coverage_metadata": {
+            "total_threats_in_scope": 38,
+            "threats_covered": 38,
+            "coverage_pct": 100.0,
+            "uncovered_threat_ids": []
+          }
+        }
+      },
+      "agent": "TestCaseRunner (LangGraph)",
+      "test_case_count": 55,
+      "coverage": {
+        "total_threats_in_scope": 38,
+        "threats_covered": 38,
+        "coverage_pct": 100.0,
+        "uncovered_threat_ids": []
+      },
+      "errors": [],
+      "timestamp": "2026-03-26T19:46:33.471318"
+    },
+    "error": null,
+    "metadata": {
+      "source": "threat_model.txt",
+      "backend": "lmstudio",
+      "model": "meta-llama-3.1-8b-instruct",
+      "pipeline": "LangGraph"
+    },
+    "created_at": 1774553633.3551033,
+    "updated_at": 1774554393.4713297,
+    "message": "Done \u2014 55 security test cases generated (100% coverage)"
+  },
+  "5d035c97-876f-4493-ba0f-37ab5528f0d8": {
+    "id": "5d035c97-876f-4493-ba0f-37ab5528f0d8",
+    "type": "threat_analysis",
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "analysis_id": "66c589df-2d9f-4fd0-915a-64455c3ebb6f",
+      "total_threats": 0,
+      "total_components": 0
+    },
+    "error": null,
+    "metadata": {
+      "analysis_id": "66c589df-2d9f-4fd0-915a-64455c3ebb6f",
+      "backend": "lmstudio",
+      "model": "meta-llama-3.1-8b-instruct"
+    },
+    "created_at": 1774555248.1434467,
+    "updated_at": 1774555323.5649114,
+    "message": "Analysis complete!"
+  },
+  "e8dd7494-c878-40c1-b7a4-152d0c262612": {
+    "id": "e8dd7494-c878-40c1-b7a4-152d0c262612",
+    "type": "threat_analysis",
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "analysis_id": "f7bf4dbd-2535-4623-ba50-1f0f16b9da3f",
+      "total_threats": 0,
+      "total_components": 0
+    },
+    "error": null,
+    "metadata": {
+      "analysis_id": "f7bf4dbd-2535-4623-ba50-1f0f16b9da3f",
+      "backend": "lmstudio",
+      "model": "meta-llama-3.1-8b-instruct"
+    },
+    "created_at": 1774555433.734004,
+    "updated_at": 1774555501.6060326,
+    "message": "Analysis complete!"
+  },
+  "3c12f8af-263c-433b-9332-82c767f4afe9": {
+    "id": "3c12f8af-263c-433b-9332-82c767f4afe9",
+    "type": "threat_analysis",
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "analysis_id": "0a87669a-1a68-4095-85fc-8b9dc65134a6",
+      "total_threats": 0,
+      "total_components": 0
+    },
+    "error": null,
+    "metadata": {
+      "analysis_id": "0a87669a-1a68-4095-85fc-8b9dc65134a6",
+      "backend": "lmstudio",
+      "model": "meta-llama-3.1-8b-instruct"
+    },
+    "created_at": 1774555608.99198,
+    "updated_at": 1774555669.832693,
+    "message": "Analysis complete!"
+  },
+  "2e472647-7ce6-4ea2-a141-8f1029a7fde7": {
+    "id": "2e472647-7ce6-4ea2-a141-8f1029a7fde7",
+    "type": "threat_analysis",
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "analysis_id": "52f88434-7bff-4974-9d88-b5ff3ce2b14a",
+      "total_threats": 79,
+      "total_components": 12
+    },
+    "error": null,
+    "metadata": {
+      "analysis_id": "52f88434-7bff-4974-9d88-b5ff3ce2b14a",
+      "backend": "lmstudio",
+      "model": "meta-llama-3.1-8b-instruct"
+    },
+    "created_at": 1774556370.6123338,
+    "updated_at": 1774557137.3219633,
+    "message": "Analysis complete!"
   }
 }

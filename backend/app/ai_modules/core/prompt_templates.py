@@ -100,6 +100,19 @@ matching this exact schema:
   ],
   "trust_boundaries": ["<boundary names present in the architecture>"],
   "external_dependencies": ["<third-party services, APIs, or external systems>"],
+  "external_access_vectors": [
+    {{
+      "component": "<component name that owns this interface>",
+      "interface_type": "<Ethernet|WiFi|Bluetooth|USB|Serial|GSM-LTE|REST-API|WebSocket|MQTT|OCPP|Modbus|OPC-UA|BACnet|CAN-Bus|PROFINET|ZigBee|NFC|OTA-Update|Cloud-API|Payment-Gateway|VPN>",
+      "protocol": "<specific protocol, e.g. HTTPS, Modbus-TCP, MQTT-over-TLS>",
+      "port": <integer or null>,
+      "direction": "<Inbound|Outbound|Bidirectional>",
+      "authenticated": <true|false>,
+      "encrypted": <true|false>,
+      "exposed_to": "<Internet|Partner-Network|Local-LAN|Field-Devices|Physical-Access|Cloud>",
+      "description": "<what is accessible / transmitted via this interface>"
+    }}
+  ],
   "summary": "<2-3 sentence description of the overall system purpose and key security properties>"
 }}
 
@@ -110,6 +123,7 @@ RULES:
 - Infer trust_zone from context (e.g. public-facing = Internet, behind load balancer = Internal).
 - Infer data_classification from the data described (credentials → Confidential, public content → Internal).
 - Do NOT add components or flows not present in the architecture.
+- For external_access_vectors: identify ALL physical ports (USB, RS-232, Ethernet), wireless radios (WiFi, Bluetooth, Zigbee, GSM/LTE), industrial fieldbus interfaces (Modbus, OPC-UA, BACnet, CAN, PROFINET), application-layer APIs (REST, WebSocket, MQTT, OCPP) and cloud/payment integrations that touch the outside world. Each entry MUST name the specific component that exposes it.
 """
 )
 
@@ -169,11 +183,11 @@ Return ONLY a single valid JSON object matching this schema:
   "attack_surfaces": [
     {{
       "component": "{component_name}",
-      "surface_type": "<NetworkEndpoint|API|UI|FileSystem|DatabaseConnection|MessageQueue|AdminInterface|InterProcess>",
+      "surface_type": "<NetworkEndpoint|API|UI|FileSystem|DatabaseConnection|MessageQueue|AdminInterface|InterProcess|PhysicalPort|WirelessInterface|IndustrialProtocol|FieldBus>",
       "exposure": "<Internet|DMZ|Internal|Private>",
       "authentication_required": <true|false>,
-      "description": "<specific endpoint / interface being exposed>",
-      "details": ["<port, path, method or other specifics>"]
+      "description": "<specific endpoint, interface, port, or radio interface being exposed>",
+      "details": ["<port number, path, method, radio standard, baud rate, fieldbus address or other interface-specific details>"]
     }}
   ],
   "threats": [
@@ -226,6 +240,7 @@ RULES:
 - Distinguish between controls that EXIST in the architecture and those that are MISSING.
 - Include at least one design flaw if any architectural weakness is present.
 - Use IDs like T-{component_prefix}-001, T-{component_prefix}-002 etc.
+- INTERFACES RULE: For every physical port (USB, Ethernet, RS-232/RS-485), wireless interface (WiFi 802.11, Bluetooth, Zigbee, NFC, GSM/LTE), industrial protocol interface (Modbus, OPC-UA, BACnet, PROFINET, CAN bus), and application-level external interface (REST API, WebSocket, MQTT broker, OCPP, payment terminal), create at least one attack_surface entry of the appropriate type (PhysicalPort|WirelessInterface|IndustrialProtocol|FieldBus) and at least one threat for each such external-facing interface.
 """
 )
 

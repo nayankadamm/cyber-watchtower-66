@@ -535,7 +535,7 @@ const TestCases = () => {
             });
             toast.error(`Job failed: ${jobData.error}`);
           } else {
-            setCurrentPhase(`Job is running... (${jobData.progress}%)`);
+            setCurrentPhase(jobData.message ? `${jobData.message} (${jobData.progress}%)` : `Running… (${jobData.progress}%)`);
           }
         } catch (err) {
           console.error("Poll error", err);
@@ -725,7 +725,7 @@ const TestCases = () => {
             await updateTestCaseReport(initialReport.id, { status: "failed", error: jobData.error });
             toast.error(`Agent job failed: ${jobData.error}`);
           } else {
-            setCurrentPhase(`[Agent] LangGraph running… (${jobData.progress ?? 0}%)`);
+            setCurrentPhase(jobData.message ? `[Agent] ${jobData.message} (${jobData.progress ?? 0}%)` : `[Agent] Running… (${jobData.progress ?? 0}%)`);
           }
         } catch (err) {
           console.error("Agent poll error", err);
@@ -980,7 +980,7 @@ const TestCases = () => {
                 <Brain className="h-5 w-5" />
                 Configuration
               </CardTitle>
-              <CardDescription>Configure AI service and input threat model</CardDescription>
+              <CardDescription>Configure AI service and model</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {/* Server Type Selection */}
@@ -1063,6 +1063,12 @@ const TestCases = () => {
                   <p className="text-xs text-muted-foreground">Click refresh to load models</p>
                 )}
               </div>
+            </CardContent>
+          </Card>
+
+          {/* Input + Results Panel */}
+          <Card className="lg:col-span-2">
+            <CardContent className="space-y-5 pt-6">
 
               {/* Threat Model Input — 3 modes */}
               <div className="space-y-2">
@@ -1291,13 +1297,13 @@ const TestCases = () => {
               </div>
 
               {currentPhase && (
-                <div className="mt-4 text-sm font-medium text-muted-foreground bg-muted p-2 rounded text-center animate-pulse">
+                <div className="text-sm font-medium text-muted-foreground bg-muted p-2 rounded text-center animate-pulse">
                   {currentPhase}
                 </div>
               )}
 
               {isGenerating && streamingText && (
-                <Card className="mt-6 border-dashed border-primary bg-primary/5">
+                <Card className="border-dashed border-primary bg-primary/5">
                   <CardContent className="pt-6">
                     <pre className="text-xs font-mono bg-muted/50 p-4 rounded-md overflow-hidden text-muted-foreground whitespace-pre-wrap max-h-96 overflow-y-auto">
                       {streamingText}
@@ -1307,8 +1313,8 @@ const TestCases = () => {
                 </Card>
               )}
 
-              {/* Coverage Threshold — only relevant for Generate with Agent */}
-              <div className="mt-4 space-y-1">
+              {/* Coverage Threshold */}
+              <div className="space-y-1">
                 <div className="flex items-center justify-between text-xs">
                   <label className="font-medium text-muted-foreground">
                     Coverage threshold
@@ -1330,12 +1336,12 @@ const TestCases = () => {
                 </p>
               </div>
 
-              {/* Generate Buttons — stacked vertically to avoid overflow in narrow column */}
-              <div className="flex flex-col gap-2 mt-4">
+              {/* Generate Buttons */}
+              <div className="flex gap-3">
                 <Button
                   onClick={handleGenerate}
                   disabled={!activeProjectId || !threatModel.trim() || !selectedModel || isGenerating || isGeneratingAgent}
-                  className="w-full"
+                  className="flex-1"
                   size="lg"
                 >
                   {isGenerating ? (
@@ -1354,10 +1360,10 @@ const TestCases = () => {
                 <Button
                   onClick={handleGenerateWithAgent}
                   disabled={!activeProjectId || !threatModel.trim() || !selectedModel || isGenerating || isGeneratingAgent}
-                  className="w-full"
+                  className="flex-1"
                   size="lg"
                   variant="secondary"
-                  title="Uses a reflexion loop: generate → validate schema → repair failing test cases → retry (up to 3×)"
+                  title="Reflexion agent: generate → validate test case format → auto-repair failures → retry (3 total attempts, up to 2 auto-repairs)"
                 >
                   {isGeneratingAgent ? (
                     <>
@@ -1372,46 +1378,43 @@ const TestCases = () => {
                   )}
                 </Button>
               </div>
-            </CardContent>
-          </Card>
 
-          {/* Results Panel */}
-          <Card className="lg:col-span-2">
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="flex items-center gap-2">
-                    <CheckCircle className="h-5 w-5" />
-                    Generated Test Cases
-                  </CardTitle>
-                  <CardDescription>
-                    {testCases.length > 0 
-                      ? `${testCases.length} test cases generated`
-                      : "Test cases will appear here after generation"}
-                  </CardDescription>
-                </div>
-                {testCases.length > 0 && (
-                  <div className="flex gap-2 flex-wrap">
-                    {rawOutput && (
-                      <Button variant="outline" size="sm" onClick={handleDownloadRawJson}
-                        title="Download the raw first-attempt LLM output for manual repair">
-                        <Download className="h-4 w-4 mr-1" />
-                        Raw JSON
-                      </Button>
-                    )}
-                    <Button variant="outline" size="sm" onClick={handleDownloadJSON}>
-                      <Download className="h-4 w-4 mr-1" />
-                      JSON
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={handleDownloadMarkdown}>
-                      <Download className="h-4 w-4 mr-1" />
-                      Markdown
-                    </Button>
+              {/* ── Output ─────────────────────────────────────────────────── */}
+              <div className="border-t border-border pt-4">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h3 className="font-semibold flex items-center gap-2">
+                      <CheckCircle className="h-5 w-5 text-primary" />
+                      Generated Test Cases
+                    </h3>
+                    <p className="text-sm text-muted-foreground mt-0.5">
+                      {testCases.length > 0
+                        ? `${testCases.length} test cases generated`
+                        : "Test cases will appear here after generation"}
+                    </p>
                   </div>
-                )}
+                  {testCases.length > 0 && (
+                    <div className="flex gap-2 flex-wrap">
+                      {rawOutput && (
+                        <Button variant="outline" size="sm" onClick={handleDownloadRawJson}
+                          title="Download the raw first-attempt LLM output for manual repair">
+                          <Download className="h-4 w-4 mr-1" />
+                          Raw JSON
+                        </Button>
+                      )}
+                      <Button variant="outline" size="sm" onClick={handleDownloadJSON}>
+                        <Download className="h-4 w-4 mr-1" />
+                        JSON
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={handleDownloadMarkdown}>
+                        <Download className="h-4 w-4 mr-1" />
+                        Markdown
+                      </Button>
+                    </div>
+                  )}
+                </div>
               </div>
-            </CardHeader>
-            <CardContent>
+
               {/* Summary */}
               {summary && (
                 <div className="mb-6 p-4 bg-muted rounded-lg">

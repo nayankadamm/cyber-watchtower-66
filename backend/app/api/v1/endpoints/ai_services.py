@@ -132,6 +132,7 @@ class JobStatusResponse(BaseModel):
     job_id: str
     status: str
     progress: int
+    message: Optional[str] = None
     result: Optional[Dict[str, Any]] = None
     error: Optional[str] = None
     partial_content: Optional[str] = None
@@ -853,6 +854,7 @@ async def get_ai_job_status(job_id: str):
         "job_id": job["id"],
         "status": job["status"],
         "progress": job.get("progress", 0),
+        "message": job.get("message", ""),
         "result": job.get("result"),
         "error": job.get("error"),
         "partial_content": job.get("partial_content")
@@ -2574,12 +2576,17 @@ def toggle_rag_source(source_id: str, body: RAGSourceToggle, background_tasks: B
     return {"source": updated, "action": action}
 
 
+class ReingestRequest(BaseModel):
+    source_ids: Optional[List[str]] = None
+
+
 @router.post("/rag/reingest")
-def reingest_rag_sources(background_tasks: BackgroundTasks, source_ids: Optional[List[str]] = None):
+def reingest_rag_sources(background_tasks: BackgroundTasks, body: ReingestRequest = ReingestRequest()):
     """
     Force re-ingest one or more sources (or all enabled sources if source_ids is None).
     Existing documents for the selected sources are deleted from Qdrant first.
     """
+    source_ids = body.source_ids
     def _do_reingest():
         try:
             from app.ai_modules.core.rag_service import get_rag_service  # noqa: PLC0415

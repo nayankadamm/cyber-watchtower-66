@@ -374,6 +374,7 @@ export async function bootstrapRag(force = false): Promise<{ message: string; se
 export interface JobStatus {
   status: "running" | "completed" | "failed";
   progress: number;
+  message?: string;
   partial_content?: string;
   result?: Record<string, unknown>;
   error?: string;
