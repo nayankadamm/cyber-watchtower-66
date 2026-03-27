@@ -161,19 +161,19 @@ def execute_test_case_task(
         test_case = test_case_data
         if not test_case:
             logger.error("Test case data not provided to Celery task")
-            test_result.status = TestExecutionStatus.FAILURE
+            test_result.status = TestExecutionStatus.FAILURE.value
             test_result.error = "Test case data not provided"
             db.commit()
             return {"status": "failure", "error": "Test case data not provided"}
         
         # Update status to PROGRESS
-        test_result.status = TestExecutionStatus.PROGRESS
+        test_result.status = TestExecutionStatus.PROGRESS.value
         test_result.celery_task_id = self.request.id
         db.commit()
         
         # Check if test is automated
         if test_case.get("test_type") != "automated" or not test_case.get("execution"):
-            test_result.status = TestExecutionStatus.FAILURE
+            test_result.status = TestExecutionStatus.FAILURE.value
             test_result.error = "Test case is not automated or has no execution configuration"
             db.commit()
             return {"status": "failure", "error": "Test case is not automated"}
@@ -205,7 +205,7 @@ def execute_test_case_task(
             total_time_ms += result.get("execution_time_ms", 0)
         
         # Store result
-        test_result.status = TestExecutionStatus.SUCCESS if all_passed else TestExecutionStatus.FAILURE
+        test_result.status = (TestExecutionStatus.SUCCESS if all_passed else TestExecutionStatus.FAILURE).value
         test_result.result = {
             "passed": all_passed,
             "output": "\n".join(all_outputs),
@@ -218,7 +218,7 @@ def execute_test_case_task(
     except Exception as e:
         logger.error(f"Error executing test: {str(e)}", exc_info=True)
         if test_result:
-            test_result.status = TestExecutionStatus.FAILURE
+            test_result.status = TestExecutionStatus.FAILURE.value
             test_result.error = str(e)
     
     finally:

@@ -72,7 +72,7 @@ def execute_test_case(
         test_result = TestResult(
             test_case_id=test_case_id,
             user_id=current_user.id,
-            status=TestExecutionStatus.PENDING
+            status=TestExecutionStatus.PENDING.value
         )
         db.add(test_result)
         db.commit()
