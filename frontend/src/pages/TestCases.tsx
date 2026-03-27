@@ -694,7 +694,7 @@ const TestCases = () => {
 
   // Execute the test case
   const handleExecuteTest = async () => {
-    if (!executingTestId) return;
+    if (!executingTestId || !currentTestCase) return;
 
     // Validate that all variables are filled
     const missingVars = requiredVariables.filter(v => !variables[v]?.trim());
