@@ -46,10 +46,10 @@ class PipelineConfig:
     # ── Chunked parser ────────────────────────────────────────────────────
     # Inputs larger than this are split into sections and parsed in multiple
     # sequential LLM calls to avoid KV-cache overflows.
-    parse_single_chunk_limit: int = 14_000   # chars — below this: single call
+    parse_single_chunk_limit: int = 24_000   # chars — below this: single call
 
     # Max characters per chunk when input exceeds parse_single_chunk_limit.
-    parse_chunk_max_chars: int = 8_000
+    parse_chunk_max_chars: int = 16_000
 
     # Max output tokens for each parse call (extract components/threats/interfaces).
     parse_max_output_tokens: int = 2_048

@@ -4,6 +4,7 @@ import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import {
@@ -313,6 +314,8 @@ function StructuredViewDialog({
 function ReportCard({ report, onDelete, onRefresh, onRetry }: { report: ThreatReport; onDelete: () => void; onRefresh: () => void; onRetry: (r: ThreatReport) => void }) {
   const [expanded, setExpanded] = useState(false);
   const [structuredOpen, setStructuredOpen] = useState(false);
+  const [jobProgress, setJobProgress] = useState(0);
+  const [jobPhase, setJobPhase] = useState("");
   const contentRef = useRef<HTMLDivElement>(null);
   const fwColor = frameworkColors[report.framework] ?? "bg-muted text-muted-foreground";
   const modeColor = modeColors[report.analysisMode] ?? "bg-muted text-muted-foreground";
@@ -344,6 +347,9 @@ function ReportCard({ report, onDelete, onRefresh, onRetry }: { report: ThreatRe
           toast.error(`Threat Model ${report.filename} failed: ${job.error}`);
           onRefresh();
           clearInterval(interval);
+        } else {
+          setJobProgress(job.progress ?? 0);
+          setJobPhase(job.message ?? "");
         }
       } catch (err) {
         console.error("Polling error", err);
@@ -473,6 +479,15 @@ function ReportCard({ report, onDelete, onRefresh, onRetry }: { report: ThreatRe
       </CardHeader>
 
       <CardContent className="pt-0">
+        {isRunning && (
+          <div className="space-y-1 mb-3">
+            <Progress value={jobProgress} className="h-2" />
+            <p className="text-xs text-muted-foreground flex items-center gap-1">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              {jobPhase ? `${jobPhase} (${jobProgress}%)` : `Generating… (${jobProgress}%)`}
+            </p>
+          </div>
+        )}
         {isComponentWise && (
           <Button
             variant="default"
@@ -521,6 +536,8 @@ function ReportCard({ report, onDelete, onRefresh, onRetry }: { report: ThreatRe
 
 function TestCaseReportCard({ report, onDelete, onRefresh, onRetry }: { report: TestCaseReport; onDelete: () => void; onRefresh: () => void; onRetry: (r: TestCaseReport) => void }) {
   const [expanded, setExpanded] = useState(false);
+  const [jobProgress, setJobProgress] = useState(0);
+  const [jobPhase, setJobPhase] = useState("");
   const contentRef = useRef<HTMLDivElement>(null);
   const isRunning = report.status === "running";
 
@@ -597,6 +614,9 @@ function TestCaseReportCard({ report, onDelete, onRefresh, onRetry }: { report: 
           toast.error(`Test Cases ${report.sourceLabel} failed: ${job.error}`);
           onRefresh();
           clearInterval(interval);
+        } else {
+          setJobProgress(job.progress ?? 0);
+          setJobPhase(job.message ?? "");
         }
       } catch (err) {
         console.error("Polling TC error", err);
@@ -754,6 +774,15 @@ function TestCaseReportCard({ report, onDelete, onRefresh, onRetry }: { report: 
       </CardHeader>
 
       <CardContent className="pt-0">
+        {isRunning && (
+          <div className="space-y-1 mb-3">
+            <Progress value={jobProgress} className="h-2" />
+            <p className="text-xs text-muted-foreground flex items-center gap-1">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              {jobPhase ? `${jobPhase} (${jobProgress}%)` : `Generating… (${jobProgress}%)`}
+            </p>
+          </div>
+        )}
         <Button
           variant="ghost"
           size="sm"

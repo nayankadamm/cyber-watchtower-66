@@ -326,7 +326,11 @@ def _merge_parsed_chunks(chunk_results: List[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
-def _parse_markdown_threat_model(raw_md: str, client: "LLMClient") -> Dict[str, Any]:
+def _parse_markdown_threat_model(
+    raw_md: str,
+    client: "LLMClient",
+    cfg: "Optional[TCGenConfig]" = None,
+) -> Dict[str, Any]:
     """
     Parse a Markdown threat model of any size into a structured dict.
     - Small inputs (≤ PARSE_SINGLE_CHUNK_LIMIT): single LLM call.
@@ -343,13 +347,20 @@ def _parse_markdown_threat_model(raw_md: str, client: "LLMClient") -> Dict[str, 
         chunk_count = 1
     else:
         chunks = _split_md_into_chunks(raw_md, max_chars=_pipe_cfg.parse_chunk_max_chars)
+        chunk_count = len(chunks)
         logger.info(
             "[TC-GRAPH] Large input (%d chars) split into %d chunks for parsing",
-            len(raw_md), len(chunks),
+            len(raw_md), chunk_count,
         )
-        results = [_parse_single_chunk(c, client) for c in chunks]
+        results = []
+        for i, chunk in enumerate(chunks, start=1):
+            if cfg is not None:
+                # Spread progress 5% → 30% across the parse phase so users see
+                # movement rather than a static 5% for the entire parse duration.
+                pct = 5 + int((i - 1) / chunk_count * 25)
+                _progress(cfg, pct, f"Parsing chunk {i}/{chunk_count} ({len(chunk):,} chars)…")
+            results.append(_parse_single_chunk(chunk, client))
         parsed = _merge_parsed_chunks(results)
-        chunk_count = len(chunks)
 
     logger.info(
         "[TC-GRAPH] Parsed %d components, %d threats, %d interfaces across %d chunk(s)",
@@ -409,7 +420,7 @@ def parse_or_passthrough(state: TCGenerationState, config: RunnableConfig) -> di
     client.load_model()
 
     try:
-        parsed = _parse_markdown_threat_model(raw_md, client)
+        parsed = _parse_markdown_threat_model(raw_md, client, cfg=cfg)
     except Exception as exc:
         err = f"[TC-GRAPH] Threat-model parse failed: {exc}"
         logger.error(err, exc_info=True)

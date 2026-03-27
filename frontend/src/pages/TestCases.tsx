@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Progress } from "@/components/ui/progress";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TestTube, Loader2, Download, AlertCircle, CheckCircle, Info, RefreshCw, Brain, Clipboard, FileUp, History, FileText, X, Sparkles, Upload } from "lucide-react";
@@ -125,6 +126,8 @@ const TestCases = () => {
   const [isLoadingModels, setIsLoadingModels] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isGeneratingAgent, setIsGeneratingAgent] = useState(false);
+  const [tcProgress, setTcProgress] = useState(0);
+  const [tcAgentProgress, setTcAgentProgress] = useState(0);
   const [coverageThreshold, setCoverageThreshold] = useState(100); // % of threats that must have test cases
   const [rawOutput, setRawOutput] = useState<string>("");         // first-attempt LLM output from agent run
   const [tcReports, setTcReports] = useState<TCReport[]>([]);    // saved TC generation history
@@ -321,6 +324,7 @@ const TestCases = () => {
     }
 
     setIsGenerating(true);
+    setTcProgress(0);
     setCurrentPhase("Initializing async job...");
     setTestCases([]);
     setSummary(null);
@@ -406,6 +410,7 @@ const TestCases = () => {
           if (jobData.status === "completed" && jobData.result) {
             clearInterval(pollInterval);
             setIsGenerating(false);
+            setTcProgress(100);
             setCurrentPhase("Completed!");
             
             const resultData = jobData.result;
@@ -527,6 +532,7 @@ const TestCases = () => {
           } else if (jobData.status === "failed") {
             clearInterval(pollInterval);
             setIsGenerating(false);
+            setTcProgress(0);
             setCurrentPhase("Job Failed");
             
             await updateTestCaseReport(initialReport.id, {
@@ -564,7 +570,8 @@ const TestCases = () => {
     }
 
     setIsGeneratingAgent(true);
-    setCurrentPhase("[Agent] Initialising LangGraph pipeline…");
+    setTcAgentProgress(0);
+    setCurrentPhase("[Agent] Initialising Reflexion loop…");
     setTestCases([]);
     setSummary(null);
     setStreamingText("");
@@ -649,6 +656,7 @@ const TestCases = () => {
           if (jobData.status === "completed" && jobData.result) {
             clearInterval(pollInterval);
             setIsGeneratingAgent(false);
+            setTcAgentProgress(100);
             const retries: number = jobData.result.retries ?? 0;
             const covMeta = jobData.result.coverage ?? {};
             const covPct = covMeta.coverage_pct != null ? ` | ${covMeta.coverage_pct}% coverage` : "";
@@ -721,10 +729,12 @@ const TestCases = () => {
           } else if (jobData.status === "failed") {
             clearInterval(pollInterval);
             setIsGeneratingAgent(false);
+            setTcAgentProgress(0);
             setCurrentPhase("[Agent] Failed");
             await updateTestCaseReport(initialReport.id, { status: "failed", error: jobData.error });
             toast.error(`Agent job failed: ${jobData.error}`);
           } else {
+            setTcAgentProgress(jobData.progress ?? 0);
             setCurrentPhase(jobData.message ? `[Agent] ${jobData.message} (${jobData.progress ?? 0}%)` : `[Agent] Running… (${jobData.progress ?? 0}%)`);
           }
         } catch (err) {
@@ -1296,8 +1306,20 @@ const TestCases = () => {
                 )}
               </div>
 
-              {currentPhase && (
-                <div className="text-sm font-medium text-muted-foreground bg-muted p-2 rounded text-center animate-pulse">
+              {(isGenerating || isGeneratingAgent) && (
+                <div className="space-y-1">
+                  <Progress
+                    value={isGeneratingAgent ? tcAgentProgress : tcProgress}
+                    className="h-2"
+                  />
+                  <p className="text-xs text-muted-foreground flex items-center gap-1">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    {currentPhase}
+                  </p>
+                </div>
+              )}
+              {!isGenerating && !isGeneratingAgent && currentPhase && (
+                <div className="text-sm font-medium text-muted-foreground bg-muted p-2 rounded text-center">
                   {currentPhase}
                 </div>
               )}

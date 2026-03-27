@@ -1,8 +1,8 @@
 {
   "_comment": "TC pipeline tuning — edit here or via the Settings UI. Changes take effect on next job run (no restart needed).",
 
-  "parse_chunk_max_chars": 8000,
-  "parse_single_chunk_limit": 14000,
+  "parse_chunk_max_chars": 16000,
+  "parse_single_chunk_limit": 24000,
   "parse_max_output_tokens": 2048,
 
   "tc_max_tokens": 4096,

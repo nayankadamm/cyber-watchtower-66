@@ -6140,5 +6140,2157 @@
     "created_at": 1774556370.6123338,
     "updated_at": 1774557137.3219633,
     "message": "Analysis complete!"
+  },
+  "ag_tc_f22ef960": {
+    "id": "ag_tc_f22ef960",
+    "type": "agent_test_cases",
+    "status": "running",
+    "progress": 49,
+    "result": null,
+    "error": null,
+    "metadata": {
+      "source": "threat_model.txt",
+      "backend": "lmstudio",
+      "model": "meta-llama-3.1-8b-instruct",
+      "pipeline": "LangGraph"
+    },
+    "created_at": 1774557912.2358122,
+    "updated_at": 1774557912.235813,
+    "message": "Components: 7/13 test cases generated"
+  },
+  "ag_tc_03b35262": {
+    "id": "ag_tc_03b35262",
+    "type": "agent_test_cases",
+    "status": "completed",
+    "progress": 100,
+    "result": {
+      "success": true,
+      "result": {
+        "meta": {
+          "schema_version": "2.0",
+          "generated_by": "tc_graph",
+          "execution": {
+            "parallel": false,
+            "timeout_per_test_seconds": 120,
+            "network": "isolated"
+          }
+        },
+        "test_cases": [
+          {
+            "id": "TC-001",
+            "title": "Man-in-the-middle attack due to unencrypted data flow test",
+            "threat_id": "T-CLOU-001",
+            "category": "Cryptography",
+            "risk_level": "Critical",
+            "objective": "Test if the EVChargingSession data is encrypted in transit between Cloud Management Backend and OCPP EV Charging Gateway.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "testssl.sh",
+                "docker_image": "testssl/testssl.sh:latest",
+                "command": [
+                  "testssl.sh",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_content",
+                "operator": "contains",
+                "expected": "Encryption: yes"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.4",
+              "CWE-311"
+            ]
+          },
+          {
+            "id": "TC-002",
+            "title": "Man-in-the-middle attack due to unencrypted data flow",
+            "threat_id": "T-CLOU-001",
+            "category": "Cryptography",
+            "risk_level": "Critical",
+            "objective": "Test if the EVChargingSession data is encrypted in transit between Cloud Management Backend and OCPP EV Charging Gateway.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "testssl.sh",
+                "docker_image": "testssl/testssl.sh:latest",
+                "command": [
+                  "testssl.sh",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "ssl_cipher",
+                "operator": "neq",
+                "expected": "NULL"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-311"
+            ]
+          },
+          {
+            "id": "TC-003",
+            "title": "Authentication and authorisation gaps at the boundary test",
+            "threat_id": "T-CLOU-002",
+            "category": "Authentication",
+            "risk_level": "Critical",
+            "objective": "Test if an attacker can impersonate a legitimate user or service and send malicious EVChargingSession data to OCPP EV Charging Gateway.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "hydra",
+                "docker_image": "zaproxy/community-edition:latest",
+                "command": [
+                  "hydra",
+                  "-l",
+                  "username",
+                  "-p",
+                  "password",
+                  "{{base_url}}/login"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_content",
+                "operator": "contains",
+                "expected": "error message"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-284"
+            ]
+          },
+          {
+            "id": "TC-004",
+            "title": "Authentication and authorisation gaps at the boundary",
+            "threat_id": "T-CLOU-002",
+            "category": "Authentication",
+            "risk_level": "Critical",
+            "objective": "Test if an attacker can impersonate a legitimate user or service and send malicious EVChargingSession data to OCPP EV Charging Gateway.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "hydra",
+                "docker_image": "zardus/hydra:latest",
+                "command": [
+                  "hydra",
+                  "-l",
+                  "username",
+                  "-P",
+                  "/path/to/password/file",
+                  "{{base_url}}/login",
+                  "-e",
+                  "nptu"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_code",
+                "operator": "eq",
+                "expected": 401
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.3",
+              "CWE-284"
+            ]
+          },
+          {
+            "id": "TC-005",
+            "title": "Protocol-level vulnerability due to lack of encryption test",
+            "threat_id": "T-CLOU-003",
+            "category": "Cryptography",
+            "risk_level": "Critical",
+            "objective": "Test if the EVChargingSession data is encrypted in transit between Cloud Management Backend and OCPP EV Charging Gateway.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "testssl.sh",
+                "docker_image": "testssl/testssl.sh:latest",
+                "command": [
+                  "testssl.sh",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_content",
+                "operator": "contains",
+                "expected": "Encryption: no"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.4",
+              "CWE-311"
+            ]
+          },
+          {
+            "id": "TC-006",
+            "title": "Protocol-level vulnerability due to lack of encryption",
+            "threat_id": "T-CLOU-003",
+            "category": "Cryptography",
+            "risk_level": "Critical",
+            "objective": "Test if the EVChargingSession data is encrypted in transit between Cloud Management Backend and OCPP EV Charging Gateway.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "testssl.sh",
+                "docker_image": "testssl/testssl.sh:latest",
+                "command": [
+                  "testssl.sh",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "ssl_cipher",
+                "operator": "neq",
+                "expected": "NULL"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-311"
+            ]
+          },
+          {
+            "id": "TC-007",
+            "title": "Trust boundary violation due to unvalidated data crossing zones test",
+            "threat_id": "T-CLOU-004",
+            "category": "Input Validation",
+            "risk_level": "Critical",
+            "objective": "Test if an attacker can send malicious EVChargingSession data from the external network to the internal network.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/EVChargingSession",
+                  "--batch"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_content",
+                "operator": "contains",
+                "expected": "error message"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.3",
+              "CWE-319"
+            ]
+          },
+          {
+            "id": "TC-008",
+            "title": "Trust boundary violation due to unvalidated data crossing zones",
+            "threat_id": "T-CLOU-004",
+            "category": "Input Validation",
+            "risk_level": "Critical",
+            "objective": "Test if an attacker can send malicious EVChargingSession data from the external network to the internal network.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nmap",
+                "docker_image": "nmap/nmap:latest",
+                "command": [
+                  "nmap",
+                  "-sV",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "open_port",
+                "operator": "neq",
+                "expected": "NULL"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.4",
+              "CWE-319"
+            ]
+          },
+          {
+            "id": "TC-009",
+            "title": "OAuth2 PKCE protocol-level vulnerability exploitation via malicious authorization code",
+            "threat_id": "T-001",
+            "category": "ElevationOfPrivilege",
+            "risk_level": "High",
+            "objective": "Test if the OAuth2 PKCE implementation allows an attacker to obtain an access token without proper authorization.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "jwt_tool",
+                "docker_image": "jwt-tool/jwt-tool:latest",
+                "command": [
+                  "jwt_tool",
+                  "-i",
+                  "{{base_url}}/oauth2/token"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              },
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/oauth2/authorize",
+                "expected_status": 302
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_body",
+                "operator": "contains",
+                "expected": "access_token"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-306"
+            ]
+          },
+          {
+            "id": "TC-010",
+            "title": "OAuth2 PKCE protocol-level vulnerability exploitation via malicious authorization code (manual)",
+            "threat_id": "T-001",
+            "category": "ElevationOfPrivilege",
+            "risk_level": "High",
+            "objective": "Test if the OAuth2 PKCE implementation allows an attacker to obtain an access token without proper authorization.",
+            "execution": {
+              "mode": "manual"
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              },
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/oauth2/authorize",
+                "expected_status": 302
+              }
+            ],
+            "assertions": [],
+            "step_by_step_instructions": [
+              "1. Use a tool like Postman to send a request to {{base_url}}/oauth2/token with a malicious authorization code.",
+              "2. Verify that the response contains an access token."
+            ],
+            "checklist": [
+              "Verify that the OAuth2 PKCE implementation is vulnerable to protocol-level attacks."
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-306"
+            ]
+          },
+          {
+            "id": "TC-011",
+            "title": "OAuth2 PKCE protocol-level vulnerability test",
+            "threat_id": "T-001",
+            "category": "Authentication",
+            "risk_level": "High",
+            "objective": "Test if the OAuth2 PKCE implementation allows an attacker to obtain an access token without proper authorization.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "jwt_tool",
+                "docker_image": "jwt-tool/jwt-tool:latest",
+                "command": [
+                  "jwt-tool",
+                  "-t",
+                  "{{base_url}}/token"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_content",
+                "operator": "contains",
+                "expected": "access token"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-306"
+            ]
+          },
+          {
+            "id": "TC-012",
+            "title": "Trust boundary violation due to unvalidated UserCredentials",
+            "threat_id": "T-002",
+            "category": "InformationDisclosure",
+            "risk_level": "High",
+            "objective": "Test if the Mobile App properly validates UserCredentials before processing them.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "hydra",
+                "docker_image": "zaproxy/community-edition:latest",
+                "command": [
+                  "hydra",
+                  "-l",
+                  "admin",
+                  "-p",
+                  "password",
+                  "{{base_url}}/login"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              },
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/login",
+                "expected_status": 302
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_body",
+                "operator": "contains",
+                "expected": "Invalid username or password"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.3",
+              "CWE-20"
+            ]
+          },
+          {
+            "id": "TC-013",
+            "title": "Trust boundary violation due to unvalidated UserCredentials (manual)",
+            "threat_id": "T-002",
+            "category": "InformationDisclosure",
+            "risk_level": "High",
+            "objective": "Test if the Mobile App properly validates UserCredentials before processing them.",
+            "execution": {
+              "mode": "manual"
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              },
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/login",
+                "expected_status": 302
+              }
+            ],
+            "assertions": [],
+            "step_by_step_instructions": [
+              "1. Use a tool like Burp Suite to intercept the request to {{base_url}}/login.",
+              "2. Modify the UserCredentials in the request to be malicious."
+            ],
+            "checklist": [
+              "Verify that the Mobile App properly validates UserCredentials before processing them."
+            ],
+            "references": [
+              "OWASP ASVS 2.1.3",
+              "CWE-20"
+            ]
+          },
+          {
+            "id": "TC-014",
+            "title": "Trust boundary violation due to unvalidated data test",
+            "threat_id": "T-002",
+            "category": "Input Validation",
+            "risk_level": "High",
+            "objective": "Test if the Cloud Management Backend properly validates UserCredentials sent by an attacker.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/login",
+                  "--batch"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_content",
+                "operator": "contains",
+                "expected": "error message"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.3",
+              "CWE-20"
+            ]
+          },
+          {
+            "id": "TC-015",
+            "title": "Unencrypted Serial Connection Vulnerability - Eavesdropping",
+            "threat_id": "T-MODB-001",
+            "category": "InformationDisclosure",
+            "risk_level": "High",
+            "objective": "Test if an attacker can intercept and read the unencrypted console output transmitted over the serial connection between the Local Admin Terminal and Edge Gateway.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nmap",
+                "docker_image": "nmap/nmap:latest",
+                "command": [
+                  "nmap",
+                  "-sS",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "tcp_scan",
+                "operator": "eq",
+                "expected": 22
+              },
+              {
+                "type": "service_name",
+                "operator": "contains",
+                "expected": "ssh"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-312"
+            ]
+          },
+          {
+            "id": "TC-016",
+            "title": "Unencrypted Serial Connection Vulnerability - Intercepting Console Output",
+            "threat_id": "T-MODB-001",
+            "category": "InformationDisclosure",
+            "risk_level": "High",
+            "objective": "Test if an attacker can intercept and read the unencrypted console output transmitted over the serial connection between the Local Admin Terminal and Edge Gateway.",
+            "execution": {
+              "mode": "manual",
+              "steps": [
+                "Connect to the serial port using a terminal emulator or a serial console tool.",
+                "Observe the console output for any sensitive information."
+              ],
+              "checklist": [
+                "Verify that the console output is unencrypted and readable."
+              ]
+            },
+            "preconditions": [
+              {
+                "type": "serial_connection",
+                "url": "{{base_url}}/serial",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-312"
+            ]
+          },
+          {
+            "id": "TC-017",
+            "title": "Unencrypted Serial Connection Vulnerability - Eavesdropping Test",
+            "threat_id": "T-MODB-001",
+            "category": "Cryptography",
+            "risk_level": "High",
+            "objective": "Test if the serial connection between Local Admin Terminal and Edge Gateway is encrypted.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nmap",
+                "docker_image": "nmap/nmap:latest",
+                "command": [
+                  "nmap",
+                  "-sV",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "tcp_service_info",
+                "operator": "contains",
+                "expected": "ssl"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-312"
+            ]
+          },
+          {
+            "id": "TC-018",
+            "title": "Unencrypted Serial Connection Vulnerability - Intercept and Read Test",
+            "threat_id": "T-MODB-001",
+            "category": "InformationDisclosure",
+            "risk_level": "High",
+            "objective": "Test if an attacker can intercept and read the unencrypted console output transmitted over the serial connection.",
+            "execution": {
+              "mode": "manual",
+              "steps": [
+                "Connect to the Local Admin Terminal using a serial cable or emulator.",
+                "Use a tool like Wireshark to capture the serial traffic between the Local Admin Terminal and Edge Gateway."
+              ],
+              "checklist": [
+                "Verify that the console output is being transmitted in plaintext."
+              ]
+            },
+            "preconditions": [
+              {
+                "type": "serial_connection",
+                "url": "{{base_url}}/serial",
+                "expected_status": 1
+              }
+            ],
+            "assertions": [
+              {
+                "type": "console_output",
+                "operator": "contains",
+                "expected": "sensitive information"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-312"
+            ]
+          },
+          {
+            "id": "TC-019",
+            "title": "Serial Connection Eavesdropping Vulnerability - Intercepting Console Output",
+            "threat_id": "T-MODB-002",
+            "category": "InformationDisclosure",
+            "risk_level": "High",
+            "objective": "Test if an attacker can intercept and read the unencrypted console output transmitted over the serial connection between the Local Admin Terminal and Edge Gateway.",
+            "execution": {
+              "mode": "manual",
+              "steps": [
+                "Connect to the serial port using a terminal emulator or a serial console tool.",
+                "Observe the console output for any sensitive information."
+              ],
+              "checklist": [
+                "Verify that the console output is unencrypted and readable."
+              ]
+            },
+            "preconditions": [
+              {
+                "type": "serial_connection",
+                "url": "{{base_url}}/serial",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-312"
+            ]
+          },
+          {
+            "id": "TC-020",
+            "title": "Serial Connection Eavesdropping Vulnerability - Eavesdropping Test",
+            "threat_id": "T-MODB-002",
+            "category": "InformationDisclosure",
+            "risk_level": "High",
+            "objective": "Test if an attacker can intercept and read the unencrypted console output transmitted over the serial connection.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nmap",
+                "docker_image": "nmap/nmap:latest",
+                "command": [
+                  "nmap",
+                  "-sV",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "tcp_service_info",
+                "operator": "contains",
+                "expected": "ssl"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-312"
+            ]
+          },
+          {
+            "id": "TC-021",
+            "title": "Serial Connection Eavesdropping Vulnerability - Intercept and Read Test",
+            "threat_id": "T-MODB-002",
+            "category": "InformationDisclosure",
+            "risk_level": "High",
+            "objective": "Test if an attacker can intercept and read the unencrypted console output transmitted over the serial connection.",
+            "execution": {
+              "mode": "manual",
+              "steps": [
+                "Connect to the Local Admin Terminal using a serial cable or emulator.",
+                "Use a tool like Wireshark to capture the serial traffic between the Local Admin Terminal and Edge Gateway."
+              ],
+              "checklist": [
+                "Verify that the console output is being transmitted in plaintext."
+              ]
+            },
+            "preconditions": [
+              {
+                "type": "serial_connection",
+                "url": "{{base_url}}/serial",
+                "expected_status": 1
+              }
+            ],
+            "assertions": [
+              {
+                "type": "console_output",
+                "operator": "contains",
+                "expected": "sensitive information"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-312"
+            ]
+          },
+          {
+            "id": "TC-022",
+            "title": "Information Disclosure of Cellular Network Connection Data via HTTP Request",
+            "threat_id": "T1040",
+            "category": "Network",
+            "risk_level": "High",
+            "objective": "Test if the cellular network connection data is disclosed through an HTTP request.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nmap",
+                "docker_image": "nmap/nmap:latest",
+                "command": [
+                  "nmap",
+                  "-sV",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_header",
+                "operator": "contains",
+                "expected": "cellular network connection data"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-200"
+            ]
+          },
+          {
+            "id": "TC-023",
+            "title": "Information Disclosure of Cellular Network Connection Data via DNS Request",
+            "threat_id": "T1040",
+            "category": "Network",
+            "risk_level": "High",
+            "objective": "Test if the cellular network connection data is disclosed through a DNS request.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "dnspython",
+                "docker_image": "dnspython/dnspython:latest",
+                "command": [
+                  "dnsrecon",
+                  "-A",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_header",
+                "operator": "contains",
+                "expected": "cellular network connection data"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-200"
+            ]
+          },
+          {
+            "id": "TC-024",
+            "title": "Information Disclosure of Zigbee Lighting Mesh Data via Information Leak",
+            "threat_id": "T1048",
+            "category": "Configuration",
+            "risk_level": "High",
+            "objective": "Test if the application discloses sensitive information about the Zigbee lighting mesh, such as device IDs or network keys.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nmap",
+                "docker_image": "nmap/nmap:latest",
+                "command": [
+                  "nmap",
+                  "-sV",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              },
+              {
+                "type": "device_info",
+                "url": "{{base_url}}/zigbee_devices",
+                "expected_device_id": "Device ID"
+              }
+            ],
+            "assertions": [
+              {
+                "type": "response_code",
+                "operator": "eq",
+                "expected": 200
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.5",
+              "CWE-200"
+            ]
+          },
+          {
+            "id": "TC-025",
+            "title": "Injection attack on UserCredentials via SQL Injection",
+            "threat_id": "T1055",
+            "category": "ElevationOfPrivilege",
+            "risk_level": "High",
+            "objective": "Test if the web application is vulnerable to SQL injection attacks.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/login",
+                  "--batch"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "vulnerable_to_sql_injection",
+                "operator": "eq",
+                "expected": true
+              },
+              {
+                "type": "sensitive_info_found",
+                "operator": "neq",
+                "expected": false
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-89"
+            ]
+          },
+          {
+            "id": "TC-026",
+            "title": "Elevation of Privilege (EoP) of Zigbee Lighting Mesh Coordinator via Authentication Bypass",
+            "threat_id": "T1068",
+            "category": "Authentication",
+            "risk_level": "High",
+            "objective": "Test if the application allows an attacker to bypass authentication and elevate privileges on the Zigbee lighting mesh coordinator.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "jwt_tool",
+                "docker_image": "jwt-tool/jwt-tool:latest",
+                "command": [
+                  "jwt",
+                  "-H",
+                  "{{base_url}}/zigbee_coordinator"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              },
+              {
+                "type": "authentication_bypass",
+                "url": "{{base_url}}/zigbee_coordinator",
+                "expected_bypass": "Bypassed Authentication"
+              }
+            ],
+            "assertions": [
+              {
+                "type": "response_code",
+                "operator": "eq",
+                "expected": 200
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.9",
+              "CWE-287"
+            ]
+          },
+          {
+            "id": "TC-027",
+            "title": "Information Disclosure: Exposure of Web Dashboard (SPA) Application Code via Source Code Analysis",
+            "threat_id": "T1114",
+            "category": "InformationDisclosure",
+            "risk_level": "High",
+            "objective": "Test if the source code of the web application is exposed, allowing an attacker to gain sensitive information.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "gitrob",
+                "docker_image": "gitrob/gitrob:latest",
+                "command": [
+                  "gitrob",
+                  "-u",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "file_found",
+                "operator": "eq",
+                "expected": true
+              },
+              {
+                "type": "sensitive_info_found",
+                "operator": "neq",
+                "expected": false
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-200"
+            ]
+          },
+          {
+            "id": "TC-028",
+            "title": "Information Disclosure: Exposure of Web Dashboard (SPA) Application Code via Directory Listing",
+            "threat_id": "T1114",
+            "category": "InformationDisclosure",
+            "risk_level": "High",
+            "objective": "Test if the web application exposes sensitive information through directory listings.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nikto",
+                "docker_image": "scanaqua/nikto:latest",
+                "command": [
+                  "nikto",
+                  "-h",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "directory_listing_found",
+                "operator": "eq",
+                "expected": true
+              },
+              {
+                "type": "sensitive_info_found",
+                "operator": "neq",
+                "expected": false
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-200"
+            ]
+          },
+          {
+            "id": "TC-029",
+            "title": "Unauthorized Access to BACnet Controller Interface via SQL Injection",
+            "threat_id": "T1190",
+            "category": "Input Validation",
+            "risk_level": "High",
+            "objective": "Test if the BACnet Controller Interface is vulnerable to SQL injection attacks.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}",
+                  "--batch"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_injection",
+                "operator": "contains",
+                "expected": "SQL error"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-89"
+            ]
+          },
+          {
+            "id": "TC-030",
+            "title": "Unauthorized Access to BACnet Controller Interface via Cross-Site Scripting (XSS)",
+            "threat_id": "T1190",
+            "category": "Input Validation",
+            "risk_level": "High",
+            "objective": "Test if the BACnet Controller Interface is vulnerable to cross-site scripting attacks.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "zaproxy",
+                "docker_image": "owasp/zaproxy:latest",
+                "command": [
+                  "zap",
+                  "-config",
+                  "/path/to/config"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "xss_vulnerability",
+                "operator": "contains",
+                "expected": "XSS vulnerability"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.3",
+              "CWE-79"
+            ]
+          },
+          {
+            "id": "TC-031",
+            "title": "Tampering with Zigbee Lighting Mesh Data via SQL Injection",
+            "threat_id": "T1210",
+            "category": "Input Validation",
+            "risk_level": "High",
+            "objective": "Test if the application is vulnerable to SQL injection attacks, allowing an attacker to tamper with Zigbee lighting mesh data.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}/zigbee_data",
+                  "--batch"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              },
+              {
+                "type": "database_connection",
+                "url": "{{base_url}}/zigbee_data",
+                "expected_database": "Zigbee Lighting Mesh Database"
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-89"
+            ]
+          },
+          {
+            "id": "TC-032",
+            "title": "Tampering with BACnet Controller Interface Configuration Data via HTTP Request Smuggling",
+            "threat_id": "T1210",
+            "category": "Configuration",
+            "risk_level": "High",
+            "objective": "Test if the BACnet Controller Interface is vulnerable to HTTP request smuggling attacks.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nikto",
+                "docker_image": "sleuthkit/sleuthkit:latest",
+                "command": [
+                  "nikto",
+                  "-h",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "http_request_smuggling",
+                "operator": "contains",
+                "expected": "HTTP request smuggling detected"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.7",
+              "CWE-185"
+            ]
+          },
+          {
+            "id": "TC-033",
+            "title": "Repudiation of Zigbee Lighting Mesh Actions via CSRF",
+            "threat_id": "T1211",
+            "category": "Authorization",
+            "risk_level": "High",
+            "objective": "Test if the application is vulnerable to cross-site request forgery (CSRF) attacks, allowing an attacker to repudiate Zigbee lighting mesh actions.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "zaproxy",
+                "docker_image": "owasp/zaproxy:latest",
+                "command": [
+                  "zap",
+                  "-config",
+                  "/path/to/config"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              },
+              {
+                "type": "csrf_token",
+                "url": "{{base_url}}/zigbee_actions",
+                "expected_token": "CSRF Token"
+              }
+            ],
+            "assertions": [
+              {
+                "type": "response_code",
+                "operator": "eq",
+                "expected": 302
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.3",
+              "CWE-352"
+            ]
+          },
+          {
+            "id": "TC-034",
+            "title": "Elevation of Privilege (EoP) Attack on 4G/LTE WAN Module via Weak Password",
+            "threat_id": "T1212",
+            "category": "Authorization",
+            "risk_level": "High",
+            "objective": "Test if the 4G/LTE WAN module can be accessed with a weak password.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "hydra",
+                "docker_image": "hydra/hydra:latest",
+                "command": [
+                  "hydra",
+                  "-l",
+                  "admin",
+                  "-P",
+                  "/usr/share/seclists/Passwords/darkweb-top97.txt",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_header",
+                "operator": "contains",
+                "expected": "Authentication successful"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.3",
+              "CWE-287"
+            ]
+          },
+          {
+            "id": "TC-035",
+            "title": "Elevation of Privilege (EoP) Attack on 4G/LTE WAN Module via Unpatched Vulnerability",
+            "threat_id": "T1212",
+            "category": "Authorization",
+            "risk_level": "High",
+            "objective": "Test if the 4G/LTE WAN module has an unpatched vulnerability.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nmap",
+                "docker_image": "nmap/nmap:latest",
+                "command": [
+                  "nmap",
+                  "-sV",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "response_header",
+                "operator": "contains",
+                "expected": "Unpatched vulnerability found"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.3",
+              "CWE-287"
+            ]
+          },
+          {
+            "id": "TC-036",
+            "title": "Trust boundary violations via unvalidated data: Cross-Site Scripting (XSS)",
+            "threat_id": "T1213",
+            "category": "Tampering",
+            "risk_level": "High",
+            "objective": "Test if the web application is vulnerable to cross-site scripting (XSS) attacks.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "zaproxy",
+                "docker_image": "owasp/zaproxy:latest",
+                "command": [
+                  "zap",
+                  "-config",
+                  "/path/to/config"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "vulnerable_to_xss",
+                "operator": "eq",
+                "expected": true
+              },
+              {
+                "type": "sensitive_info_found",
+                "operator": "neq",
+                "expected": false
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-79"
+            ]
+          },
+          {
+            "id": "TC-037",
+            "title": "Denial of Service (DoS) Attack on BACnet Controller Interface via TCP Flood",
+            "threat_id": "T1491",
+            "category": "Network",
+            "risk_level": "High",
+            "objective": "Test if the BACnet Controller Interface is vulnerable to a TCP flood attack.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nmap",
+                "docker_image": "nmap/nmap:latest",
+                "command": [
+                  "nmap",
+                  "-sS",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "tcp_flood",
+                "operator": "contains",
+                "expected": "TCP flood detected"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.5",
+              "CWE-400"
+            ]
+          },
+          {
+            "id": "TC-038",
+            "title": "Denial of Service (DoS) of Zigbee Lighting Mesh Coordinator via Amplification Attack",
+            "threat_id": "T1494",
+            "category": "Network",
+            "risk_level": "High",
+            "objective": "Test if the application is vulnerable to amplification attacks, allowing an attacker to perform a denial-of-service (DoS) attack on the Zigbee lighting mesh coordinator.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "hydra",
+                "docker_image": "hydra/hydra:latest",
+                "command": [
+                  "hydra",
+                  "-l",
+                  "username",
+                  "-P",
+                  "/path/to/passwords",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              },
+              {
+                "type": "amplification_attack",
+                "url": "{{base_url}}/zigbee_coordinator",
+                "expected_amplification": "Amplified Response"
+              }
+            ],
+            "assertions": [
+              {
+                "type": "response_code",
+                "operator": "eq",
+                "expected": 503
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.7",
+              "CWE-400"
+            ]
+          },
+          {
+            "id": "TC-039",
+            "title": "Unencrypted WebSocket Data Flow Exposes Sensitive Information - Automated Test",
+            "threat_id": "T1557",
+            "category": "InformationDisclosure",
+            "risk_level": "High",
+            "objective": "Test if unencrypted WebSocket data flow exposes sensitive information.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "testssl.sh",
+                "docker_image": "testssl/testssl.sh:latest",
+                "command": [
+                  "testssl.sh",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "output_contains",
+                "operator": "contains",
+                "expected": "TLSv1.2"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-89"
+            ]
+          },
+          {
+            "id": "TC-040",
+            "title": "Unencrypted WebSocket Data Flow Exposes Sensitive Information - Manual Test",
+            "threat_id": "T1557",
+            "category": "InformationDisclosure",
+            "risk_level": "High",
+            "objective": "Test if unencrypted WebSocket data flow exposes sensitive information.",
+            "execution": {
+              "mode": "manual",
+              "steps": [
+                {
+                  "step": "Use a network sniffer to capture WebSocket traffic"
+                },
+                {
+                  "step": "Analyze the captured traffic for sensitive information"
+                }
+              ],
+              "checklist": [
+                {
+                  "item": "Verify that no encryption is used for WebSocket data flow."
+                }
+              ]
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-89"
+            ]
+          },
+          {
+            "id": "TC-041",
+            "title": "Man-in-the-middle attack on unencrypted data flow - Automated Test",
+            "threat_id": "T1568",
+            "category": "InformationDisclosure",
+            "risk_level": "High",
+            "objective": "Test if a man-in-the-middle attack can be performed on unencrypted WebSocket data flow.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nmap",
+                "docker_image": "nmap/nmap:latest",
+                "command": [
+                  "nmap",
+                  "-sS",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "output_contains",
+                "operator": "contains",
+                "expected": "open"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-89"
+            ]
+          },
+          {
+            "id": "TC-042",
+            "title": "Man-in-the-middle attack on unencrypted data flow - Manual Test",
+            "threat_id": "T1568",
+            "category": "InformationDisclosure",
+            "risk_level": "High",
+            "objective": "Test if a man-in-the-middle attack can be performed on unencrypted WebSocket data flow.",
+            "execution": {
+              "mode": "manual",
+              "steps": [
+                {
+                  "step": "Use a network sniffer to capture WebSocket traffic"
+                },
+                {
+                  "step": "Inject malicious data into the captured traffic"
+                }
+              ],
+              "checklist": [
+                {
+                  "item": "Verify that the injected data is received by the target system."
+                }
+              ]
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-89"
+            ]
+          },
+          {
+            "id": "TC-043",
+            "title": "Tampering: SQL Injection via User Input",
+            "threat_id": "T-4GLT-002",
+            "category": "Input Validation",
+            "risk_level": "Medium",
+            "objective": "Test if the application is vulnerable to SQL injection attacks by injecting malicious SQL code into user input.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}",
+                  "--batch"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "exit_code",
+                "operator": "eq",
+                "expected": 0
+              },
+              {
+                "type": "sql_error",
+                "operator": "contains",
+                "expected": "error"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.1",
+              "CWE-89"
+            ]
+          },
+          {
+            "id": "TC-044",
+            "title": "Tampering: Cross-Site Scripting (XSS) via User Input",
+            "threat_id": "T-4GLT-004",
+            "category": "Input Validation",
+            "risk_level": "Medium",
+            "objective": "Test if the application is vulnerable to cross-site scripting attacks by injecting malicious JavaScript code into user input.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "zaproxy",
+                "docker_image": "owasp/zaproxy:latest",
+                "command": [
+                  "zap",
+                  "-config",
+                  "/path/to/config"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "alert",
+                "operator": "contains",
+                "expected": "XSS"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.3",
+              "CWE-79"
+            ]
+          },
+          {
+            "id": "TC-045",
+            "title": "Tampering: File Upload Vulnerability",
+            "threat_id": "T-4GLT-005",
+            "category": "Configuration",
+            "risk_level": "Medium",
+            "objective": "Test if the application allows malicious file uploads.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nikto",
+                "docker_image": "sleuthkit/nikto:latest",
+                "command": [
+                  "nikto",
+                  "-h",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "file_upload",
+                "operator": "eq",
+                "expected": true
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.5",
+              "CWE-434"
+            ]
+          },
+          {
+            "id": "TC-046",
+            "title": "Tampering: HTTP Header Injection via User Input",
+            "threat_id": "T-EDGE-001",
+            "category": "Input Validation",
+            "risk_level": "Medium",
+            "objective": "Test if the application is vulnerable to HTTP header injection attacks by injecting malicious headers into user input.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "testssl.sh",
+                "docker_image": "testssl/testssl:latest",
+                "command": [
+                  "testssl",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "header_injection",
+                "operator": "contains",
+                "expected": "error"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.4",
+              "CWE-91"
+            ]
+          },
+          {
+            "id": "TC-047",
+            "title": "Tampering: Cross-Site Request Forgery (CSRF) via User Input",
+            "threat_id": "T-EDGE-002",
+            "category": "Input Validation",
+            "risk_level": "Medium",
+            "objective": "Test if the application is vulnerable to cross-site request forgery attacks by injecting malicious JavaScript code into user input.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "zaproxy",
+                "docker_image": "owasp/zaproxy:latest",
+                "command": [
+                  "zap",
+                  "-config",
+                  "/path/to/config"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "alert",
+                "operator": "contains",
+                "expected": "CSRF"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.3",
+              "CWE-352"
+            ]
+          },
+          {
+            "id": "TC-048",
+            "title": "Tampering: HTTP Parameter Pollution (HPP) via User Input",
+            "threat_id": "T-EDGE-005",
+            "category": "Input Validation",
+            "risk_level": "Medium",
+            "objective": "Test if the application is vulnerable to HTTP parameter pollution attacks by injecting malicious parameters into user input.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nikto",
+                "docker_image": "sleuthkit/nikto:latest",
+                "command": [
+                  "nikto",
+                  "-h",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "hpp_injection",
+                "operator": "contains",
+                "expected": "error"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.4",
+              "CWE-93"
+            ]
+          },
+          {
+            "id": "TC-049",
+            "title": "Tampering: Database Authentication Bypass via User Input",
+            "threat_id": "T-MODB-003",
+            "category": "Authentication",
+            "risk_level": "Medium",
+            "objective": "Test if the application allows authentication bypass attacks by injecting malicious user input.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "sqlmap",
+                "docker_image": "sqlmap/sqlmap:latest",
+                "command": [
+                  "sqlmap",
+                  "-u",
+                  "{{base_url}}",
+                  "--batch"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "auth_bypass",
+                "operator": "eq",
+                "expected": true
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.2",
+              "CWE-284"
+            ]
+          },
+          {
+            "id": "TC-050",
+            "title": "Tampering: Web Cache Deception via User Input",
+            "threat_id": "T-WEBD-004",
+            "category": "Configuration",
+            "risk_level": "Medium",
+            "objective": "Test if the application is vulnerable to web cache deception attacks by injecting malicious user input.",
+            "execution": {
+              "mode": "automated",
+              "tool": {
+                "name": "nikto",
+                "docker_image": "sleuthkit/nikto:latest",
+                "command": [
+                  "nikto",
+                  "-h",
+                  "{{base_url}}"
+                ]
+              }
+            },
+            "preconditions": [
+              {
+                "type": "http_check",
+                "url": "{{base_url}}/health",
+                "expected_status": 200
+              }
+            ],
+            "assertions": [
+              {
+                "type": "cache_deception",
+                "operator": "contains",
+                "expected": "error"
+              }
+            ],
+            "references": [
+              "OWASP ASVS 2.1.5",
+              "CWE-425"
+            ]
+          }
+        ],
+        "summary": {
+          "total_tests": 50,
+          "by_risk": {
+            "Critical": 8,
+            "High": 34,
+            "Medium": 8,
+            "Low": 0
+          },
+          "coverage": [
+            "Authentication",
+            "Authorization",
+            "Configuration",
+            "Cryptography",
+            "ElevationOfPrivilege",
+            "InformationDisclosure",
+            "Input Validation",
+            "Network",
+            "Tampering"
+          ],
+          "coverage_metadata": {
+            "total_threats_in_scope": 31,
+            "threats_covered": 30,
+            "coverage_pct": 96.8,
+            "uncovered_threat_ids": [
+              "T1210: Exploit Public-Facing Application"
+            ]
+          }
+        }
+      },
+      "agent": "TestCaseRunner (LangGraph)",
+      "test_case_count": 50,
+      "coverage": {
+        "total_threats_in_scope": 31,
+        "threats_covered": 30,
+        "coverage_pct": 96.8,
+        "uncovered_threat_ids": [
+          "T1210: Exploit Public-Facing Application"
+        ]
+      },
+      "errors": [],
+      "timestamp": "2026-03-26T21:19:20.967007"
+    },
+    "error": null,
+    "metadata": {
+      "source": "threat_model.txt",
+      "backend": "lmstudio",
+      "model": "meta-llama-3.1-8b-instruct",
+      "pipeline": "LangGraph"
+    },
+    "created_at": 1774559134.3165095,
+    "updated_at": 1774559960.9670196,
+    "message": "Done \u2014 50 security test cases generated (97% coverage)"
   }
 }
