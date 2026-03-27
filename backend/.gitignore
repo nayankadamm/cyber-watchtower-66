@@ -37,3 +37,6 @@ htmlcov/
 
 # SQLMap scanner tool (copied from local installation for Docker build)
 sqlmap_scanner/sqlmap/
+
+# Runtime data (AI job state — written by the backend at runtime)
+data/

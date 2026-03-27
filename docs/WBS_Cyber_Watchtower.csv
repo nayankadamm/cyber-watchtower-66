@@ -1,0 +1,242 @@
+WBS ID,Phase,Category,Task,Sub-Task,Status,% Complete,Start Date,End Date,Assignee,Priority,Notes
+1,Phase 1: Foundation & Setup,,,,,,,,,,
+1.1,Phase 1,Prerequisites,System Prerequisites Setup,,Completed,100%,2025-11-12,2025-11-12,,High,Python 3.12 / Docker 28.5 / PostgreSQL 16 / Redis / Git verified
+1.1.1,Phase 1,Prerequisites,System Prerequisites Setup,Install Python 3.12+,Completed,100%,2025-11-12,2025-11-12,,High,
+1.1.2,Phase 1,Prerequisites,System Prerequisites Setup,Install Docker Engine,Completed,100%,2025-11-12,2025-11-12,,High,
+1.1.3,Phase 1,Prerequisites,System Prerequisites Setup,Install PostgreSQL client tools,Completed,100%,2025-11-12,2025-11-12,,High,
+1.1.4,Phase 1,Prerequisites,System Prerequisites Setup,Install Redis (Docker image),Completed,100%,2025-11-12,2025-11-12,,High,
+1.1.5,Phase 1,Prerequisites,System Prerequisites Setup,Configure Git & VS Code,Completed,100%,2025-11-12,2025-11-12,,High,
+1.2,Phase 1,Documentation,Initial Documentation,,Completed,100%,2025-11-12,2025-11-13,,Medium,PREREQUISITES_CHECK / SETUP_GUIDE / WORKFLOW_DETAILED / build_flow
+1.3,Phase 1,Frontend,Frontend Scaffolding (Vite + React + shadcn/ui),,Completed,100%,2025-11-12,2025-11-12,,High,Lovable-generated starter with 40+ shadcn/ui components
+1.3.1,Phase 1,Frontend,Frontend Scaffolding,Dashboard page design,Completed,100%,2025-11-12,2025-11-12,,High,
+1.3.2,Phase 1,Frontend,Frontend Scaffolding,ScanInput / ActiveScans / VulnerabilityChart components,Completed,100%,2025-11-12,2025-11-12,,High,
+1.3.3,Phase 1,Frontend,Frontend Scaffolding,Tailwind CSS + shadcn/ui setup,Completed,100%,2025-11-12,2025-11-12,,High,
+,,,,,,,,,,,,
+2,Phase 2: Backend Skeleton,,,,,,,,,,
+2.1,Phase 2,Backend,Project Structure & FastAPI Setup,,Completed,100%,2025-11-13,2025-11-13,,High,main.py with root / health / info endpoints
+2.2,Phase 2,Backend,Core Dependencies Installation,,Completed,100%,2025-11-13,2025-11-13,,High,FastAPI / Uvicorn / Pydantic / python-dotenv
+2.3,Phase 2,Backend,CORS Middleware Configuration,,Completed,100%,2025-11-13,2025-11-13,,High,Allows localhost:5173 / 3000 / 8080
+2.4,Phase 2,Backend,Environment Variable Setup (.env),,Completed,100%,2025-11-13,2025-11-13,,High,
+,,,,,,,,,,,,
+3,Phase 3: Authentication,,,,,,,,,,
+3.1,Phase 3,Backend,JWT Authentication System,,Completed,100%,2025-11-14,2025-11-17,,Critical,python-jose + bcrypt; 30-min token expiry
+3.1.1,Phase 3,Backend,JWT Authentication System,POST /api/v1/auth/register,Completed,100%,2025-11-14,2025-11-14,,Critical,
+3.1.2,Phase 3,Backend,JWT Authentication System,POST /api/v1/auth/login,Completed,100%,2025-11-14,2025-11-14,,Critical,
+3.1.3,Phase 3,Backend,JWT Authentication System,Password hashing (bcrypt 12 rounds),Completed,100%,2025-11-14,2025-11-14,,Critical,
+3.1.4,Phase 3,Backend,JWT Authentication System,JWT token generation & validation,Completed,100%,2025-11-14,2025-11-14,,Critical,
+3.1.5,Phase 3,Backend,JWT Authentication System,Protected route middleware,Completed,100%,2025-11-14,2025-11-14,,Critical,
+3.2,Phase 3,Frontend,Frontend Auth Integration,,Completed,100%,2025-11-17,2025-11-17,,Critical,Login + Register pages connected to backend
+3.2.1,Phase 3,Frontend,Frontend Auth Integration,Login page connected to API,Completed,100%,2025-11-17,2025-11-17,,Critical,
+3.2.2,Phase 3,Frontend,Frontend Auth Integration,Register page connected to API,Completed,100%,2025-11-17,2025-11-17,,Critical,
+3.2.3,Phase 3,Frontend,Frontend Auth Integration,JWT token storage in localStorage,Completed,100%,2025-11-17,2025-11-17,,Critical,
+3.2.4,Phase 3,Frontend,Frontend Auth Integration,ProtectedRoute wrapper component,Completed,100%,2025-11-17,2025-11-17,,Critical,
+3.3,Phase 3,Backend,User Management,,Completed,100%,2025-11-17,2026-03-23,,High,GET /users/me + PATCH /users/me
+,,,,,,,,,,,,
+4,Phase 4: Database & Models,,,,,,,,,,
+4.1,Phase 4,Backend,PostgreSQL Database Setup,,Completed,100%,2025-11-15,2025-11-15,,Critical,Docker container; cyber_watchtower DB
+4.2,Phase 4,Backend,SQLAlchemy 2.0 ORM Configuration,,Completed,100%,2025-11-15,2025-11-15,,Critical,Connection pool: 5 + 10 overflow
+4.3,Phase 4,Backend,Alembic Migrations Setup,,Completed,100%,2025-11-15,2025-11-15,,High,14 migrations total by Phase 9
+4.4,Phase 4,Backend,Database Models,,Completed,100%,2025-11-15,2026-03-26,,High,User / Scan / Vulnerability / NmapResult / SqlmapResult / Report / ThreatAnalysis / Project
+4.4.1,Phase 4,Backend,Database Models,Users table,Completed,100%,2025-11-15,2025-11-15,,Critical,
+4.4.2,Phase 4,Backend,Database Models,Scans table,Completed,100%,2025-11-15,2025-11-15,,Critical,
+4.4.3,Phase 4,Backend,Database Models,Vulnerabilities table,Completed,100%,2025-11-15,2025-11-15,,High,
+4.4.4,Phase 4,Backend,Database Models,NmapResult table,Completed,100%,2025-11-20,2025-11-20,,High,
+4.4.5,Phase 4,Backend,Database Models,SqlmapResult table,Completed,100%,2025-11-28,2025-11-28,,High,
+4.5,Phase 4,Backend,Redis Setup (Celery broker),,Completed,100%,2025-11-20,2025-11-20,,High,Port 6379; allkeys-lru
+,,,,,,,,,,,,
+5,Phase 5: Scan Management & Docker Integration,,,,,,,,,,
+5.1,Phase 5,Backend,Scan CRUD API (REST),,Completed,100%,2025-11-15,2025-11-21,,High,POST / GET / PUT / DELETE /api/v1/scans
+5.2,Phase 5,Backend,Docker Service for Scanner Containers,,Completed,100%,2025-11-15,2025-11-17,,High,Isolated containers; auto-remove; volume-mounted results
+5.3,Phase 5,Backend,Celery Task Queue Setup,,Completed,100%,2025-11-20,2025-11-20,,High,Redis broker; 3 queues (scans / reports / notifications)
+5.4,Phase 5,Backend,Async Scan Execution (Celery tasks),,Completed,100%,2025-11-20,2025-11-21,,High,execute_scan_task.delay(); 5-min timeout; status polling
+5.5,Phase 5,Frontend,Scans Page — List / Create / View Details,,Completed,100%,2025-11-21,2025-11-21,,High,490 lines; filtering; vulnerability display
+5.6,Phase 5,Frontend,Real-time Scan Polling (5s interval),,Completed,100%,2025-11-21,2025-11-21,,High,GET /scans/{id} polling
+,,,,,,,,,,,,
+6,Phase 6: Security Scanners,,,,,,,,,,
+6.1,Phase 6,Scanner,Nmap Scanner Wrapper + Dockerfile,,Completed,100%,2025-11-17,2025-11-17,,High,295 lines; real Nmap execution; JSON output + progress tracking
+6.2,Phase 6,Scanner,Nmap Result Parser (Celery task),,Completed,100%,2025-11-20,2025-11-21,,High,Parses JSON → NmapResult + Vulnerability records
+6.3,Phase 6,Scanner,SQLMap Scanner Wrapper + Dockerfile,,Completed,100%,2025-11-26,2025-11-28,,High,320 lines; real SQLMap execution; injection-point parsing
+6.4,Phase 6,Scanner,SQLMap Result Parser (Celery task),,Completed,100%,2025-11-28,2025-11-28,,High,
+6.5,Phase 6,Scanner,Nessus Scanner Wrapper + Dockerfile,,Partial,40%,2025-12-10,2025-12-10,,Medium,302 lines; SIMULATED only — comment: "For production integrate with actual Nessus API"
+6.6,Phase 6,Scanner,Nikto Scanner Wrapper + Dockerfile,,Not Started,0%,,,, Medium,Referenced in ScanType enum; no wrapper implementation
+6.7,Phase 6,Scanner,ZAP Scanner Wrapper + Dockerfile,,Not Started,0%,,,,Medium,Referenced in ScanType enum; no wrapper implementation
+6.8,Phase 6,Scanner,Test Scanner (Docker integration testing),,Completed,100%,2025-11-17,2025-11-17,,Low,106 lines; intentional stub for Docker flow verification
+,,,,,,,,,,,,
+7,Phase 7: AI Threat Modeling (Legacy),,,,,,,,,,
+7.1,Phase 7,AI,Universal Threat Modeler,,Completed,100%,2025-12-05,2026-02-20,,High,2467 lines; supports STRIDE / PASTA / DREAD / LINDDUN / OCTAVE / MITRE ATT&CK / Kill Chain
+7.2,Phase 7,AI,Unified LLM Client (9 backends),,Completed,100%,2025-12-05,2026-02-23,,Critical,714 lines; Ollama / LMStudio / OpenAI / Anthropic / Gemini / Azure / OpenRouter / HuggingFace / Copilot
+7.3,Phase 7,AI,Architecture Validator,,Completed,100%,2025-12-05,2025-12-05,,High,364 lines; validates architecture document structure
+7.4,Phase 7,AI,Diagram Parser (Mermaid / Visio / DrawIO),,Completed,100%,2025-12-05,2025-12-05,,High,524 lines; multi-format diagram conversion
+7.5,Phase 7,Frontend,ThreatModeler Page,,Completed,100%,2025-12-05,2026-03-22,,High,"1457 lines; multi-backend config; file upload; framework selection; Mermaid rendering; export (MD/PDF/SVG/DrawIO/OWASP Threat Dragon)"
+7.6,Phase 7,AI,Cloud AI Provider Support,,Completed,100%,2026-02-23,2026-02-23,,High,OpenAI / Anthropic / Gemini / Azure / OpenRouter integrated into unified client
+7.7,Phase 7,AI,Multi-Format Export,,Completed,100%,2026-02-20,2026-02-20,,Medium,Markdown / PDF / SVG / DrawIO / OWASP Threat Dragon JSON
+7.8,Phase 7,AI,AI Service Endpoints (sync / async / stream),,Completed,100%,2025-12-05,2026-03-11,,High,"2745 lines; health checks; model listing; sync + async + SSE streaming threat model + test cases"
+,,,,,,,,,,,,
+8,Phase 8: Reflexion Agents,,,,,,,,,,
+8.1,Phase 8,AI,Test Case Generator (Direct),,Completed,100%,2026-02-20,2026-02-20,,High,725 lines; gen_tc_from_threatmodel.py
+8.2,Phase 8,AI,Reflexion Agent Framework (tc_agent.py),,Completed,100%,2026-03-15,2026-03-16,,High,"1072 lines; ThreatModelAgent / TestCaseAgent / ScanResultParserAgent with generate → validate → repair loop"
+8.3,Phase 8,Frontend,TestCases Page,,Completed,100%,2026-02-20,2026-03-22,,High,1637 lines; agent config; history; export; from-fixed-JSON
+8.4,Phase 8,AI,Async Job Manager (JSON-file-backed),,Completed,100%,2026-03-11,2026-03-11,,High,Job creation / status polling / result retrieval
+,,,,,,,,,,,,
+8.5,Phase 8.5: Database Normalization,,,,,,,,,,
+8.5.1,Phase 8.5,Backend,Normalized Threat Analysis Tables,,Completed,100%,2026-03-22,2026-03-22,,High,threat_analyses / analyzed_components / analyzed_interfaces / analyzed_threats / analyzed_controls
+8.5.2,Phase 8.5,Backend,Threat Report & TC Report Models,,Completed,100%,2026-03-11,2026-03-22,,High,ThreatReportModel + TCReportModel with analysis_id FK
+8.5.3,Phase 8.5,Backend,Alembic Migrations (13 → 14 versions),,Completed,100%,2026-03-22,2026-03-27,,High,Includes merge heads + idempotent checks
+,,,,,,,,,,,,
+8.6,Phase 8.6: Test Case Execution,,,,,,,,,,
+,,,,,,,,,,,,
+,Phase 8.6,—,── AUTOMATED TEST CASES (CLI / Docker direct execution) ──,,,,,,,,
+8.6.1,Phase 8.6,Backend,SSE Command Execution Endpoint (ai_services.py),,Completed,100%,2026-03-11,2026-03-11,,High,"POST /ai/execute-test-case — runs CLI commands via subprocess/Docker; streams stdout as SSE events (start/output/done/error); supports {{VAR}} placeholder substitution"
+8.6.2,Phase 8.6,Backend,Variable Extraction Endpoint,,Completed,100%,2026-03-11,2026-03-11,,Medium,POST /ai/extract-variables — returns placeholder variable names from command templates
+8.6.3,Phase 8.6,Frontend,Execute Button + Output Panel in Reports.tsx,,Completed,100%,2026-03-11,2026-03-11,,High,"Green Execute button per automated TC; variable input dialog; terminal-style SSE output panel with Running/Passed/Failed badges; +264 lines"
+8.6.4,Phase 8.6,Backend,TestCase & TestResult DB Models (test_case.py),,Completed,100%,2026-03-11,2026-03-11,,High,"TestCase (scan FK; name/description/type/severity/steps JSON/status/tags/source_threat_model) + TestResult (pass/fail/output/execution_time_ms/environment JSON); on origin/ToRelease1 branch"
+8.6.5,Phase 8.6,Backend,TestExecutionService (test_execution_service.py),,Completed,100%,2026-03-11,2026-03-11,,High,"418 lines; execute_test_case / execute_test_suite / get_test_results / get_test_statistics; supports http_request / validation / injection (SQL+XSS) step types; on origin/ToRelease1 branch"
+8.6.6,Phase 8.6,Backend,Celery Tasks for Test Execution (test_tasks.py),,Completed,100%,2026-03-11,2026-03-11,,High,"294 lines; execute_test_case_task / execute_test_suite_task / generate_and_execute_tests_task (end-to-end: generate TCs from threat model → save to DB → execute all); on origin/ToRelease1 branch"
+8.6.7,Phase 8.6,Backend,Test Execution REST API (tests.py),,Completed,100%,2026-03-11,2026-03-11,,High,"469 lines; 8 endpoints: POST /cases, GET /cases/{scan_id}, GET /cases/{id}/details, POST /execute/{id}, POST /execute/scan/{id}, GET /results/{scan_id}, GET /statistics/{scan_id}, GET /task-status/{task_id}; on origin/ToRelease1 branch"
+8.6.8,Phase 8.6,Backend,Router Registration + Model Exports,,Completed,100%,2026-03-11,2026-03-11,,High,"main.py registers /api/v1/tests; models/__init__.py exports TestCase/TestResult/TestCaseStatus/TestSeverity; on origin/ToRelease1 branch"
+8.6.9,Phase 8.6,Documentation,TEST_EXECUTION_GUIDE.md,,Completed,100%,2026-03-11,2026-03-11,,Medium,"489 lines; architecture diagram, model/service/task/endpoint docs, test step format spec, API usage examples; on origin/ToRelease1 branch"
+8.6.10,Phase 8.6,Documentation,TEST_EXECUTION_INTEGRATION.md,,Completed,100%,2026-03-11,2026-03-11,,Medium,"491 lines; pipeline integration guide (threat modeler → test generator → executor → results), frontend integration points; on origin/ToRelease1 branch"
+8.6.11,Phase 8.6,Backend,Alembic Migration for test_cases / test_results,,Not Started,0%,,,,Critical,"No migration exists on either branch; tables must be created via alembic revision --autogenerate before DB-backed execution works"
+8.6.12,Phase 8.6,Integration,Merge feature/test-case-execution + origin/ToRelease1,,Not Started,0%,,,,High,"Two complementary approaches: CLI/SSE (current branch) + DB-backed/Celery (ToRelease1) — need merging into one unified system"
+8.6.13,Phase 8.6,Backend,Auth Guard on SSE Execute Endpoint,,Not Started,0%,,,,High,"POST /ai/execute-test-case currently has no auth; ToRelease1 endpoints require get_current_user — need alignment"
+8.6.14,Phase 8.6,Backend,DB Persistence for CLI Execution Results,,Not Started,0%,,,,Medium,"SSE endpoint streams output but doesn't persist results; needs integration with TestResult model for history tracking"
+8.6.15,Phase 8.6,Frontend,Dedicated Test Execution Page / Dashboard,,Not Started,0%,,,,Medium,"Currently embedded in Reports.tsx only; no standalone execution management UI; TestCases.tsx shows metadata but has no execute button"
+,,,,,,,,,,,,
+,Phase 8.6,—,── MANUAL TEST CASES (AI Agent + Docker security tool spawning) ──,,,,,,,,
+8.6.16,Phase 8.6,AI,AI Execution Agent — Design & Architecture,,Not Started,0%,,,,Critical,"Design Reflexion-style agent that reads a manual test case, selects the appropriate security tool (Nmap/SQLMap/Nikto/ZAP/Burp/custom), builds a Docker run command, and interprets results"
+8.6.17,Phase 8.6,AI,Manual TC → Tool Mapping Logic,,Not Started,0%,,,,High,"LLM-driven mapper: parse manual TC description/steps → determine tool (nmap/sqlmap/nikto/zap/etc.), target, flags, expected output patterns"
+8.6.18,Phase 8.6,AI,Docker Container Spawner for Security Tools,,Not Started,0%,,,,High,"Extend DockerService to spawn tool-specific containers on demand from agent instructions; mount output volumes; enforce timeout + resource limits; auto-remove"
+8.6.19,Phase 8.6,AI,Agent Prompt Templates for Tool Execution,,Not Started,0%,,,,High,"Parameterised prompts: PLAN_TOOL_EXECUTION (TC → tool + args), INTERPRET_RESULTS (raw output → pass/fail + findings), SUGGEST_FOLLOW_UP (if initial run inconclusive)"
+8.6.20,Phase 8.6,AI,Agent Execution Loop (generate → run → interpret → retry),,Not Started,0%,,,,High,"Reflexion loop: Agent plans tool invocation → Docker runs tool → Agent interprets output → if inconclusive, agent adjusts args and retries (up to maxRetries)"
+8.6.21,Phase 8.6,Backend,Manual TC Execution Endpoint,,Not Started,0%,,,,High,"POST /api/v1/ai/agent/execute-manual-tc — accepts TC ID + target; agent selects tool, spawns Docker container, streams progress via SSE, returns structured result"
+8.6.22,Phase 8.6,Backend,Celery Task for Agent-Driven Execution,,Not Started,0%,,,,Medium,"Async wrapper: queue manual TC execution as Celery task; agent runs in worker; progress reported via job manager"
+8.6.23,Phase 8.6,Backend,Result Parsing & DB Persistence,,Not Started,0%,,,,High,"Agent interprets raw tool output → structured TestResult (pass/fail, findings, CVEs, severity); persists to test_results table"
+8.6.24,Phase 8.6,Frontend,Manual TC Execute Button + Agent Progress UI,,Not Started,0%,,,,High,"Execute button on manual TCs; shows agent reasoning steps (tool selection → container spin-up → execution → interpretation); live SSE output; final pass/fail verdict"
+8.6.25,Phase 8.6,AI,Security Tool Docker Image Registry,,Not Started,0%,,,,Medium,"Curated mapping of tool names → Docker images (nmap-scanner:latest, sqlmap:latest, nikto:latest, zap:latest, etc.); configurable via Settings or config file"
+8.6.26,Phase 8.6,Backend,Agent Execution Audit Log,,Not Started,0%,,,,Low,"Log every agent decision (tool chosen, args, Docker container ID, raw output, interpretation) for traceability and debugging"
+,,,,,,,,,,,,
+9,Phase 9: AI-Enhanced Threat Analysis (LangGraph + RAG),,,,,,,,,,
+9.1,Phase 9,AI,LangGraph 7-Stage Pipeline,,Completed,100%,2026-03-22,2026-03-22,,Critical,"1176 lines; parse_arch → RAG → analyze_components → analyze_interactions → identify_flaws → generate_mitigations → aggregate_report"
+9.2,Phase 9,AI,Pydantic Domain Models (threat_modeler/models.py),,Completed,100%,2026-03-22,2026-03-22,,High,"383 lines; ComponentType (15 types) / StrideCategory / RiskLevel / ArchitectureComponent / Threat / DesignFlaw / Mitigation / ThreatAnalysisReport"
+9.3,Phase 9,AI,Prompt Templates (parameterised),,Completed,100%,2026-03-22,2026-03-22,,High,"661 lines; PARSE_ARCHITECTURE / ANALYZE_COMPONENT / ANALYZE_INTERACTION / IDENTIFY_DESIGN_FLAWS / GENERATE_MITIGATIONS"
+9.4,Phase 9,AI,RAG Service (Qdrant),,Completed,100%,2026-03-22,2026-03-22,,Critical,"928 lines; sentence-transformers/all-MiniLM-L6-v2 (384-dim); security_knowledge + project_history collections; graceful degradation"
+9.5,Phase 9,AI,Security Knowledge Base (9 JSON files),,Completed,100%,2026-03-22,2026-03-26,,High,OWASP Top 10 / MITRE ATT&CK / CWE Top 25 / NIST / PCI-DSS / ISO 27001 / GDPR / HIPAA / SOC2
+9.6,Phase 9,AI,Threat Analysis Runner (Orchestrator),,Completed,100%,2026-03-22,2026-03-22,,High,"474 lines; RAG bootstrap; DB persistence; SSE streaming; Qdrant project_history indexing"
+9.7,Phase 9,AI,LangGraph Test Case Pipeline (tc_graph.py),,Completed,100%,2026-03-23,2026-03-23,,High,"1322 lines; 7-node pipeline: parse → decompose → RAG → generate per-component → validate → fill gaps → assemble"
+9.8,Phase 9,AI,Test Case Runner (tc_runner.py),,Completed,100%,2026-03-23,2026-03-23,,High,334 lines; orchestrator with streaming + progress tracking
+9.9,Phase 9,Backend,Component-Wise Analysis REST API,,Completed,100%,2026-03-22,2026-03-22,,High,"751 lines; run / stream / list / get / delete + sub-endpoints (components / threats / interactions / mitigations)"
+9.10,Phase 9,Backend,RAG Status & Bootstrap Endpoints,,Completed,100%,2026-03-22,2026-03-22,,High,GET /rag/status + POST /rag/bootstrap
+9.11,Phase 9,Frontend,ComponentWiseResults (5-tab view),,Completed,100%,2026-03-22,2026-03-22,,High,"Overview / Components / Threats / Interactions / Mitigations tabs"
+9.12,Phase 9,Frontend,ComponentDrawer (Per-component STRIDE detail),,Completed,100%,2026-03-22,2026-03-22,,High,
+9.13,Phase 9,Frontend,Structured View in Reports Page,,Completed,100%,2026-03-22,2026-03-22,,High,View Structured Analysis button → StructuredViewDialog
+9.14,Phase 9,Frontend,AI Settings Page (LLM / RAG / Agent config),,Completed,100%,2026-03-22,2026-03-23,,High,"1018 lines; temperature / maxTokens / topP / repeatPenalty / ragEnabled / topK / maxContextChars / agentMaxTokens / maxRetries; localStorage-backed"
+,,,,,,,,,,,,
+9.5x,Phase 9.5: RAG Sources & Pipeline Config,,,,,,,,,,
+9.5.1,Phase 9.5,Backend,Folder-Based RAG Sources (md/pdf/docx),,Completed,100%,2026-03-26,2026-03-26,,High,Server-side RAG source management with document ingestion
+9.5.2,Phase 9.5,Backend,Pipeline Config (server-side),,Completed,100%,2026-03-23,2026-03-23,,High,pipeline_config.py + pipeline_config.json for TC pipeline tuning
+9.5.3,Phase 9.5,Frontend,RAG Sources Management UI,,Completed,100%,2026-03-23,2026-03-23,,High,Settings page RAG source CRUD
+9.5.4,Phase 9.5,Frontend,Pipeline Config UI,,Completed,100%,2026-03-23,2026-03-23,,Medium,Pipeline tuning controls in Settings page
+,,,,,,,,,,,,
+10,Phase 10: Project Management,,,,,,,,,,
+10.1,Phase 10,Backend,Project Model + Migration,,Completed,100%,2026-03-26,2026-03-26,,High,Project + ProjectDocument models
+10.2,Phase 10,Backend,Project CRUD API + Document Upload,,Completed,100%,2026-03-26,2026-03-26,,High,"607 lines; CRUD + doc upload + RAG approval workflows"
+10.3,Phase 10,Frontend,Projects Page (Create / List / Delete),,Completed,100%,2026-03-26,2026-03-26,,High,235 lines
+10.4,Phase 10,Frontend,ProjectDetail Page,,Completed,100%,2026-03-26,2026-03-26,,High,Project detail with counts + documents
+10.5,Phase 10,Frontend,ProjectSwitcher Component,,Completed,100%,2026-03-26,2026-03-26,,Medium,Header component for switching active project
+,,,,,,,,,,,,
+11,Phase 11: Reports & Export,,,,,,,,,,
+11.1,Phase 11,Backend,Threat Report CRUD API,,Completed,100%,2026-02-20,2026-03-22,,High,POST / GET / GET(id) / PATCH / DELETE / DELETE-all
+11.2,Phase 11,Backend,Test Case Report CRUD API,,Completed,100%,2026-02-20,2026-03-22,,High,POST / GET / GET(id)
+11.3,Phase 11,Frontend,Reports Page,,Completed,100%,2026-02-20,2026-03-22,,High,"1261 lines; threat model + test case report management; viewing; approval; export"
+11.4,Phase 11,Frontend,Export Utilities,,Completed,100%,2026-02-20,2026-02-20,,Medium,Markdown / PDF / SVG / DrawIO / OWASP Threat Dragon JSON
+11.5,Phase 11,Frontend,Mermaid → ReactFlow Diagram Parser,,Completed,100%,2026-02-25,2026-02-25,,Medium,Client-side Mermaid → React Flow node/edge converter
+,,,,,,,,,,,,
+12,Phase 12: Containerisation & DevOps,,,,,,,,,,
+12.1,Phase 12,DevOps,Backend Dockerfile,,Completed,100%,2025-12-11,2025-12-11,,High,Python 3.11 + alembic + uvicorn
+12.2,Phase 12,DevOps,Frontend Dockerfile,,Completed,100%,2025-12-11,2025-12-11,,High,Multi-stage Node 20 build + nginx
+12.3,Phase 12,DevOps,Backend docker-compose.yml,,Completed,100%,2025-12-11,2026-01-12,,High,"Backend + Celery + Ollama + Qdrant + PostgreSQL + Redis; health checks; volumes; host networking"
+12.4,Phase 12,DevOps,Frontend docker-compose.yml,,Completed,100%,2025-12-11,2025-12-11,,Medium,Frontend nginx service
+12.5,Phase 12,DevOps,Root docker-compose.yml (unified),,Not Started,0%,,,,Medium,Empty file — no single-command full-stack deployment
+12.6,Phase 12,DevOps,Nmap Scanner Docker Image,,Completed,100%,2025-11-17,2025-11-17,,High,
+12.7,Phase 12,DevOps,SQLMap Scanner Docker Image,,Completed,100%,2025-11-28,2025-11-28,,High,
+12.8,Phase 12,DevOps,Nessus Scanner Docker Image,,Completed,100%,2025-12-10,2025-12-10,,Medium,Dockerfile done but wrapper is simulated
+12.9,Phase 12,DevOps,Test Scanner Docker Image,,Completed,100%,2025-11-17,2025-11-17,,Low,
+,,,,,,,,,,,,
+13,Phase 13: Log Analysis (Partial),,,,,,,,,,
+13.1,Phase 13,AI,Log Analyzer Module (Ollama-only),,Partial,50%,2026-02-05,2026-02-05,,Medium,"366 lines; basic Ollama-only log analysis; CLI-oriented; NOT integrated with unified LLMClient or LangGraph"
+13.2,Phase 13,Frontend,LogAnalyzer Page,,Partial,40%,2026-02-05,2026-02-05,,Medium,"147 lines; basic UI (file upload + model select + result display); only ollama/lmstudio support; no history or advanced features"
+13.3,Phase 13,AI,Multi-Backend Log Analysis (LLMClient),,Not Started,0%,,,,Medium,Rewrite to use unified LLMClient for all 9 backends
+13.4,Phase 13,AI,LangGraph Log Analysis Pipeline,,Not Started,0%,,,,Low,Structured pipeline for log analysis (parse → classify → correlate → report)
+,,,,,,,,,,,,
+14,Phase 14: Testing — NOT STARTED,,,,,,,,,,
+14.1,Phase 14,Testing,Backend Unit Tests (pytest),,Not Started,0%,,,,Critical,No pytest.ini / conftest.py / unit test files
+14.2,Phase 14,Testing,Backend Integration Tests,,Partial,10%,,,,Critical,Only 1 script: test_analysis.py (115 lines — e2e component-wise analysis)
+14.3,Phase 14,Testing,Frontend Unit Tests (Vitest),,Not Started,0%,,,,High,No vitest config / .test.tsx / .spec.tsx files
+14.4,Phase 14,Testing,Frontend Component Tests,,Not Started,0%,,,,High,
+14.5,Phase 14,Testing,E2E Tests (Playwright),,Not Started,0%,,,,Medium,
+14.6,Phase 14,Testing,AI Pipeline Tests,,Not Started,0%,,,,High,LangGraph pipeline / RAG service / LLM client mocking
+14.7,Phase 14,Testing,Scanner Wrapper Tests,,Not Started,0%,,,,Medium,Nmap / SQLMap / Nessus wrapper unit tests
+14.8,Phase 14,Testing,Test Coverage Configuration,,Not Started,0%,,,,Medium,pytest-cov / vitest coverage; target ≥ 80%
+,,,,,,,,,,,,
+15,Phase 15: CI/CD — NOT STARTED,,,,,,,,,,
+15.1,Phase 15,DevOps,GitHub Actions — Backend CI,,Not Started,0%,,,,Critical,Lint (ruff/flake8) + pytest + type-check (mypy)
+15.2,Phase 15,DevOps,GitHub Actions — Frontend CI,,Not Started,0%,,,,Critical,Lint (eslint) + vitest + type-check (tsc)
+15.3,Phase 15,DevOps,GitHub Actions — Docker Build & Push,,Not Started,0%,,,,High,Build + tag + push images to registry
+15.4,Phase 15,DevOps,GitHub Actions — E2E Pipeline,,Not Started,0%,,,,Medium,Playwright E2E with Docker Compose
+15.5,Phase 15,DevOps,Branch Protection Rules,,Not Started,0%,,,,High,Require CI pass on PRs
+,,,,,,,,,,,,
+16,Phase 16: Security Hardening — NOT STARTED,,,,,,,,,,
+16.1,Phase 16,Security,HTTPS / TLS Configuration,,Not Started,0%,,,,Critical,Production TLS termination + HSTS headers
+16.2,Phase 16,Security,Rate Limiting (slowapi),,Not Started,0%,,,,Critical,Per-endpoint rate limits; brute-force protection
+16.3,Phase 16,Security,JWT Refresh Token Mechanism,,Not Started,0%,,,,High,Short-lived access tokens + long-lived refresh tokens
+16.4,Phase 16,Security,JWT Token Revocation (blacklist),,Not Started,0%,,,,High,Redis-backed token blacklist on logout
+16.5,Phase 16,Security,Prompt Injection Sanitisation,,Not Started,0%,,,,High,Architecture text sanitisation before LLM processing
+16.6,Phase 16,Security,Container Resource Limits (CPU/Memory),,Not Started,0%,,,,Medium,Docker --memory / --cpus flags on scanner containers
+16.7,Phase 16,Security,Container Image Scanning,,Not Started,0%,,,,Medium,Trivy / Grype scan in CI
+16.8,Phase 16,Security,Read-Only Root Filesystem (containers),,Not Started,0%,,,,Low,--read-only flag on scanner containers
+16.9,Phase 16,Security,Secrets Management (Vault / AWS SM),,Not Started,0%,,,,Medium,Remove hardcoded secrets; use external vault
+16.10,Phase 16,Security,RBAC / Role-Based Access Control,,Not Started,0%,,,,Medium,Admin / analyst / viewer roles
+,,,,,,,,,,,,
+17,Phase 17: Performance & Scalability — NOT STARTED,,,,,,,,,,
+17.1,Phase 17,Backend,WebSocket Real-Time Updates,,Not Started,0%,,,,High,Replace 5s polling with WebSocket push for scans + AI jobs
+17.2,Phase 17,Backend,API Response Pagination,,Not Started,0%,,,,High,Paginate scans / vulnerabilities / reports / analyses lists
+17.3,Phase 17,Backend,Redis Caching Layer,,Not Started,0%,,,,Medium,Cache frequent queries (model lists / health checks / RAG status)
+17.4,Phase 17,Backend,Database Query Optimisation & Profiling,,Not Started,0%,,,,Medium,SQLAlchemy query analysis; N+1 detection; index tuning
+17.5,Phase 17,Backend,Wire RAG topK / maxContextChars to Backend,,Not Started,0%,,,,High,Frontend sends topK/maxContextChars but backend may not use them
+17.6,Phase 17,Backend,Structured Logging (JSON),,Not Started,0%,,,,Medium,Replace print() with structlog/loguru; correlation IDs
+17.7,Phase 17,Backend,Health Check Endpoints (all services),,Not Started,0%,,,,Medium,Per-service health: Postgres / Redis / Qdrant / Ollama / Celery
+17.8,Phase 17,Backend,Graceful Shutdown Handling,,Not Started,0%,,,,Low,Drain Celery tasks; close DB connections cleanly
+,,,,,,,,,,,,
+18,Phase 18: Remaining Scanners — NOT STARTED,,,,,,,,,,
+18.1,Phase 18,Scanner,Nessus Real API Integration,,Not Started,0%,,,,Medium,Replace simulated scanner with Tenable.io/Nessus REST API integration
+18.2,Phase 18,Scanner,Nikto Scanner Wrapper + Dockerfile,,Not Started,0%,,,,Medium,Web server vulnerability scanning
+18.3,Phase 18,Scanner,ZAP (OWASP) Scanner Wrapper + Dockerfile,,Not Started,0%,,,,Medium,Web application dynamic security scanning
+18.4,Phase 18,Scanner,Nikto Result Parser (Celery task),,Not Started,0%,,,,Medium,
+18.5,Phase 18,Scanner,ZAP Result Parser (Celery task),,Not Started,0%,,,,Medium,
+18.6,Phase 18,Scanner,Full Scan Orchestrator (run all scanners),,Not Started,0%,,,,Low,"ScanType 'full' triggers Nmap + SQLMap + Nikto + ZAP sequentially"
+,,,,,,,,,,,,
+19,Phase 19: AI BOM Module — NOT STARTED,,,,,,,,,,
+19.1,Phase 19,AI,AI BOM (Bill of Materials) Module,,Not Started,0%,,,,Medium,"Referenced in docs/aibom-module-requirements.md; no implementation found"
+19.2,Phase 19,AI,AI BOM Backend Endpoints,,Not Started,0%,,,,Medium,
+19.3,Phase 19,Frontend,AI BOM Frontend UI,,Not Started,0%,,,,Medium,
+,,,,,,,,,,,,
+20,Phase 20: Advanced Features — PLANNED,,,,,,,,,,
+20.1,Phase 20,Backend,OAuth / SSO Integration,,Not Started,0%,,,,Low,External auth providers (Google / GitHub / Azure AD)
+20.2,Phase 20,Backend,Multi-Tenancy (Organisations),,Not Started,0%,,,,Low,Org-level isolation; team management
+20.3,Phase 20,Backend,Scheduled / Recurring Scans,,Not Started,0%,,,,Low,Celery Beat periodic scan scheduling
+20.4,Phase 20,Frontend,Advanced Analytics Dashboards,,Not Started,0%,,,,Low,Trend analysis; cross-scan comparisons; risk heat maps
+20.5,Phase 20,Backend,Notification System (Email / Slack),,Not Started,0%,,,,Low,Celery notifications queue; webhook integrations
+20.6,Phase 20,Backend,Audit Logging,,Not Started,0%,,,,Low,Track all user actions for compliance
+20.7,Phase 20,Backend,API Versioning Strategy,,Not Started,0%,,,,Low,v2 API planning; deprecation policy
+20.8,Phase 20,DevOps,Production Deployment (K8s / ECS),,Not Started,0%,,,,Low,"Kubernetes or ECS manifests; auto-scaling; load balancing"
+20.9,Phase 20,DevOps,Monitoring & Observability,,Not Started,0%,,,,Low,"Prometheus metrics; Grafana dashboards; OpenTelemetry tracing"
+20.10,Phase 20,DevOps,Microservice Decomposition,,Not Started,0%,,,,Low,Split monolith into scanner / AI / core services
+,,,,,,,,,,,,
+,,,SUMMARY,,,,,,,,
+,,,Total WBS Items (leaf-level tasks):,~141,,,,,,
+,,,Completed:,~88 (62%),,,,,,
+,,,Partial:,~4 (3%),,,,,,
+,,,Not Started:,~49 (35%),,,,,,
+,,,Project Start:,2025-11-12,,,,,,
+,,,Latest Commit:,2026-03-27,,,,,,
+,,,Active Phase:,"Phase 9 (AI-Enhanced Threat Analysis); Phase 8.6 (Test Case Execution — automated done, manual AI agent pending)",,,,,,
