@@ -63,46 +63,47 @@ def execute_test_case(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if not body.test_case:
-        raise HTTPException(400, "Test case data must be provided")
-    test_case = body.test_case
+    try:
+        if not body.test_case:
+            raise HTTPException(400, "Test case data must be provided")
+        test_case = body.test_case
 
-    # Create test result record
-    test_result = TestResult(
-        test_case_id=test_case_id,
-        user_id=current_user.id,
-        status=TestExecutionStatus.PENDING
-    )
-    db.add(test_result)
-    db.commit()
-    db.refresh(test_result)
+        # Create test result record
+        test_result = TestResult(
+            test_case_id=test_case_id,
+            user_id=current_user.id,
+            status=TestExecutionStatus.PENDING
+        )
+        db.add(test_result)
+        db.commit()
+        db.refresh(test_result)
 
-    # Queue test execution task, pass test_case data
-    logger.info(f"Queuing test execution for {test_case_id}")
-    task = execute_test_case_task.delay(
-        test_result_id=test_result.id,
-        test_case_data=test_case,
-        variables=body.variables or {}
-    )
+        # Queue test execution task, pass test_case data
+        logger.info(f"Queuing test execution for {test_case_id}")
+        task = execute_test_case_task.delay(
+            test_result_id=test_result.id,
+            test_case_data=test_case,
+            variables=body.variables or {}
+        )
 
-    # Store Celery task ID
-    test_result.celery_task_id = task.id
-    db.commit()
+        # Store Celery task ID
+        test_result.celery_task_id = task.id
+        db.commit()
 
-    logger.info(f"Test {test_case_id} queued with task {task.id}")
+        logger.info(f"Test {test_case_id} queued with task {task.id}")
 
-    return {
-        "task_id": task.id,
-        "test_result_id": test_result.id
-    }
-except HTTPException:
-    raise
-except Exception as e:
-    logger.error(f"Error executing test: {str(e)}", exc_info=True)
-    raise HTTPException(
-        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        detail=f"Error executing test: {str(e)}"
-    )
+        return {
+            "task_id": task.id,
+            "test_result_id": test_result.id
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error executing test: {str(e)}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error executing test: {str(e)}"
+        )
 
 
 @router.get("/task-status/{task_id}", response_model=TaskStatusResponse)
