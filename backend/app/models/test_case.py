@@ -79,7 +79,7 @@ class TestResult(Base):
     celery_task_id = Column(String, nullable=True, index=True)  # For polling task status
     
     # Execution status
-    status = Column(SQLEnum(TestExecutionStatus), nullable=False, default=TestExecutionStatus.PENDING, index=True)
+    status = Column(SQLEnum(TestExecutionStatus), nullable=False, default=TestExecutionStatus.PENDING.value, index=True)
     
     # Execution result data
     # Format for result: {
