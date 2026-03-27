@@ -271,6 +271,7 @@ function TestCaseReportCard({ report, onDelete }: { report: TestCaseReport; onDe
 
   // Test Execution State
   const [executingTestId, setExecutingTestId] = useState<string | null>(null);
+  const [currentTestCase, setCurrentTestCase] = useState<any | null>(null);
   const [showVariablesModal, setShowVariablesModal] = useState(false);
   const [variables, setVariables] = useState<Record<string, string>>({});
   const [requiredVariables, setRequiredVariables] = useState<string[]>([]);
@@ -358,6 +359,7 @@ function TestCaseReportCard({ report, onDelete }: { report: TestCaseReport; onDe
   const handleOpenExecuteModal = (testCase: any) => {
     const vars = extractVariablesFromTestSteps(testCase);
     setExecutingTestId(testCase.id);
+    setCurrentTestCase(testCase);
     setRequiredVariables(vars);
     setVariables(vars.reduce((acc, v) => ({ ...acc, [v]: "" }), {}));
     setExecutionResult(null);
@@ -391,7 +393,7 @@ function TestCaseReportCard({ report, onDelete }: { report: TestCaseReport; onDe
 
   // Execute the test case
   const handleExecuteTest = async () => {
-    if (!executingTestId) return;
+    if (!executingTestId || !currentTestCase) return;
 
     const missingVars = requiredVariables.filter(v => !variables[v]?.trim());
     if (missingVars.length > 0) {
@@ -420,6 +422,7 @@ function TestCaseReportCard({ report, onDelete }: { report: TestCaseReport; onDe
     }
     setShowVariablesModal(false);
     setExecutingTestId(null);
+    setCurrentTestCase(null);
     setExecutionResult(null);
     setExecutionTaskId(null);
     setVariables({});
