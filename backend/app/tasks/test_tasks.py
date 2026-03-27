@@ -227,6 +227,6 @@ def execute_test_case_task(
     
     return {
         "status": "success",
-        "test_case_id": test_case.get("id")
+        "test_case_id": test_case.get("id"),
         "passed": test_result and test_result.result and test_result.result.get("passed", False) if test_result else False
     }
