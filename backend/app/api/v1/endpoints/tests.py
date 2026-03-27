@@ -66,7 +66,29 @@ def execute_test_case(
     try:
         if not body.test_case:
             raise HTTPException(400, "Test case data must be provided")
-        test_case = body.test_case
+        test_case_data = body.test_case
+
+        # Check if test case exists, if not create it
+        test_case = db.query(TestCase).filter(TestCase.id == test_case_id).first()
+        if not test_case:
+            # Create and save test case
+            test_case = TestCase(
+                id=test_case_id,
+                user_id=current_user.id,
+                title=test_case_data.get("title", f"Test {test_case_id}"),
+                category=test_case_data.get("category"),
+                risk_level=test_case_data.get("risk_level", "medium"),
+                objective=test_case_data.get("objective"),
+                execution=test_case_data.get("execution"),
+                preconditions=test_case_data.get("preconditions"),
+                assertions=test_case_data.get("assertions"),
+                references=test_case_data.get("references"),
+                description=test_case_data.get("description")
+            )
+            db.add(test_case)
+            db.commit()
+            db.refresh(test_case)
+            logger.info(f"Created test case {test_case_id}")
 
         # Create test result record
         test_result = TestResult(
@@ -82,7 +104,7 @@ def execute_test_case(
         logger.info(f"Queuing test execution for {test_case_id}")
         task = execute_test_case_task.delay(
             test_result_id=test_result.id,
-            test_case_data=test_case,
+            test_case_data=test_case_data,
             variables=body.variables or {}
         )
 
