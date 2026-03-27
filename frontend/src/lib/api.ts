@@ -215,10 +215,7 @@ export const testsAPI = {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ variables: variables || {}, test_case: testCaseData }),
   });
-  // ...existing code...
-}
-    );
-    return handleResponse(response);
+  return handleResponse(response);
   },
 
   // Get test execution task status

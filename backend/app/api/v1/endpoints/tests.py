@@ -95,15 +95,14 @@ def execute_test_case(
         "task_id": task.id,
         "test_result_id": test_result.id
     }
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error executing test: {str(e)}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error executing test: {str(e)}"
-        )
+except HTTPException:
+    raise
+except Exception as e:
+    logger.error(f"Error executing test: {str(e)}", exc_info=True)
+    raise HTTPException(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        detail=f"Error executing test: {str(e)}"
+    )
 
 
 @router.get("/task-status/{task_id}", response_model=TaskStatusResponse)
