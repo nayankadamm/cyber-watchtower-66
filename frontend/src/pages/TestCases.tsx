@@ -130,6 +130,7 @@ const TestCases = () => {
 
   // Test Execution State
   const [executingTestId, setExecutingTestId] = useState<string | null>(null);
+  const [currentTestCase, setCurrentTestCase] = useState<TestCase | null>(null);
   const [showVariablesModal, setShowVariablesModal] = useState(false);
   const [variables, setVariables] = useState<Record<string, string>>({});
   const [requiredVariables, setRequiredVariables] = useState<string[]>([]);
@@ -657,6 +658,7 @@ const TestCases = () => {
   const handleOpenExecuteModal = (testCase: TestCase) => {
     const vars = extractVariablesFromTestSteps(testCase);
     setExecutingTestId(testCase.id);
+    setCurrentTestCase(testCase);
     setRequiredVariables(vars);
     setVariables(vars.reduce((acc, v) => ({ ...acc, [v]: "" }), {}));
     setExecutionResult(null);
@@ -723,6 +725,7 @@ const TestCases = () => {
     }
     setShowVariablesModal(false);
     setExecutingTestId(null);
+    setCurrentTestCase(null);
     setExecutionResult(null);
     setExecutionTaskId(null);
     setVariables({});

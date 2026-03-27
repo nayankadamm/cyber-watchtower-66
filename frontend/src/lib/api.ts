@@ -210,12 +210,12 @@ export const usersAPI = {
 export const testsAPI = {
   // Execute a single test case
   executeTestCase: async (testCaseId: string, variables?: Record<string, any>, testCaseData?: any) => {
-  const response = await fetch(`${API_BASE_URL}/api/v1/tests/execute/${testCaseId}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ variables: variables || {}, test_case: testCaseData }),
-  });
-  return handleResponse(response);
+    const response = await fetch(`${API_BASE_URL}/api/v1/tests/execute/${testCaseId}`, {
+      method: "POST",
+      headers: { ...getAuthHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ variables: variables || {}, test_case: testCaseData }),
+    });
+    return handleResponse(response);
   },
 
   // Get test execution task status
