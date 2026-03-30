@@ -16,7 +16,7 @@ celery_app = Celery(
     "cyber_watchtower",
     broker=REDIS_URL,
     backend=REDIS_URL,
-    include=["app.tasks.scan_tasks"]  # Include task modules
+    include=["app.tasks.scan_tasks", "app.tasks.test_tasks"]  # Include all task modules
 )
 
 # Celery Configuration
