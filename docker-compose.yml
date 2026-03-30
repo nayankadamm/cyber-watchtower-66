@@ -51,6 +51,7 @@ services:
       - "8000:8000"
     volumes:
       - ./backend:/app
+      - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       db:
         condition: service_healthy
@@ -58,10 +59,9 @@ services:
         condition: service_healthy
     restart: unless-stopped
     environment:
-      - DATABASE_URL=postgresql://cyber_user:cyber_pass@db:5432/cyber_watchtower
-      - REDIS_URL=redis://redis:6379
-    networks:
-      - cyber-network
+      - DATABASE_URL=postgresql://cyber_user:cyber_pass@localhost:5432/cyber_watchtower
+      - REDIS_URL=redis://localhost:6379
+    network_mode: "host"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
       interval: 10s
@@ -79,15 +79,15 @@ services:
       - ./backend/.env
     volumes:
       - ./backend:/app
+      - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       - redis
       - db
     restart: unless-stopped
     environment:
-      - DATABASE_URL=postgresql://cyber_user:cyber_pass@db:5432/cyber_watchtower
-      - REDIS_URL=redis://redis:6379
-    networks:
-      - cyber-network
+      - DATABASE_URL=postgresql://cyber_user:cyber_pass@localhost:5432/cyber_watchtower
+      - REDIS_URL=redis://localhost:6379
+    network_mode: "host"
 
   # Frontend React App
   frontend:
