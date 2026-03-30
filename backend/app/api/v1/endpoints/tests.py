@@ -99,6 +99,34 @@ def execute_test_case(
         db.commit()
         db.refresh(test_result)
 
+        # Normalize test_case_data for execution
+        if "test_type" not in test_case_data:
+            test_case_data["test_type"] = "automated"
+        
+        # Normalize execution format
+        if "execution" in test_case_data:
+            execution = test_case_data["execution"]
+            if isinstance(execution, list):
+                # Convert list format to proper config
+                commands = []
+                for item in execution:
+                    if isinstance(item, dict) and "command" in item:
+                        commands.append(item["command"])
+                    elif isinstance(item, str):
+                        commands.append(item)
+                test_case_data["execution"] = {
+                    "mode": "automated",
+                    "tool": {
+                        "command": commands
+                    }
+                }
+            elif isinstance(execution, dict) and "mode" not in execution:
+                # Wrap dict without mode
+                test_case_data["execution"] = {
+                    "mode": "automated",
+                    "tool": execution
+                }
+        
         # Queue test execution task, pass test_case data
         logger.info(f"Queuing test execution for {test_case_id}")
         task = execute_test_case_task.delay(

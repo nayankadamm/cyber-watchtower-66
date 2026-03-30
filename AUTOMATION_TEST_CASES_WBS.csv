@@ -1,0 +1,42 @@
+Phase,Task_ID,Task_Name,Description,Status,Completion_%,Owner,Target_Date,Blocker,Dependencies,Notes
+Phase 1,1.1,Setup FastAPI Backend,Backend API framework with database connection,Complete,100%,Team,30-Nov-2025,None,PostgreSQL,Database + migrations ready
+Phase 1,1.2,Setup React Frontend,React + TypeScript frontend with Vite,Complete,100%,Team,15-Dec-2025,None,None,Vite + TypeScript configured
+Phase 1,1.3,PostgreSQL Database Schema,Create TestCase and TestResult models,Complete,100%,Team,20-Dec-2025,None,Database,Models created with proper relationships
+Phase 1,1.4,Celery + Redis Setup,Configure background task queue,Complete,100%,Team,22-Dec-2025,None,Docker,Task executor ready for async operations
+Phase 1,1.5,LLM Service Integration,Integrate with Ollama/LMStudio/OpenAI/Claude,Complete,100%,Team,01-Jan-2026,None,"Ollama, LMStudio, API keys",Multiple LLM backends supported
+Phase 1,1.6,Docker Containerization,Create docker-compose.yml and Dockerfiles,Complete,100%,Team,05-Jan-2026,None,Docker,Full containerized stack
+Phase 2,2.1,Threat Model Input UI,Create UI to upload/paste threat models,Complete,100%,Team,15-Jan-2026,None,Frontend,Upload + paste + select modes
+Phase 2,2.2,AI-Based Generation Backend,Implement test case generation engine,Complete,100%,Team,25-Jan-2026,None,"LLM Service, Database",Generates 10 test cases per threat model
+Phase 2,2.3,Test Case Schema Design,Define structure for test cases,Complete,100%,Team,20-Jan-2026,None,Database,Automated + manual execution modes supported
+Phase 2,2.4,Display Generated Cases,Show test cases in TestCases.tsx and Reports.tsx,Complete,100%,Team,01-Feb-2026,None,Database,Full test case details displayed
+Phase 2,2.5,Download Functionality,Export test cases as JSON + Markdown,Complete,100%,Team,05-Feb-2026,None,Frontend,Multiple export formats
+Phase 2,2.6,Save to Reports,Persist generated test cases to database,Complete,100%,Team,08-Feb-2026,None,Database,Reports page integration
+Phase 3,3.1,Variable Collection Modal,Create UI modal for variable input,Complete,100%,Team,12-Feb-2026,None,Frontend,Dialog for {{base_url}} and other variables
+Phase 3,3.2,API Endpoint: /execute/{id},Create REST endpoint for test execution,Complete,100%,Team,15-Feb-2026,None,"Backend, Database",Accepts variables and test case data
+Phase 3,3.3,Database: TestResult Model,Create model for execution results,Complete,100%,Team,16-Feb-2026,None,Database,Tracks status: pending→progress→success/failure
+Phase 3,3.4,Celery Task Setup,Create execute_test_case_task,Complete,100%,Team,18-Feb-2026,None,"Celery, Redis",Background task for execution
+Phase 3,3.5,Task Status Polling,Implement GET /task-status/{id} endpoint,Complete,100%,Team,20-Feb-2026,None,Frontend,Poll every 2 seconds for updates
+Phase 3,3.6,Enum Type Fixes,Fix PostgreSQL enum case sensitivity,Complete,98%,Team,25-Feb-2026,None,Database,Changed SQLEnum to String type
+Phase 3,3.7,Foreign Key Auto-Save,Auto-save TestCase before creating TestResult,Complete,100%,Team,27-Mar-2026,Foreign Key Violation,"Database, Models, API",Prevents referential integrity errors
+Phase 3,3.8,State Management Frontend,Add currentTestCase state to components,Complete,100%,Team,27-Mar-2026,None,Frontend,Fixed in Reports.tsx and TestCases.tsx
+Phase 4,4.1,Command Execution Engine,Implement execute_command() function,In Progress,70%,Nandavardhan,27-Mar-2026,None,"Celery, Python subprocess",Core execution logic
+Phase 4,4.2,Variable Substitution,Replace {{}} and ${} patterns in commands,In Progress,80%,Nandavardhan,27-Mar-2026,None,Backend,Supports {{base_url}} and custom variables
+Phase 4,4.3,Curl/HTTP Execution,Test HTTP requests against targets,In Progress,60%,Nandavardhan,28-Mar-2026,"Target Infrastructure","Backend, Models",Validate basic connectivity
+Phase 4,4.4,Nmap Command Execution,Execute Nmap scanning commands,Blocked,0%,Nandavardhan,29-Mar-2026,"Network Access, Target Infrastructure","Nmap, Network",Requires network access to targets
+Phase 4,4.5,SQLMap Command Execution,Execute SQLMap SQL injection tests,Blocked,0%,Nandavardhan,29-Mar-2026,"Target Infrastructure, Active Web App","SQLMap, Web Application",Requires active SQL injection-vulnerable app
+Phase 4,4.6,Assertion Validation Logic,Parse and validate command assertions,In Progress,50%,Nandavardhan,28-Mar-2026,None,"Backend, Models",Check response codes and patterns
+Phase 4,4.7,Output Capture and Storage,Store command output to database,In Progress,70%,Nandavardhan,27-Mar-2026,None,"Database, Models",Execution time + stdout + stderr
+Phase 4,4.8,Error Handling and Timeouts,Add error handling and 30s timeout,In Progress,60%,Nandavardhan,28-Mar-2026,None,"Backend, Celery",Graceful failure handling
+Phase 4,4.9,Results Display Frontend,Display execution results in UI,In Progress,75%,Nandavardhan,27-Mar-2026,None,Frontend,Show passed/failed with detailed output
+Phase 4,4.10,Retry Logic,Implement configurable retry attempts,Not Started,0%,Nandavardhan,30-Mar-2026,None,"Backend, Celery",Optional retry with backoff
+Phase 5,5.1,End-to-End Execution Test,Full test flow from UI to result,Blocked,0%,Nandavardhan,30-Mar-2026,"Target Infrastructure, Core Engine",All Phase 4 tasks,Integration test
+Phase 5,5.2,Variable Substitution Tests,Test {{}} replacement edge cases,Blocked,0%,Nandavardhan,30-Mar-2026,"Core Engine",Backend,Unit tests for substitution
+Phase 5,5.3,Network Target Tests,Execute curl against real endpoints,Blocked,0%,Nandavardhan,31-Mar-2026,"Target Infrastructure","Backend, Curl",Validation testing
+Phase 5,5.4,Assertion Validation Tests,Verify assertion check logic,Blocked,0%,Nandavardhan,31-Mar-2026,"Core Engine, Assertions",Backend,Test various assertion patterns
+Phase 5,5.5,Error Scenario Tests,Test invalid targets and timeouts,Blocked,0%,Nandavardhan,01-Apr-2026,"Core Engine","Backend, Error Handling",Stress test error paths
+Phase 5,5.6,Performance Testing,Optimize for speed and efficiency,Blocked,0%,Nandavardhan,02-Apr-2026;"Core Engine, E2E","Backend, Frontend, Database",Benchmark individual components
+Phase 5,5.7,Load Testing,Test multiple simultaneous executions,Blocked,0%,Nandavardhan,03-Apr-2026,"Core Engine, E2E, Infra","Backend, Celery, Database",Stress test concurrency
+Phase 6,6.1,Demo Script Preparation,Create step-by-step demo scenario,Not Started,0%,Nandavardhan,03-Apr-2026,"Phase 5 Complete","All Phase 5 Tasks, Setup",Documented walkthrough
+Phase 6,6.2,Documentation,Write user guide and architecture docs,Not Started,0%,Nandavardhan,03-Apr-2026,None,"WBS, Architecture",Deployment + usage guides
+Phase 6,6.3,Demo Environment Setup,Prepare standalone demo VM,Not Started,0%,Nandavardhan,04-Apr-2026,"Docker Infrastructure","Docker, Compose, Firewall",Isolated demo environment
+Phase 6,6.4,PoC Demo Execution,Live demonstration to stakeholders,Not Started,0%,Nandavardhan,05-Apr-2026,"All Phases, Demo Setup","Demo Prep, Environment",Go/No-Go decision point
