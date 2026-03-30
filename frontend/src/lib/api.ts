@@ -256,6 +256,15 @@ export const testsAPI = {
     );
     return handleResponse(response);
   },
+
+  // Get all imported test cases
+  getTestCases: async (skip: number = 0, limit: number = 100) => {
+    const response = await fetch(
+      `${API_BASE_URL}/api/v1/tests/?skip=${skip}&limit=${limit}`,
+      { headers: getAuthHeaders() }
+    );
+    return handleResponse(response);
+  },
 };
 
 // Health check

@@ -259,6 +259,47 @@ const TestCases = () => {
     setSavedReports(getThreatReports());
   }, []);
 
+  // Load imported test cases from API on mount
+  useEffect(() => {
+    const loadImportedTestCases = async () => {
+      try {
+        const data = await testsAPI.getTestCases();
+        if (Array.isArray(data)) {
+          // Convert API response to TestCase format
+          const cases = data.map((tc: any) => ({
+            id: tc.id,
+            title: tc.title,
+            category: tc.category,
+            risk_level: tc.risk_level,
+            description: tc.description,
+            execution: tc.execution || {},
+            objective: tc.description || `Test ${tc.id}`,
+          }));
+          setTestCases(cases);
+          
+          // Create a summary
+          if (cases.length > 0) {
+            const by_risk = cases.reduce((acc: Record<string, number>, tc: TestCase) => {
+              const r = tc.risk_level || "medium";
+              acc[r] = (acc[r] || 0) + 1;
+              return acc;
+            }, {});
+            setSummary({
+              total_tests: cases.length,
+              by_risk,
+              coverage: [],
+            });
+          }
+        }
+      } catch (error) {
+        console.log("No imported test cases found or API error:", error);
+      }
+    };
+
+    loadImportedTestCases();
+  }, []);
+
+
   const handleSelectReport = (report: ThreatReport) => {
     setSelectedReport(report);
     setThreatModel(report.content);
