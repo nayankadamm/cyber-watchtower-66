@@ -183,7 +183,7 @@ def list_test_cases(
                 "description": tc.description,
                 "created_at": tc.created_at.isoformat() if tc.created_at else None,
                 "execution": tc.execution if isinstance(tc.execution, dict) else (
-                    json.loads(tc.execution) if tc.execution and isinstance(tc.execution, str) else []
+                    json.loads(tc.execution) if tc.execution and isinstance(tc.execution, str) else {"mode": "automated"}
                 )
             })
         
