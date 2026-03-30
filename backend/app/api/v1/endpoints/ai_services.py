@@ -1485,215 +1485,131 @@ async def generate_test_cases(request: TestCaseRequest):
     Generate security test cases from a threat model
     
     - **threat_model**: The threat model markdown content (output from threat analysis)
-    - **service_type**: "ollama", "lmstudio", "huggingface", or "copilot"
+    - **service_type**: "ollama", "lmstudio", "openai", "copilot", "anthropic", "gemini", etc
     - **model**: Model name/ID to use
     """
     from app.ai_modules.test_case_generator.gen_tc_from_threatmodel import (
-        generate_test_cases as gen_test_cases,
-        check_ollama_running,
-        check_lmstudio_running
+        generate_test_cases as gen_test_cases
     )
-    from datetime import datetime
     
     try:
         # Validate service type
         if request.service_type not in VALID_SERVICE_TYPES:
             raise HTTPException(status_code=400, detail="Invalid service type")
 
-        # Helper: build openai-compatible client based on service type
-        def _make_openai_client(service: str):
-            import openai as _oa
-            if service == "openai":
-                return _oa.OpenAI(api_key=request.api_key, base_url="https://api.openai.com/v1")
-            elif service == "copilot":
-                return _oa.OpenAI(api_key=request.api_key or COPILOT_TOKEN, base_url="https://models.github.ai/inference")
-            elif service == "azure":
-                return _oa.AzureOpenAI(
-                    api_key=request.api_key,
-                    azure_endpoint=request.server_url or "",
-                    api_version="2024-02-01"
+        import openai as _oa
+        import json as _j
+        
+        # LM Studio - OpenAI-compatible API on localhost:1234
+        if request.service_type == "lmstudio":
+            try:
+                _client = _oa.OpenAI(api_key="not-needed", base_url="http://localhost:1234/v1")
+                _resp = _client.chat.completions.create(
+                    model=request.model,
+                    messages=[
+                        {"role": "system", "content": "You are a cybersecurity test case generation expert. Always respond with valid JSON."},
+                        {"role": "user", "content": f"Generate security test cases from this threat model:\n\n{request.threat_model[:8000]}\n\nReturn ONLY valid JSON with test_cases and summary fields."}
+                    ],
+                    temperature=0.3,
+                    max_tokens=4096
                 )
-            elif service == "openrouter":
-                return _oa.OpenAI(api_key=request.api_key, base_url="https://openrouter.ai/api/v1")
-            return None
+                _text = _resp.choices[0].message.content
+                if _text.strip().startswith("```"):
+                    _text = _text.strip().split("\n", 1)[1].rsplit("```", 1)[0]
+                _parsed = _j.loads(_text) if _text.strip() else {"test_cases": [], "summary": {}}
+                return {"success": True, "test_cases": _parsed.get("test_cases", []), "summary": _parsed.get("summary"), "service_used": "lmstudio", "model_used": request.model}
+            except Exception as e:
+                raise HTTPException(status_code=503, detail=f"LM Studio failed: {str(e)}")
 
-        # Check service availability
-        if request.service_type == "ollama":
-            if not check_ollama_running():
-                raise HTTPException(status_code=503, detail="Ollama is not running")
-        elif request.service_type == "lmstudio":
-            if not check_lmstudio_running("http://localhost:1234"):
-                raise HTTPException(status_code=503, detail="LMStudio is not running")
-        elif request.service_type == "huggingface":
-            if not HAS_HUGGINGFACE:
-                raise HTTPException(status_code=503, detail="Hugging Face not available. Run: pip install transformers torch accelerate")
+        # Ollama - OpenAI-compatible API on localhost:11434
+        elif request.service_type == "ollama":
+            try:
+                _client = _oa.OpenAI(api_key="not-needed", base_url="http://localhost:11434/v1")
+                _resp = _client.chat.completions.create(
+                    model=request.model,
+                    messages=[
+                        {"role": "system", "content": "You are a cybersecurity test case generation expert. Always respond with valid JSON."},
+                        {"role": "user", "content": f"Generate security test cases from this threat model:\n\n{request.threat_model[:8000]}\n\nReturn ONLY valid JSON with test_cases and summary fields."}
+                    ],
+                    temperature=0.3,
+                    max_tokens=4096
+                )
+                _text = _resp.choices[0].message.content
+                if _text.strip().startswith("```"):
+                    _text = _text.strip().split("\n", 1)[1].rsplit("```", 1)[0]
+                _parsed = _j.loads(_text) if _text.strip() else {"test_cases": [], "summary": {}}
+                return {"success": True, "test_cases": _parsed.get("test_cases", []), "summary": _parsed.get("summary"), "service_used": "ollama", "model_used": request.model}
+            except Exception as e:
+                raise HTTPException(status_code=503, detail=f"Ollama failed: {str(e)}")
+
+        # OpenAI - cloud API
+        elif request.service_type == "openai":
+            if not request.api_key:
+                raise HTTPException(status_code=400, detail="OpenAI requires an API key")
+            try:
+                _client = _oa.OpenAI(api_key=request.api_key)
+                _resp = _client.chat.completions.create(
+                    model=request.model,
+                    messages=[
+                        {"role": "system", "content": "You are a cybersecurity test case generation expert. Always respond with valid JSON."},
+                        {"role": "user", "content": f"Generate security test cases from this threat model:\n\n{request.threat_model[:8000]}\n\nReturn ONLY valid JSON with test_cases and summary fields."}
+                    ],
+                    temperature=0.3,
+                    max_tokens=4096
+                )
+                _text = _resp.choices[0].message.content
+                if _text.strip().startswith("```"):
+                    _text = _text.strip().split("\n", 1)[1].rsplit("```", 1)[0]
+                _parsed = _j.loads(_text) if _text.strip() else {"test_cases": [], "summary": {}}
+                return {"success": True, "test_cases": _parsed.get("test_cases", []), "summary": _parsed.get("summary"), "service_used": "openai", "model_used": request.model}
+            except Exception as e:
+                raise HTTPException(status_code=503, detail=f"OpenAI failed: {str(e)}")
+
+        # Anthropic
+        elif request.service_type == "anthropic":
+            if not HAS_ANTHROPIC or not request.api_key:
+                raise HTTPException(status_code=503, detail="Anthropic not available or API key missing")
+            try:
+                import anthropic as _ant
+                _client = _ant.Anthropic(api_key=request.api_key)
+                _message = _client.messages.create(
+                    model=request.model,
+                    max_tokens=4096,
+                    system="You are a cybersecurity test case generation expert. Always respond with valid JSON.",
+                    messages=[{"role": "user", "content": f"Generate security test cases from this threat model:\n\n{request.threat_model[:8000]}\n\nReturn ONLY valid JSON with test_cases and summary fields."}]
+                )
+                _text = _message.content[0].text
+                if _text.strip().startswith("```"):
+                    _text = _text.strip().split("\n", 1)[1].rsplit("```", 1)[0]
+                _parsed = _j.loads(_text) if _text.strip() else {"test_cases": [], "summary": {}}
+                return {"success": True, "test_cases": _parsed.get("test_cases", []), "summary": _parsed.get("summary"), "service_used": "anthropic", "model_used": request.model}
+            except Exception as e:
+                raise HTTPException(status_code=503, detail=f"Anthropic failed: {str(e)}")
+
+        # Gemini
+        elif request.service_type == "gemini":
+            if not HAS_GEMINI or not request.api_key:
+                raise HTTPException(status_code=503, detail="Gemini not available or API key missing")
+            try:
+                import google.generativeai as _genai
+                _genai.configure(api_key=request.api_key)
+                _model = _genai.GenerativeModel(request.model)
+                _resp = _model.generate_content(f"You are a cybersecurity test case generation expert. Always respond with valid JSON.\n\nGenerate security test cases from this threat model:\n\n{request.threat_model[:8000]}\n\nReturn ONLY valid JSON with test_cases and summary fields.")
+                _text = _resp.text
+                if _text.strip().startswith("```"):
+                    _text = _text.strip().split("\n", 1)[1].rsplit("```", 1)[0]
+                _parsed = _j.loads(_text) if _text.strip() else {"test_cases": [], "summary": {}}
+                return {"success": True, "test_cases": _parsed.get("test_cases", []), "summary": _parsed.get("summary"), "service_used": "gemini", "model_used": request.model}
+            except Exception as e:
+                raise HTTPException(status_code=503, detail=f"Gemini failed: {str(e)}")
+
+        # Copilot/GitHub Models
         elif request.service_type == "copilot":
             if not HAS_COPILOT:
-                raise HTTPException(status_code=503, detail="OpenAI SDK not available (pip install openai)")
-            effective_key = request.api_key or COPILOT_TOKEN
-            if not effective_key:
-                raise HTTPException(status_code=400, detail="Copilot requires an API key or GITHUB_TOKEN env var")
-
-            import openai
-            copilot_client = openai.OpenAI(
-                api_key=effective_key,
-                base_url="https://models.github.ai/inference"
-            )
-            
-            copilot_prompt = f"""You are a cybersecurity test engineer. Based on the following threat model, generate detailed security test cases.
-
-Threat Model:
-{request.threat_model[:8000]}
-
-Generate test cases in JSON format with this structure:
-{{
-  "test_cases": [
-    {{
-      "id": "TC-001",
-      "title": "Test case title",
-      "threat_id": "Related threat ID",
-      "category": "Category (e.g., Authentication, Authorization, Input Validation)",
-      "risk_level": "Critical/High/Medium/Low",
-      "objective": "What this test validates",
-      "preconditions": ["precondition 1"],
-      "steps": ["step 1", "step 2"],
-      "expected_result": "Expected outcome",
-      "tools": ["tool1"],
-      "references": ["OWASP reference"]
-    }}
-  ],
-  "summary": {{
-    "total_tests": 10,
-    "by_risk": {{"Critical": 2, "High": 3, "Medium": 3, "Low": 2}},
-    "coverage": ["Authentication", "Authorization"]
-  }}
-}}
-
-Return ONLY valid JSON, no markdown formatting."""
-            
-            copilot_response = copilot_client.chat.completions.create(
-                model=request.model,
-                messages=[
-                    {"role": "system", "content": "You are a cybersecurity test case generation expert. Always respond with valid JSON."},
-                    {"role": "user", "content": copilot_prompt}
-                ],
-                temperature=0.3,
-                max_tokens=4096
-            )
-            
-            import json
-            response_text = copilot_response.choices[0].message.content
-            # Try to parse JSON from response
+                raise HTTPException(status_code=503, detail="OpenAI SDK not available")
             try:
-                # Strip markdown code blocks if present
-                if response_text.strip().startswith("```"):
-                    response_text = response_text.strip().split("\n", 1)[1].rsplit("```", 1)[0]
-                parsed = json.loads(response_text)
-            except json.JSONDecodeError:
-                parsed = {"test_cases": [], "summary": {"total_tests": 0, "by_risk": {}, "coverage": []}}
-            
-            return {
-                "success": True,
-                "test_cases": parsed.get("test_cases", []),
-                "summary": parsed.get("summary"),
-                "service_used": "copilot",
-                "model_used": request.model
-            }
-
-        elif request.service_type in ("openai", "azure", "openrouter"):
-            if not HAS_COPILOT:
-                raise HTTPException(status_code=503, detail="OpenAI SDK not available (pip install openai)")
-            if not request.api_key:
-                raise HTTPException(status_code=400, detail=f"{request.service_type} requires an API key")
-            _client = _make_openai_client(request.service_type)
-            _resp = _client.chat.completions.create(
-                model=request.model,
-                messages=[
-                    {"role": "system", "content": "You are a cybersecurity test case generation expert. Always respond with valid JSON."},
-                    {"role": "user", "content": f"Generate security test cases from this threat model:\n\n{request.threat_model[:8000]}\n\nReturn ONLY valid JSON with test_cases and summary fields."}
-                ],
-                temperature=0.3,
-                max_tokens=4096
-            )
-            import json as _j
-            _text = _resp.choices[0].message.content
-            if _text.strip().startswith("```"):
-                _text = _text.strip().split("\n", 1)[1].rsplit("```", 1)[0]
-            try:
-                _parsed = _j.loads(_text)
-            except _j.JSONDecodeError:
-                _parsed = {"test_cases": [], "summary": {"total_tests": 0, "by_risk": {}, "coverage": []}}
-            return {
-                "success": True,
-                "test_cases": _parsed.get("test_cases", []),
-                "summary": _parsed.get("summary"),
-                "service_used": request.service_type,
-                "model_used": request.model
-            }
-
-        elif request.service_type == "anthropic":
-            if not HAS_ANTHROPIC:
-                raise HTTPException(status_code=503, detail="Anthropic SDK not available (pip install anthropic)")
-            if not request.api_key:
-                raise HTTPException(status_code=400, detail="Anthropic requires an API key")
-            import anthropic as _ant
-            import json as _j
-            _ant_client = _ant.Anthropic(api_key=request.api_key)
-            _message = _ant_client.messages.create(
-                model=request.model,
-                max_tokens=4096,
-                system="You are a cybersecurity test case generation expert. Always respond with valid JSON.",
-                messages=[{"role": "user", "content": f"Generate security test cases from this threat model:\n\n{request.threat_model[:8000]}\n\nReturn ONLY valid JSON with test_cases and summary fields."}]
-            )
-            _text = _message.content[0].text
-            if _text.strip().startswith("```"):
-                _text = _text.strip().split("\n", 1)[1].rsplit("```", 1)[0]
-            try:
-                _parsed = _j.loads(_text)
-            except _j.JSONDecodeError:
-                _parsed = {"test_cases": [], "summary": {"total_tests": 0, "by_risk": {}, "coverage": []}}
-            return {
-                "success": True,
-                "test_cases": _parsed.get("test_cases", []),
-                "summary": _parsed.get("summary"),
-                "service_used": "anthropic",
-                "model_used": request.model
-            }
-
-        elif request.service_type == "gemini":
-            if not HAS_GEMINI:
-                raise HTTPException(status_code=503, detail="google-generativeai not available (pip install google-generativeai)")
-            if not request.api_key:
-                raise HTTPException(status_code=400, detail="Gemini requires an API key")
-            import google.generativeai as _genai
-            import json as _j
-            _genai.configure(api_key=request.api_key)
-            _gmodel = _genai.GenerativeModel(request.model)
-            _resp = _gmodel.generate_content(
-                f"You are a cybersecurity test case generation expert. Always respond with valid JSON.\n\nGenerate security test cases from this threat model:\n\n{request.threat_model[:8000]}\n\nReturn ONLY valid JSON with test_cases and summary fields."
-            )
-            _text = _resp.text
-            if _text.strip().startswith("```"):
-                _text = _text.strip().split("\n", 1)[1].rsplit("```", 1)[0]
-            try:
-                _parsed = _j.loads(_text)
-            except _j.JSONDecodeError:
-                _parsed = {"test_cases": [], "summary": {"total_tests": 0, "by_risk": {}, "coverage": []}}
-            return {
-                "success": True,
-                "test_cases": _parsed.get("test_cases", []),
-                "summary": _parsed.get("summary"),
-                "service_used": "gemini",
-                "model_used": request.model
-            }
-
-        elif request.service_type == "lmstudio":
-            # LM Studio OpenAI-compatible API
-            import openai as _oa
-            import json as _j
-            try:
-                _lm_client = _oa.OpenAI(api_key="not-needed", base_url="http://localhost:1234/v1")
-                _resp = _lm_client.chat.completions.create(
+                _client = _oa.OpenAI(api_key=request.api_key or COPILOT_TOKEN, base_url="https://models.github.ai/inference")
+                _resp = _client.chat.completions.create(
                     model=request.model,
                     messages=[
                         {"role": "system", "content": "You are a cybersecurity test case generation expert. Always respond with valid JSON."},
@@ -1705,27 +1621,18 @@ Return ONLY valid JSON, no markdown formatting."""
                 _text = _resp.choices[0].message.content
                 if _text.strip().startswith("```"):
                     _text = _text.strip().split("\n", 1)[1].rsplit("```", 1)[0]
-                try:
-                    _parsed = _j.loads(_text)
-                except _j.JSONDecodeError:
-                    _parsed = {"test_cases": [], "summary": {"total_tests": 0, "by_risk": {}, "coverage": []}}
-                return {
-                    "success": True,
-                    "test_cases": _parsed.get("test_cases", []),
-                    "summary": _parsed.get("summary"),
-                    "service_used": "lmstudio",
-                    "model_used": request.model
-                }
-            except Exception as _e:
-                raise HTTPException(status_code=503, detail=f"LM Studio connection failed: {str(_e)}")
+                _parsed = _j.loads(_text) if _text.strip() else {"test_cases": [], "summary": {}}
+                return {"success": True, "test_cases": _parsed.get("test_cases", []), "summary": _parsed.get("summary"), "service_used": "copilot", "model_used": request.model}
+            except Exception as e:
+                raise HTTPException(status_code=503, detail=f"Copilot failed: {str(e)}")
 
-        elif request.service_type == "ollama":
-            # Ollama OpenAI-compatible API
-            import openai as _oa
-            import json as _j
+        # Azure
+        elif request.service_type == "azure":
+            if not request.api_key or not request.server_url:
+                raise HTTPException(status_code=400, detail="Azure requires API key and endpoint URL")
             try:
-                _ollama_client = _oa.OpenAI(api_key="not-needed", base_url="http://localhost:11434/v1")
-                _resp = _ollama_client.chat.completions.create(
+                _client = _oa.AzureOpenAI(api_key=request.api_key, azure_endpoint=request.server_url, api_version="2024-02-01")
+                _resp = _client.chat.completions.create(
                     model=request.model,
                     messages=[
                         {"role": "system", "content": "You are a cybersecurity test case generation expert. Always respond with valid JSON."},
@@ -1737,39 +1644,45 @@ Return ONLY valid JSON, no markdown formatting."""
                 _text = _resp.choices[0].message.content
                 if _text.strip().startswith("```"):
                     _text = _text.strip().split("\n", 1)[1].rsplit("```", 1)[0]
-                try:
-                    _parsed = _j.loads(_text)
-                except _j.JSONDecodeError:
-                    _parsed = {"test_cases": [], "summary": {"total_tests": 0, "by_risk": {}, "coverage": []}}
-                return {
-                    "success": True,
-                    "test_cases": _parsed.get("test_cases", []),
-                    "summary": _parsed.get("summary"),
-                    "service_used": "ollama",
-                    "model_used": request.model
-                }
-            except Exception as _e:
-                raise HTTPException(status_code=503, detail=f"Ollama connection failed: {str(_e)}")
+                _parsed = _j.loads(_text) if _text.strip() else {"test_cases": [], "summary": {}}
+                return {"success": True, "test_cases": _parsed.get("test_cases", []), "summary": _parsed.get("summary"), "service_used": "azure", "model_used": request.model}
+            except Exception as e:
+                raise HTTPException(status_code=503, detail=f"Azure failed: {str(e)}")
 
-        # Fallback for huggingface or unknown type
-        result = gen_test_cases(
-            markdown_content=request.threat_model,
-            model=request.model,
-            provider="huggingface"
-        )
-        
-        return {
-            "success": True,
-            "test_cases": result.get("test_cases", []),
-            "summary": result.get("summary"),
-            "meta": result.get("meta"),
-            "service_used": request.service_type,
-            "model_used": request.model
-        }
+        # OpenRouter
+        elif request.service_type == "openrouter":
+            if not request.api_key:
+                raise HTTPException(status_code=400, detail="OpenRouter requires an API key")
+            try:
+                _client = _oa.OpenAI(api_key=request.api_key, base_url="https://openrouter.ai/api/v1")
+                _resp = _client.chat.completions.create(
+                    model=request.model,
+                    messages=[
+                        {"role": "system", "content": "You are a cybersecurity test case generation expert. Always respond with valid JSON."},
+                        {"role": "user", "content": f"Generate security test cases from this threat model:\n\n{request.threat_model[:8000]}\n\nReturn ONLY valid JSON with test_cases and summary fields."}
+                    ],
+                    temperature=0.3,
+                    max_tokens=4096
+                )
+                _text = _resp.choices[0].message.content
+                if _text.strip().startswith("```"):
+                    _text = _text.strip().split("\n", 1)[1].rsplit("```", 1)[0]
+                _parsed = _j.loads(_text) if _text.strip() else {"test_cases": [], "summary": {}}
+                return {"success": True, "test_cases": _parsed.get("test_cases", []), "summary": _parsed.get("summary"), "service_used": "openrouter", "model_used": request.model}
+            except Exception as e:
+                raise HTTPException(status_code=503, detail=f"OpenRouter failed: {str(e)}")
+
+        # Fallback: Hugging Face
+        elif request.service_type == "huggingface":
+            result = gen_test_cases(markdown_content=request.threat_model, model=request.model, provider="huggingface")
+            return {"success": True, "test_cases": result.get("test_cases", []), "summary": result.get("summary"), "meta": result.get("meta"), "service_used": "huggingface", "model_used": request.model}
+
+        else:
+            raise HTTPException(status_code=400, detail=f"Unsupported service type: {request.service_type}")
         
     except HTTPException:
         raise
     except Exception as e:
         import traceback
         print(f"Test case generation error: {traceback.format_exc()}")
-        raise HTTPException(status_code=500, detail=f"Test case generation failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Generation failed: {str(e)}")
