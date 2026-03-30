@@ -78,11 +78,10 @@ def execute_test_case(
                 title=test_case_data.get("title", f"Test {test_case_id}"),
                 category=test_case_data.get("category"),
                 risk_level=test_case_data.get("risk_level", "medium"),
-                objective=test_case_data.get("objective"),
                 execution=test_case_data.get("execution"),
                 preconditions=test_case_data.get("preconditions"),
                 assertions=test_case_data.get("assertions"),
-                references=test_case_data.get("references"),
+                expected_results=test_case_data.get("expected_results"),
                 description=test_case_data.get("description")
             )
             db.add(test_case)
