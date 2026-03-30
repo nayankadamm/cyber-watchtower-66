@@ -1500,6 +1500,52 @@ async def generate_test_cases(request: TestCaseRequest):
         import openai as _oa
         import json as _j
         
+        # Helper to normalize test case format
+        def _normalize_test_cases(test_cases: list, raw_summary: dict = None) -> tuple:
+            """Normalize test cases to match TestCaseItem schema"""
+            normalized = []
+            risk_counts = {"Critical": 0, "High": 0, "Medium": 0, "Low": 0}
+            
+            for idx, tc in enumerate(test_cases):
+                # Ensure id is a string
+                tc_id = str(tc.get("id", f"TC-{idx+1:03d}"))
+                if not tc_id.startswith("TC-"):
+                    tc_id = f"TC-{idx+1:03d}"
+                
+                # Ensure title exists
+                title = tc.get("title") or tc.get("description") or f"Test Case {idx+1}"
+                
+                # Ensure risk_level exists
+                risk = tc.get("risk_level", "Medium").capitalize()
+                if risk not in risk_counts:
+                    risk = "Medium"
+                risk_counts[risk] += 1
+                
+                normalized.append({
+                    "id": tc_id,
+                    "title": title,
+                    "threat_id": tc.get("threat_id"),
+                    "category": tc.get("category"),
+                    "risk_level": risk,
+                    "objective": tc.get("objective"),
+                    "execution": tc.get("execution"),
+                    "preconditions": tc.get("preconditions", []),
+                    "assertions": tc.get("assertions", []),
+                    "references": tc.get("references", []),
+                    "steps": tc.get("steps", []),
+                    "expected_result": tc.get("expected_result"),
+                    "tools": tc.get("tools", [])
+                })
+            
+            # Normalize summary
+            summary = {
+                "total_tests": len(normalized),
+                "by_risk": {k: v for k, v in risk_counts.items() if v > 0},
+                "coverage": raw_summary.get("coverage", []) if raw_summary else []
+            }
+            
+            return normalized, summary
+        
         # LM Studio - OpenAI-compatible API on localhost:1234
         if request.service_type == "lmstudio":
             try:
@@ -1517,7 +1563,8 @@ async def generate_test_cases(request: TestCaseRequest):
                 if _text.strip().startswith("```"):
                     _text = _text.strip().split("\n", 1)[1].rsplit("```", 1)[0]
                 _parsed = _j.loads(_text) if _text.strip() else {"test_cases": [], "summary": {}}
-                return {"success": True, "test_cases": _parsed.get("test_cases", []), "summary": _parsed.get("summary"), "service_used": "lmstudio", "model_used": request.model}
+                _normalized_tcs, _normalized_summary = _normalize_test_cases(_parsed.get("test_cases", []), _parsed.get("summary"))
+                return {"success": True, "test_cases": _normalized_tcs, "summary": _normalized_summary, "service_used": "lmstudio", "model_used": request.model}
             except Exception as e:
                 raise HTTPException(status_code=503, detail=f"LM Studio failed: {str(e)}")
 
@@ -1538,7 +1585,8 @@ async def generate_test_cases(request: TestCaseRequest):
                 if _text.strip().startswith("```"):
                     _text = _text.strip().split("\n", 1)[1].rsplit("```", 1)[0]
                 _parsed = _j.loads(_text) if _text.strip() else {"test_cases": [], "summary": {}}
-                return {"success": True, "test_cases": _parsed.get("test_cases", []), "summary": _parsed.get("summary"), "service_used": "ollama", "model_used": request.model}
+                _normalized_tcs, _normalized_summary = _normalize_test_cases(_parsed.get("test_cases", []), _parsed.get("summary"))
+                return {"success": True, "test_cases": _normalized_tcs, "summary": _normalized_summary, "service_used": "ollama", "model_used": request.model}
             except Exception as e:
                 raise HTTPException(status_code=503, detail=f"Ollama failed: {str(e)}")
 
