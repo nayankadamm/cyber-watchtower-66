@@ -213,7 +213,7 @@ def execute_test_case_task(
             "variables_used": variables
         }
         
-        logger.info(f"Test {test_case_id} executed: {'PASSED' if all_passed else 'FAILED'}")
+        logger.info(f"Test {test_case.get('id')} executed: {'PASSED' if all_passed else 'FAILED'}")
         
     except Exception as e:
         logger.error(f"Error executing test: {str(e)}", exc_info=True)
