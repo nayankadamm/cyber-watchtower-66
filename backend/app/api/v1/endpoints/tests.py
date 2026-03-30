@@ -177,7 +177,7 @@ def list_test_cases(
         for tc in test_cases:
             result.append({
                 "id": tc.id,
-                "test_case_id": tc.test_case_id,
+                "title": tc.title,
                 "category": tc.category,
                 "risk_level": tc.risk_level,
                 "description": tc.description,
