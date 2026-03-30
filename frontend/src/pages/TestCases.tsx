@@ -272,7 +272,7 @@ const TestCases = () => {
             category: tc.category,
             risk_level: tc.risk_level,
             description: tc.description,
-            execution: tc.execution || {},
+            execution: tc.execution || { mode: "automated" },  // Default to automated mode
             objective: tc.description || `Test ${tc.id}`,
           }));
           setTestCases(cases);
