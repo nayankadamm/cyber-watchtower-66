@@ -71,6 +71,20 @@ def execute_test_case(
         # Check if test case exists, if not create it
         test_case = db.query(TestCase).filter(TestCase.id == test_case_id).first()
         if not test_case:
+            # Store execution as JSON - ensure it's a dict, not a list
+            execution_data = test_case_data.get("execution")
+            if isinstance(execution_data, list):
+                # Convert list format to structured format
+                commands = [item.get("command") if isinstance(item, dict) else item for item in execution_data]
+                execution_to_store = {
+                    "mode": "automated",
+                    "tool": {
+                        "command": commands
+                    }
+                }
+            else:
+                execution_to_store = execution_data
+            
             # Create and save test case
             test_case = TestCase(
                 id=test_case_id,
@@ -78,7 +92,7 @@ def execute_test_case(
                 title=test_case_data.get("title", f"Test {test_case_id}"),
                 category=test_case_data.get("category"),
                 risk_level=test_case_data.get("risk_level", "medium"),
-                execution=test_case_data.get("execution"),
+                execution=execution_to_store,
                 preconditions=test_case_data.get("preconditions"),
                 assertions=test_case_data.get("assertions"),
                 expected_results=test_case_data.get("expected_results"),
