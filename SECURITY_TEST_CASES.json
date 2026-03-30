@@ -1,0 +1,280 @@
+[
+  {
+    "id": "SEC-001",
+    "title": "API Health Check",
+    "category": "Availability",
+    "risk_level": "low",
+    "description": "Verify API endpoint is accessible and responsive",
+    "execution": [
+      {
+        "command": "curl -X GET {{base_url}}/api/v1/health -w '\\nHTTP_CODE:%{http_code}' -s"
+      }
+    ],
+    "preconditions": [],
+    "assertions": [
+      {
+        "type": "http_status",
+        "expected": 200,
+        "description": "API should respond with 200 OK"
+      }
+    ],
+    "references": ["OWASP A01:2021 - Broken Access Control"]
+  },
+  {
+    "id": "SEC-002",
+    "title": "Authentication - Invalid Token Rejection",
+    "category": "Authentication",
+    "risk_level": "critical",
+    "description": "Verify API rejects requests with invalid JWT tokens",
+    "execution": [
+      {
+        "command": "curl -X GET {{base_url}}/api/v1/tests -H 'Authorization: Bearer invalid_token_12345' -w '\\nHTTP_CODE:%{http_code}' -s"
+      }
+    ],
+    "preconditions": [
+      {
+        "type": "http_check",
+        "url": "{{base_url}}/api/v1/health",
+        "expected_status": 200
+      }
+    ],
+    "assertions": [
+      {
+        "type": "http_status",
+        "expected": 401,
+        "description": "Should reject invalid JWT tokens with 401 Unauthorized"
+      }
+    ],
+    "references": ["OWASP A01:2021 - Broken Access Control", "CWE-287"]
+  },
+  {
+    "id": "SEC-003",
+    "title": "Authentication - Missing Token Rejection",
+    "category": "Authentication",
+    "risk_level": "critical",
+    "description": "Verify API rejects requests without authentication token",
+    "execution": [
+      {
+        "command": "curl -X GET {{base_url}}/api/v1/tests -w '\\nHTTP_CODE:%{http_code}' -s"
+      }
+    ],
+    "preconditions": [],
+    "assertions": [
+      {
+        "type": "http_status",
+        "expected": 403,
+        "description": "Should reject requests without Bearer token"
+      }
+    ],
+    "references": ["OWASP A01:2021 - Broken Access Control", "CWE-287"]
+  },
+  {
+    "id": "SEC-004",
+    "title": "SQL Injection - Username Field",
+    "category": "Injection",
+    "risk_level": "critical",
+    "description": "Verify API resists SQL injection in authentication endpoint",
+    "execution": [
+      {
+        "command": "curl -X POST {{base_url}}/api/v1/auth/register -H 'Content-Type: application/json' -d '{\"email\":\"test\\' OR \\'1\\'=\\'1@test.com\",\"password\":\"test123\"}' -w '\\nHTTP_CODE:%{http_code}' -s"
+      }
+    ],
+    "preconditions": [],
+    "assertions": [
+      {
+        "type": "response_not_contains",
+        "text": "SQL",
+        "description": "Response should not expose SQL errors"
+      },
+      {
+        "type": "http_status",
+        "expected": 422,
+        "description": "Invalid input should be rejected with validation error"
+      }
+    ],
+    "references": ["OWASP A03:2021 - Injection", "CWE-89"]
+  },
+  {
+    "id": "SEC-005",
+    "title": "XSS Prevention - Reflected in Response",
+    "category": "Cross-Site Scripting",
+    "risk_level": "high",
+    "description": "Verify API doesn't reflect unsanitized user input",
+    "execution": [
+      {
+        "command": "curl -X POST {{base_url}}/api/v1/auth/register -H 'Content-Type: application/json' -d '{\"email\":\"<script>alert(1)</script>@test.com\",\"password\":\"test123\"}' -s | grep -i '<script>'"
+      }
+    ],
+    "preconditions": [],
+    "assertions": [
+      {
+        "type": "command_exit_code",
+        "expected": 1,
+        "description": "Script tags should be filtered/rejected (grep exit code 1 = not found)"
+      }
+    ],
+    "references": ["OWASP A07:2021 - Cross-Site Scripting (XSS)", "CWE-79"]
+  },
+  {
+    "id": "SEC-006",
+    "title": "Authorization - User Cannot Access Other Users Data",
+    "category": "Authorization",
+    "risk_level": "critical",
+    "description": "Verify users cannot access test results of other users",
+    "execution": [
+      {
+        "command": "curl -X GET {{base_url}}/api/v1/tests/results/999 -H 'Authorization: Bearer {{token}}' -w '\\nHTTP_CODE:%{http_code}' -s"
+      }
+    ],
+    "preconditions": [
+      {
+        "type": "note",
+        "description": "Requires valid token from different user"
+      }
+    ],
+    "assertions": [
+      {
+        "type": "http_status",
+        "expected": 404,
+        "description": "Should not expose other users' test results"
+      }
+    ],
+    "references": ["OWASP A01:2021 - Broken Access Control", "CWE-639"]
+  },
+  {
+    "id": "SEC-007",
+    "title": "Input Validation - Oversized Payload",
+    "category": "Input Validation",
+    "risk_level": "medium",
+    "description": "Verify API rejects excessively large payloads",
+    "execution": [
+      {
+        "command": "python3 -c \"import urllib.request; data = b'{\\\"email\\\":\\\"' + b'A'*100000 + b'@test.com\\\",\\\"password\\\":\\\"test123\\\"}'; req = urllib.request.Request('{{base_url}}/api/v1/auth/register', data=data, headers={'Content-Type': 'application/json'}); print(urllib.request.urlopen(req).status)\" 2>&1 | head -1"
+      }
+    ],
+    "preconditions": [],
+    "assertions": [
+      {
+        "type": "response_contains",
+        "text": "413|431",
+        "description": "Should reject with 413 Payload Too Large or 431 Request Header Fields Too Large"
+      }
+    ],
+    "references": ["OWASP A05:2021 - Security Misconfiguration"]
+  },
+  {
+    "id": "SEC-008",
+    "title": "CSRF Token Validation - POST without Token",
+    "category": "CSRF",
+    "risk_level": "high",
+    "description": "Verify API validates CSRF tokens on state-changing operations",
+    "execution": [
+      {
+        "command": "curl -X POST {{base_url}}/api/v1/tests/execute/TC-001 -H 'Content-Type: application/json' -d '{\"base_url\":\"{{base_url}}\",\"variables\":{}}' -w '\\nHTTP_CODE:%{http_code}' -s"
+      }
+    ],
+    "preconditions": [],
+    "assertions": [
+      {
+        "type": "http_status",
+        "expected": 403,
+        "description": "Should require CSRF token or authentication"
+      }
+    ],
+    "references": ["OWASP A01:2021 - Broken Access Control"]
+  },
+  {
+    "id": "SEC-009",
+    "title": "Error Handling - No Stack Traces Exposed",
+    "category": "Error Handling",
+    "risk_level": "medium",
+    "description": "Verify API doesn't expose stack traces or sensitive errors",
+    "execution": [
+      {
+        "command": "curl -X GET '{{base_url}}/api/v1/invalid_endpoint_xyz' -w '\\nHTTP_CODE:%{http_code}' -s"
+      }
+    ],
+    "preconditions": [],
+    "assertions": [
+      {
+        "type": "response_not_contains",
+        "text": "traceback|stack|Traceback|python|java",
+        "description": "Error responses should not expose internal stack traces"
+      },
+      {
+        "type": "http_status",
+        "expected": 404,
+        "description": "Should return 404 for missing endpoints"
+      }
+    ],
+    "references": ["OWASP A09:2021 - Security Logging and Monitoring Failures"]
+  },
+  {
+    "id": "SEC-010",
+    "title": "Rate Limiting - Excessive Requests Detection",
+    "category": "DoS Prevention",
+    "risk_level": "medium",
+    "description": "Verify API implements rate limiting on sensitive endpoints",
+    "execution": [
+      {
+        "command": "for i in {1..20}; do curl -X POST {{base_url}}/api/v1/auth/login -H 'Content-Type: application/json' -d '{\"email\":\"test@test.com\",\"password\":\"test123\"}' -s -w '%{http_code}\\n'; done | grep -c 429"
+      }
+    ],
+    "preconditions": [],
+    "assertions": [
+      {
+        "type": "command_exit_code",
+        "expected": 0,
+        "description": "Should return 429 Too Many Requests after threshold"
+      }
+    ],
+    "references": ["OWASP A04:2021 - Insecure Design"]
+  },
+  {
+    "id": "OCPP-001",
+    "title": "OCPP Authentication - Invalid Token",
+    "category": "Authentication",
+    "risk_level": "critical",
+    "description": "Verify OCPP server rejects invalid authentication tokens\n\n[DEFERRED] Requires OCPP server deployment at {{ocpp_base_url}}:8888",
+    "execution": [
+      {
+        "command": "curl -X GET {{ocpp_base_url}}/api/auth/verify -H 'Authorization: Bearer invalid_token' -w '\\nHTTP_CODE:%{http_code}' -s"
+      }
+    ],
+    "preconditions": [
+      {
+        "type": "note",
+        "description": "Deploy OCPP server: docker run -d -p 8888:8888 myocpp:latest"
+      }
+    ],
+    "assertions": [
+      {
+        "type": "http_status",
+        "expected": 401,
+        "description": "OCPP server should reject invalid tokens"
+      }
+    ],
+    "references": ["OWASP A01:2021 - Broken Access Control", "CWE-287"]
+  },
+  {
+    "id": "OCPP-002",
+    "title": "OCPP Protocol Injection - Command Validation",
+    "category": "Injection",
+    "risk_level": "critical",
+    "description": "Verify OCPP server validates command structure\n\n[DEFERRED] Requires OCPP server deployment at {{ocpp_base_url}}:8888",
+    "execution": [
+      {
+        "command": "curl -X POST {{ocpp_base_url}}/ocpp/command -H 'Content-Type: application/json' -H 'Authorization: Bearer {{token}}' -d '{\"command\":\"'; DROP TABLE users; --\"}' -s | grep -i 'error\\|invalid'"
+      }
+    ],
+    "preconditions": [],
+    "assertions": [
+      {
+        "type": "response_contains",
+        "text": "error|invalid",
+        "description": "Should reject malformed OCPP commands"
+      }
+    ],
+    "references": ["OWASP A03:2021 - Injection"]
+  }
+]
