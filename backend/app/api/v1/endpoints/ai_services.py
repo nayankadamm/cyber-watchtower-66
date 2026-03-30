@@ -1687,11 +1687,75 @@ Return ONLY valid JSON, no markdown formatting."""
                 "model_used": request.model
             }
 
-        # Generate test cases
+        elif request.service_type == "lmstudio":
+            # LM Studio OpenAI-compatible API
+            import openai as _oa
+            import json as _j
+            try:
+                _lm_client = _oa.OpenAI(api_key="not-needed", base_url="http://localhost:1234/v1")
+                _resp = _lm_client.chat.completions.create(
+                    model=request.model,
+                    messages=[
+                        {"role": "system", "content": "You are a cybersecurity test case generation expert. Always respond with valid JSON."},
+                        {"role": "user", "content": f"Generate security test cases from this threat model:\n\n{request.threat_model[:8000]}\n\nReturn ONLY valid JSON with test_cases and summary fields."}
+                    ],
+                    temperature=0.3,
+                    max_tokens=4096
+                )
+                _text = _resp.choices[0].message.content
+                if _text.strip().startswith("```"):
+                    _text = _text.strip().split("\n", 1)[1].rsplit("```", 1)[0]
+                try:
+                    _parsed = _j.loads(_text)
+                except _j.JSONDecodeError:
+                    _parsed = {"test_cases": [], "summary": {"total_tests": 0, "by_risk": {}, "coverage": []}}
+                return {
+                    "success": True,
+                    "test_cases": _parsed.get("test_cases", []),
+                    "summary": _parsed.get("summary"),
+                    "service_used": "lmstudio",
+                    "model_used": request.model
+                }
+            except Exception as _e:
+                raise HTTPException(status_code=503, detail=f"LM Studio connection failed: {str(_e)}")
+
+        elif request.service_type == "ollama":
+            # Ollama OpenAI-compatible API
+            import openai as _oa
+            import json as _j
+            try:
+                _ollama_client = _oa.OpenAI(api_key="not-needed", base_url="http://localhost:11434/v1")
+                _resp = _ollama_client.chat.completions.create(
+                    model=request.model,
+                    messages=[
+                        {"role": "system", "content": "You are a cybersecurity test case generation expert. Always respond with valid JSON."},
+                        {"role": "user", "content": f"Generate security test cases from this threat model:\n\n{request.threat_model[:8000]}\n\nReturn ONLY valid JSON with test_cases and summary fields."}
+                    ],
+                    temperature=0.3,
+                    max_tokens=4096
+                )
+                _text = _resp.choices[0].message.content
+                if _text.strip().startswith("```"):
+                    _text = _text.strip().split("\n", 1)[1].rsplit("```", 1)[0]
+                try:
+                    _parsed = _j.loads(_text)
+                except _j.JSONDecodeError:
+                    _parsed = {"test_cases": [], "summary": {"total_tests": 0, "by_risk": {}, "coverage": []}}
+                return {
+                    "success": True,
+                    "test_cases": _parsed.get("test_cases", []),
+                    "summary": _parsed.get("summary"),
+                    "service_used": "ollama",
+                    "model_used": request.model
+                }
+            except Exception as _e:
+                raise HTTPException(status_code=503, detail=f"Ollama connection failed: {str(_e)}")
+
+        # Fallback for huggingface or unknown type
         result = gen_test_cases(
             markdown_content=request.threat_model,
             model=request.model,
-            provider=request.service_type if request.service_type != "huggingface" else "ollama"  # Fallback for now
+            provider="huggingface"
         )
         
         return {
