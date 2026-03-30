@@ -1521,6 +1521,20 @@ async def generate_test_cases(request: TestCaseRequest):
                     risk = "Medium"
                 risk_counts[risk] += 1
                 
+                # Ensure execution exists for generated test cases
+                execution = tc.get("execution")
+                if not execution:
+                    # Create default automated execution with curl command template
+                    execution = {
+                        "mode": "automated",
+                        "tool": {
+                            "name": "curl",
+                            "command": [
+                                "curl -X GET {{base_url}}/api/v1/health -H 'Authorization: Bearer {{token}}' -w '\\nHTTP_CODE:%{http_code}' -s"
+                            ]
+                        }
+                    }
+                
                 normalized.append({
                     "id": tc_id,
                     "title": title,
@@ -1528,7 +1542,7 @@ async def generate_test_cases(request: TestCaseRequest):
                     "category": tc.get("category"),
                     "risk_level": risk,
                     "objective": tc.get("objective"),
-                    "execution": tc.get("execution"),
+                    "execution": execution,
                     "preconditions": tc.get("preconditions", []),
                     "assertions": tc.get("assertions", []),
                     "references": tc.get("references", []),
