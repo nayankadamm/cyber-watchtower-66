@@ -172,23 +172,31 @@ def execute_test_case_task(
         db.commit()
         
         # Check if test is automated
-        if test_case.get("test_type") != "automated" or not test_case.get("execution"):
+        if not test_case.get("execution"):
             test_result.status = TestExecutionStatus.FAILURE.value
-            test_result.error = "Test case is not automated or has no execution configuration"
+            test_result.error = "Test case has no execution configuration"
             db.commit()
-            return {"status": "failure", "error": "Test case is not automated"}
+            return {"status": "failure", "error": "Test case has no execution configuration"}
         
         # Execute test case
         execution_config = test_case.get("execution")
         if isinstance(execution_config, str):
             execution_config = json.loads(execution_config)
         
-        # Get commands to execute
-        if execution_config.get("mode") != "automated":
-            raise ValueError("Test case is not in automated mode")
+        # Extract commands - handle both array format and structured format
+        commands = []
         
-        tool_config = execution_config.get("tool", {})
-        commands = tool_config.get("command", [])
+        if isinstance(execution_config, list):
+            # Format: [{"command": "curl ..."}, ...]
+            commands = [item.get("command") for item in execution_config if isinstance(item, dict) and "command" in item]
+        elif isinstance(execution_config, dict):
+            # Format: {"mode": "automated", "tool": {"command": [...]}}
+            if execution_config.get("mode") == "automated":
+                tool_config = execution_config.get("tool", {})
+                commands = tool_config.get("command", [])
+            else:
+                # Also try to extract from top-level command array
+                commands = execution_config.get("command", [])
         
         if not commands:
             raise ValueError("No commands defined for execution")
