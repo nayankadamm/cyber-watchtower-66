@@ -19,6 +19,22 @@ services:
     environment:
       - GITHUB_TOKEN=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
 
+  # React Frontend (Vite + Nginx)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ""  # Empty = use nginx proxy, or set to http://backend:8000
+    container_name: cyber-watchtower-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    environment:
+      - API_BASE_URL=http://localhost:8000
+    restart: unless-stopped
+
   # Celery Worker for Background Tasks
   celery_worker:
     build:
