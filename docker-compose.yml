@@ -28,7 +28,7 @@ services:
         VITE_API_URL: ""  # Empty = use nginx proxy, or set to http://backend:8000
     container_name: cyber-watchtower-frontend
     ports:
-      - "80:80"
+      - "8081:3000"
     depends_on:
       - backend
     environment:
