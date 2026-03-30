@@ -889,8 +889,17 @@ const Reports = () => {
   const [tcReports, setTcReports] = useState<TestCaseReport[]>([]);
 
   useEffect(() => {
+    // Load reports on mount
     setReports(getThreatReports());
     setTcReports(getTestCaseReports());
+    
+    // Poll for new reports every 2 seconds (in case they were added from TestCases page)
+    const interval = setInterval(() => {
+      setTcReports(getTestCaseReports());
+      setReports(getThreatReports());
+    }, 2000);
+    
+    return () => clearInterval(interval);
   }, []);
 
   const handleDelete = (id: string) => {
