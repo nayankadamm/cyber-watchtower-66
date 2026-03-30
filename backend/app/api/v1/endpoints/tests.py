@@ -155,6 +155,49 @@ def execute_test_case(
         )
 
 
+@router.get("/", response_model=list)
+def list_test_cases(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    List all test cases (imported or generated).
+    
+    - **skip**: Number of items to skip (pagination)
+    - **limit**: Max items to return (default 100, max 500)
+    
+    Returns list of test cases with their details.
+    """
+    try:
+        test_cases = db.query(TestCase).offset(skip).limit(limit).all()
+        
+        result = []
+        for tc in test_cases:
+            result.append({
+                "id": tc.id,
+                "test_case_id": tc.test_case_id,
+                "category": tc.category,
+                "risk_level": tc.risk_level,
+                "description": tc.description,
+                "created_at": tc.created_at.isoformat() if tc.created_at else None,
+                "execution": tc.execution if isinstance(tc.execution, dict) else (
+                    json.loads(tc.execution) if tc.execution and isinstance(tc.execution, str) else []
+                )
+            })
+        
+        logger.info(f"Listed {len(result)} test cases for user {current_user.id}")
+        return result
+        
+    except Exception as e:
+        logger.error(f"Error listing test cases: {str(e)}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error listing test cases: {str(e)}"
+        )
+
+
 @router.get("/task-status/{task_id}", response_model=TaskStatusResponse)
 def get_task_status(
     task_id: str,
